@@ -8,13 +8,14 @@
 
 ## Formatos Soportados
 
-| Formato | Extensión | Descripción | Estado Fase 0 (`v0.1.0`) |
+| Formato | Extensión | Descripción | Estado `v0.2.0` |
 | :--- | :--- | :--- | :--- |
-| Diagrama FBD LOGO! | `.lsc` | JavaSer v5 en texto claro (`0x77 0x10`) | Detección de firma y versión |
-| Diagrama LAD LOGO! | `.lld` | JavaSer v5 en texto claro (`0x77 0x10`, `LogoDrawingKOP`) | Detección de firma y versión |
+| Diagrama FBD LOGO! | `.lsc` | JavaSer v5 en texto claro (`0x77 0x10`) | Parser completo + IR unificado |
+| Diagrama LAD LOGO! | `.lld` | JavaSer v5 en texto claro (`0x77 0x10`, `LogoDrawingKOP`) | Parser completo + IR unificado |
 | LOGO! v8.4 / v9.0 Extendido | `.lsc` | Encabezado cifrado (`0x77 0x71`) | Solo metadatos `(major, minor)` + aviso `OA004` (nunca se descifra) |
-| XML UDF LOGO! | `.lma` | XML plano (`<LOGO ...>`) | Detección XML segura |
-| Proyecto de Red LOGO! | `.lnp` / `.mnp` | ZIP con `.lsc` + `<Project lscVersion="...">` | ZIP acotado y detección de versión |
+| XML UDF LOGO! | `.lma` | XML plano (`<LOGO ...>`) | Parser completo de bloques y conectores UDF |
+| Proyecto de Red LOGO! | `.lnp` / `.mnp` | ZIP con `.lsc` + `<Project lscVersion="...">` | Parser completo de red y `.lsc` embebidos |
+| Archivo Mixto | `.zip` | Paquete con archivos LOGO! + documentos (p. ej. `.pdf`) | Detectado como `wrapper_zip` (omite adjuntos) |
 
 ---
 

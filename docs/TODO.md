@@ -8,10 +8,13 @@ All tasks use the `L*` roadmap prefix.
 - [x] `L0.3` `detector.py`, `redact.py`, `diagnostics.py`, `xml_io.py`, `javaser.py` skeleton
 - [x] `L0.4` `open-zba` CLI (`--version`, `inspect [--json]`) and bilingual docs
 
-## Phase 1 — Full `.lsc` / `.lld` AST
-- [ ] `L1.1` Decode full `LogoDrawing` / `LogoDrawingKOP` object graph from cleartext `0x77 0x10` streams
-- [ ] `L1.2` Extract blocks, pins, connectors, parameter sets, and comments
-- [ ] `L1.3` Extract redacted drawing properties and device hardware metadata
+## Phase 1 (`v0.2.0`) — Full Pure-Stdlib Parsers & Corpus Verification
+- [x] `L1.1` Unified domain model (`model.py`) with JSON-safe redacted serialization
+- [x] `L1.2` Full JavaSer v5 reader + `parser_lsc.py` (`.lsc` / `.lld`, `0x77 0x71` → `OA004`)
+- [x] `L1.3` `.lma` UDF XML (`parser_lma.py`) and `.lnp` / `.mnp` network ZIP (`parser_network.py`)
+- [x] `L1.4` CLI wiring, synthetic parser tests, and bump to `v0.2.0`
+- [x] `L1.5` Read-only anonymized local corpus sweep (nested ZIPs, `wrapper_zip`, 0 redaction leaks)
+- [x] `L1.6` Docs sync and local commit on `main`
 
 ## Phase 2 — `.lma` / `.lnp` / `.mnp` Wiring
 - [ ] `L2.1` Parse `.lma` UDF XML definitions, I/O terminals, and internal blocks

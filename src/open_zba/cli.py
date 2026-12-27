@@ -9,7 +9,11 @@ import zipfile
 from pathlib import Path
 
 from open_zba import __version__
-from open_zba.detector import detect_file
+from open_zba.detector import detect_bytes
+from open_zba.model import ProjectDossier, VersionInfo
+from open_zba.parser_lma import parse_lma_bytes
+from open_zba.parser_lsc import parse_lsc_bytes
+from open_zba.parser_network import parse_network_bytes
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -26,7 +30,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     inspect_parser = sub.add_parser(
         "inspect",
-        help="Detect archive format, version tuple, diagnostics, and redacted metadata.",
+        help="Parse archive format, version, counts, redacted settings, and diagnostics.",
     )
     inspect_parser.add_argument("path", type=Path, help="Path to LOGO!Soft Comfort file.")
     inspect_parser.add_argument(
@@ -36,6 +40,26 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Emit machine-readable JSON output.",
     )
     return parser
+
+
+def _inspect_path(path: Path) -> ProjectDossier:
+    data = path.read_bytes()
+    det = detect_bytes(data, path=str(path))
+    if det.format_id in ("lsc", "lld"):
+        return parse_lsc_bytes(data, path=str(path))
+    if det.format_id == "lma":
+        return parse_lma_bytes(data, path=str(path))
+    if det.format_id in ("lnp", "mnp"):
+        return parse_network_bytes(data, path=str(path))
+    major, minor = det.version if det.version is not None else (None, None)
+    return ProjectDossier(
+        path=str(path),
+        format_id=det.format_id,
+        metadata_only=det.metadata_only,
+        version=VersionInfo(major=major, minor=minor),
+        diagnostics=det.diagnostics,
+        settings=dict(det.metadata),
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -52,24 +76,34 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     try:
-        result = detect_file(args.path)
-    except (OSError, ValueError, zipfile.BadZipFile) as exc:
+        dossier = _inspect_path(args.path)
+    except (OSError, ValueError, TypeError, zipfile.BadZipFile) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
     if args.as_json:
-        print(json.dumps(result.to_dict(), indent=2))
+        print(json.dumps(dossier.to_dict(), indent=2))
     else:
-        ver = f"{result.version[0]}.{result.version[1]}" if result.version else "unknown"
-        print(f"path: {result.path}")
-        print(f"format: {result.format_id}")
+        ver_major = dossier.version.major
+        ver_minor = dossier.version.minor
+        ver = f"{ver_major}.{ver_minor}" if ver_major is not None and ver_minor is not None else "unknown"
+        counts = dossier.summary_counts()
+        print(f"path: {dossier.path}")
+        print(f"format: {dossier.format_id}")
         print(f"version: {ver}")
-        print(f"metadata_only: {result.metadata_only}")
-        if result.diagnostics:
-            for diag in result.diagnostics:
-                print(f"[{diag.severity}] {diag.code}: {diag.message}")
-        if result.metadata:
-            print(f"metadata: {json.dumps(result.metadata, sort_keys=True)}")
+        if dossier.hardware:
+            print(f"hardware: {dossier.hardware}")
+        print(f"metadata_only: {dossier.metadata_only}")
+        print(
+            "counts: "
+            f"blocks={counts['blocks']} connections={counts['connections']} "
+            f"comments={counts['comments']} vm={counts['vm_mappings']} "
+            f"udfs={counts['udfs']} devices={counts['network_devices']}"
+        )
+        for diag in dossier.diagnostics:
+            print(f"[{diag.severity}] {diag.code}: {diag.message}")
+        if dossier.settings:
+            print(f"settings: {json.dumps(dossier.settings, sort_keys=True)}")
     return 0
 
 

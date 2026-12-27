@@ -15,9 +15,17 @@ from open_zba.xml_io import local_name, parse_xml_bytes_safe
 
 MAGIC_CLEARTEXT_LSC = b"\x77\x10"
 MAGIC_ENCRYPTED_LSC = b"\x77\x71"
+MAGIC_JSER_STREAM = b"\xac\xed\x00\x05"
 MAGIC_ZIP = b"PK\x03\x04"
 
 ENCRYPTED_HEADER_OFFSET = 119
+
+
+def _strip_jser_prefix(data: bytes) -> bytes:
+    """Return payload positioned after optional 4-byte ``0xACED 0x0005`` stream header."""
+    if data.startswith(MAGIC_JSER_STREAM):
+        return data[4:]
+    return data
 
 
 @dataclass(slots=True)
@@ -96,6 +104,14 @@ def _detect_zip_network_project(data: bytes, path_str: str, ext: str) -> Detecti
             metadata={"lscVersion": lsc_version, "member_count": len(names)},
         )
 
+    logo_exts = (".lsc", ".lld", ".lma", ".lnp", ".mnp")
+    if any(name.lower().endswith(logo_exts) for name in names):
+        return DetectionResult(
+            path=path_str,
+            format_id="wrapper_zip",
+            metadata={"member_count": len(names)},
+        )
+
     return DetectionResult(
         path=path_str,
         format_id="unknown",
@@ -106,18 +122,19 @@ def _detect_zip_network_project(data: bytes, path_str: str, ext: str) -> Detecti
 def detect_bytes(data: bytes, *, path: str = "") -> DetectionResult:
     """Classify a LOGO!Soft Comfort file from raw bytes and optional path hint."""
     ext = Path(path).suffix.lower() if path else ""
+    body = _strip_jser_prefix(data)
 
-    if data.startswith(MAGIC_CLEARTEXT_LSC):
-        fmt = _classify_cleartext_jser(data, ext)
+    if body.startswith(MAGIC_CLEARTEXT_LSC):
+        fmt = _classify_cleartext_jser(body, ext)
         return DetectionResult(
             path=path,
             format_id=fmt,
             metadata_only=False,
-            version=_extract_version_from_header(data),
+            version=_extract_version_from_header(body),
         )
 
-    if data.startswith(MAGIC_ENCRYPTED_LSC):
-        version = _extract_version_from_header(data)
+    if body.startswith(MAGIC_ENCRYPTED_LSC):
+        version = _extract_version_from_header(body)
         diag = make_oa004(
             "Encrypted extended LOGO!Soft Comfort archive (0x77 0x71) detected; "
             f"bytes past offset {ENCRYPTED_HEADER_OFFSET} are not decrypted offline.",

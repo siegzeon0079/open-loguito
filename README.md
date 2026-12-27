@@ -8,13 +8,14 @@
 
 ## Supported Formats
 
-| Format | Extension | Description | Phase 0 (`v0.1.0`) Status |
+| Format | Extension | Description | `v0.2.0` Status |
 | :--- | :--- | :--- | :--- |
-| LOGO! FBD Diagram | `.lsc` | Cleartext JavaSer v5 (`0x77 0x10`) | Magic + version header detection |
-| LOGO! LAD Diagram | `.lld` | Cleartext JavaSer v5 (`0x77 0x10`, `LogoDrawingKOP`) | Magic + version header detection |
+| LOGO! FBD Diagram | `.lsc` | Cleartext JavaSer v5 (`0x77 0x10`) | Full stream parser + unified IR |
+| LOGO! LAD Diagram | `.lld` | Cleartext JavaSer v5 (`0x77 0x10`, `LogoDrawingKOP`) | Full stream parser + unified IR |
 | LOGO! v8.4 / v9.0 Extended | `.lsc` | Encrypted header (`0x77 0x71`) | Metadata-only `(major, minor)` + `OA004` warning (never decrypted) |
-| LOGO! UDF XML | `.lma` | Plain XML (`<LOGO ...>`) | Safe XML root detection |
-| LOGO! Network Project | `.lnp` / `.mnp` | ZIP containing `.lsc` + `<Project lscVersion="...">` | Bounded ZIP + version detection |
+| LOGO! UDF XML | `.lma` | Plain XML (`<LOGO ...>`) | Full UDF block/connector parser |
+| LOGO! Network Project | `.lnp` / `.mnp` | ZIP containing `.lsc` + `<Project lscVersion="...">` | Full network device + embedded `.lsc` parser |
+| Mixed Sample Archive | `.zip` | Bundle with LOGO! files + companion docs (e.g. `.pdf`) | Detected as `wrapper_zip` (companions skipped) |
 
 ---
 

@@ -36,6 +36,15 @@ open-zba report project.lsc -o report.html --svg-dir svgs/
 
 ---
 
+## Supported Formats & Protected Files
+
+- **Cleartext `.lsc` & `.lld` (`0x77 0x10`, optional `0xAC 0xED 0x00 0x05` prefix — older LOGO!Soft Comfort v5.0–v8.3):** Fully inspected offline (diagrams, blocks, wiring, timers/counters/PID, message texts, VM mappings, symbolic names, comments, hardware/settings with redacted credentials).
+- **Protected `.lsc` & `.lld` (`0x77 0x71`, preceded by `0xAC 0xED 0x00 0x05` — LOGO!Soft Comfort v8.4 / v9.0+):** **Metadata-only** — extracts version tuple `(major, minor)` and emits diagnostic **`OA004`** with an explanation card. Newer LOGO!Soft Comfort releases (v8.4 and v9.0, especially `.lld` Ladder diagrams) apply extended container protection past offset 119; `open-loguito` intentionally does **not** attempt to decrypt or bypass vendor protection.
+- **`.lma` (UDF XML) & `.lnp`/`.mnp` (Network Project ZIP):** Fully inspected offline. If a `.lnp`/`.mnp` archive embeds a protected v8.4+/v9.0 `.lsc` diagram, the `<Project>` network XML and device IP topology are still extracted while the embedded diagram reports `OA004`.
+- **Mixed Sample ZIPs (e.g., vendor packs with `.pdf` docs):** Unpacked safely within `MAX_ZIP_DEPTH = 3`; non-LOGO! companion files (`.pdf`, images, Office docs, etc.) are skipped cleanly.
+
+---
+
 ## Disclaimers & Notices
 
 ### Trademark & Non-Affiliation

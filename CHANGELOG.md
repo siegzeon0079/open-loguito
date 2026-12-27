@@ -4,6 +4,14 @@ All notable changes to `open-loguito` (`open-zba`) are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.5.3] - 2026-12-27
+
+### Fixed
+- **Real Siemens `.lsc`/`.lld` extraction (`parser_lsc.py`):** Traverse `BlockFigure.fBlock` for real opcodes (`AND`, `OR`, `XOR`, `NOT`, `NAND`, `NOR`, `RS`, `TON`, `TOF`, `CTUD`, `AMUX`, `ACMP`, `PI`, `MSG`, `I`, `Q`, `M`, `AI`, `AQ`, `AM`, `NI`, `NQ`, `HI`, `LO`, `X`, etc. via `_OPCODE_MAP`), real block IDs (`fBlockNumberPrefix` + `fBlockNumber`), symbolic names (`fUserDefinedName`), comments (`fCommentFigure.fWholeText`/`fLineText`/`fCommentParameter.fText`), and coordinates (`fDisplayBox` / `fOriginX`/`fOriginY`).
+- Extract real logical wires directly from `fBlock.fInConnectors` (`fPreviousConnector` / `fPreviousConnectors`, `fOwner`, `fConnectorName`, `fNegated`, and attached `fParameter`), using `id()`-based deduplication to avoid cyclic `JSerObject` equality hangs, plus `FixedElbowConnection` (`fStart`/`fEnd` -> `fBlockConnector.fOwner`) fallback.
+- Added synthetic regression test in `tests/test_parser_lsc.py` matching the real Siemens `BlockFigure.fBlock` schema.
+- Rebuilt `web/demos/open_zba.zip` and bumped cache-busting query strings to `?v=0.5.3`.
+
 ## [0.5.2] - 2026-12-27
 
 ### Changed

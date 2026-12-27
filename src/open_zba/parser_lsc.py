@@ -29,9 +29,99 @@ MAGIC_CLEARTEXT_LSC = b"\x77\x10"
 MAGIC_ENCRYPTED_LSC = b"\x77\x71"
 ENCRYPTED_HEADER_OFFSET = 119
 
+_OPCODE_MAP: dict[str, str] = {
+    "AndBlock": "AND",
+    "AndEdgeBlock": "AND&",
+    "OrBlock": "OR",
+    "XorBlock": "XOR",
+    "NotBlock": "NOT",
+    "NandBlock": "NAND",
+    "NandEdgeBlock": "NAND&",
+    "NorBlock": "NOR",
+    "LatchingRelayBlock": "RS",
+    "RsBlock": "RS",
+    "PulseRelayBlock": "PULSE",
+    "OnDelayBlock": "TON",
+    "OffDelayBlock": "TOF",
+    "OnOffDelayBlock": "TON/TOF",
+    "RetentiveOnDelayBlock": "TONR",
+    "WipingRelayBlock": "TP",
+    "EdgeTriggeredWipingRelayBlock": "TP",
+    "CounterBlock": "CTUD",
+    "UpDownCounterBlock": "CTUD",
+    "HoursCounterBlock": "HOURS",
+    "ThresholdTriggerBlock": "FREQ",
+    "AnalogMuxBlock": "AMUX",
+    "AnalogComparatorBlock": "ACMP",
+    "AnalogAmplifierBlock": "AAMP",
+    "AnalogRampBlock": "ARAMP",
+    "AnalogThresholdTriggerBlock": "ATHR",
+    "AnalogWatchdogBlock": "AWDG",
+    "AnalogFilterBlock": "AFILT",
+    "AnalogMathBlock": "MATH",
+    "ArithmetikBlock": "MATH",
+    "MaxMinBlock": "MAX/MIN",
+    "AverageValueBlock": "AVG",
+    "PiControllerBlock": "PI",
+    "PIControllerBlock": "PI",
+    "PIDBlock": "PI",
+    "PwmBlock": "PWM",
+    "MessageBlock": "MSG",
+    "MessageTextBlock": "MSG",
+    "InputBlock": "I",
+    "OutputBlock": "Q",
+    "MarkerBlock": "M",
+    "AnalogInputBlock": "AI",
+    "AnalogOutputBlock": "AQ",
+    "AnalogMarkerBlock": "AM",
+    "NetworkInputBlock": "NI",
+    "NetworkOutputBlock": "NQ",
+    "NetworkAnalogInputBlock": "NAI",
+    "NetworkAnalogOutputBlock": "NAQ",
+    "HighBlock": "HI",
+    "LowBlock": "LO",
+    "VirtualOutputBlock": "X",
+    "AsyncPulseGeneratorBlock": "APULSE",
+    "SymmetricalPulseGeneratorBlock": "SPULSE",
+    "WeeklyTimerBlock": "WTIM",
+    "YearlyTimerBlock": "YTIM",
+    "AstronomicalClockBlock": "ASTRO",
+    "ShiftRegisterBlock": "SHF",
+    "SoftkeyBlock": "KEY",
+    "CursorKeyBlock": "CKEY",
+    "StopWatchBlock": "STOPW",
+    "DataLogBlock": "DLOG",
+    "FloatToIntegerBlock": "F2I",
+    "IntegerToFloatBlock": "I2F",
+    "UdfBlock": "UDF",
+    "UDFBlock": "UDF",
+}
+
 
 def _short_class(cname: str) -> str:
     return cname.rsplit(".", 1)[-1]
+
+
+def _opcode_for_block_class(class_name: str) -> str:
+    short = _short_class(class_name)
+    if short in _OPCODE_MAP:
+        return _OPCODE_MAP[short]
+    stem = short.removesuffix("Block")
+    return stem.upper()[:12] or "BLK"
+
+
+def _format_block_id(block_obj: JSerObject) -> str:
+    prefix = block_obj.fields.get("fBlockNumberPrefix")
+    num = block_obj.fields.get("fBlockNumber")
+    if isinstance(prefix, str) and isinstance(num, int):
+        if prefix == "B" and 0 <= num < 1000:
+            return f"B{num:03d}"
+        return f"{prefix}{num}"
+    if isinstance(num, int):
+        return f"B{num:03d}" if num < 1000 else f"B{num}"
+    if num is not None:
+        return _as_str(num)
+    return ""
 
 
 def _extract_position(obj: JSerObject) -> Position | None:
@@ -42,10 +132,11 @@ def _extract_position(obj: JSerObject) -> Position | None:
             y = val.fields.get("y")
             if isinstance(x, int) and isinstance(y, int):
                 return Position(x=x, y=y)
-    x = obj.fields.get("x")
-    y = obj.fields.get("y")
-    if isinstance(x, int) and isinstance(y, int):
-        return Position(x=x, y=y)
+    for xk, yk in (("fOriginX", "fOriginY"), ("fOriginX100", "fOriginY100"), ("x", "y")):
+        x = obj.fields.get(xk)
+        y = obj.fields.get(yk)
+        if isinstance(x, int) and isinstance(y, int):
+            return Position(x=x, y=y)
     return None
 
 
@@ -59,6 +150,30 @@ def _as_str(val: Any) -> str:
         if isinstance(iso, str):
             return iso
     return str(val)
+
+
+def _extract_comment_from_figure(fig: JSerObject) -> str:
+    cf = fig.fields.get("fCommentFigure")
+    if isinstance(cf, JSerObject):
+        for k in ("fWholeText", "fLineText"):
+            txt = cf.fields.get(k)
+            if isinstance(txt, str) and txt.strip():
+                return txt.strip()
+        cp = cf.fields.get("fCommentParameter")
+        if isinstance(cp, JSerObject):
+            txt = cp.fields.get("fText")
+            if isinstance(txt, str) and txt.strip():
+                return txt.strip()
+    cp = fig.fields.get("fCommentParameter")
+    if isinstance(cp, JSerObject):
+        txt = cp.fields.get("fText")
+        if isinstance(txt, str) and txt.strip():
+            return txt.strip()
+    for k in ("fComment", "fWholeText", "fLineText", "fText"):
+        txt = fig.fields.get(k)
+        if isinstance(txt, str) and txt.strip():
+            return txt.strip()
+    return ""
 
 
 def _walk_objects(roots: list[Any]) -> list[JSerObject]:
@@ -107,6 +222,85 @@ def _extract_encrypted_version(data: bytes) -> tuple[int | None, int | None]:
         if 0 <= major <= 100 and 0 <= minor <= 100:
             return major, minor
     return None, None
+
+
+def _connector_owner_id(conn_obj: Any, block_id_by_obj: dict[int, str]) -> str:
+    if not isinstance(conn_obj, JSerObject):
+        return _as_str(conn_obj)
+    owner = conn_obj.fields.get("fOwner")
+    if isinstance(owner, JSerObject):
+        if id(owner) in block_id_by_obj:
+            return block_id_by_obj[id(owner)]
+        # InputIfcFigure / OutputIfcFigure -> fBlockConnector -> fOwner
+        bc = owner.fields.get("fBlockConnector")
+        if isinstance(bc, JSerObject):
+            bowner = bc.fields.get("fOwner")
+            if isinstance(bowner, JSerObject):
+                if id(bowner) in block_id_by_obj:
+                    return block_id_by_obj[id(bowner)]
+                bid = _format_block_id(bowner)
+                if bid:
+                    return bid
+        # Fallback if owner itself is a block object
+        bid = _format_block_id(owner)
+        if bid:
+            return bid
+        return _as_str(owner.fields.get("fID") or owner.fields.get("fName") or "")
+    return _as_str(owner)
+
+
+def _record_param(param: Any, block_id: str, diagram: Diagram) -> None:
+    if not isinstance(param, JSerObject):
+        return
+    sname = _short_class(param.class_name)
+    if sname == "Timer":
+        diagram.timers.append(
+            TimerParam(
+                block_id=block_id or _as_str(param.fields.get("fBlockNumber") or param.fields.get("fID") or ""),
+                param_time=param.fields.get("fParamTime"),
+                passed_time=param.fields.get("fPassedTime"),
+                available_time_units=param.fields.get("fAvailableTimeUnits"),
+            )
+        )
+    elif sname == "CounterParameter":
+        diagram.counters.append(
+            CounterParam(
+                block_id=block_id or _as_str(param.fields.get("fBlockNumber") or param.fields.get("fID") or ""),
+                count=param.fields.get("fCount"),
+                min_value=param.fields.get("fMin"),
+                max_value=param.fields.get("fMax"),
+                start_value=param.fields.get("fStartValue"),
+                on_threshold=param.fields.get("fOn"),
+                off_threshold=param.fields.get("fOff"),
+                mode=param.fields.get("fMode"),
+                long_counter=param.fields.get("fLongCounter"),
+            )
+        )
+    elif sname == "PIDParameter":
+        diagram.pids.append(
+            PidParam(
+                block_id=block_id or _as_str(param.fields.get("fBlockNumber") or param.fields.get("fID") or ""),
+                loop_gain=param.fields.get("fLoopGain"),
+                integral_timer=param.fields.get("fIntegralTimer"),
+                sample_timer=param.fields.get("fSampleTimer"),
+                setpoint=param.fields.get("fSetpoint"),
+                manual_output=param.fields.get("fManualOutput"),
+                direction=param.fields.get("fDirection"),
+                decimal_place=param.fields.get("fDecimalPlace"),
+            )
+        )
+    elif sname == "MessageParameter$MessageText":
+        diagram.messages.append(
+            MessageText(
+                block_id=block_id or _as_str(param.fields.get("fBlockNumber") or param.fields.get("fID") or ""),
+                text_id=param.fields.get("fTextID"),
+                char_set=param.fields.get("fCharSet"),
+                show_dest=param.fields.get("fShowDest"),
+                show_on_web_server=param.fields.get("fShowOnWebServer"),
+                ticker_type=param.fields.get("fTickerType"),
+                message_line_rtf=param.fields.get("fMessageLineRTF"),
+            )
+        )
 
 
 def parse_lsc_bytes(data: bytes, *, path: str = "") -> ProjectDossier:
@@ -171,15 +365,16 @@ def parse_lsc_bytes(data: bytes, *, path: str = "") -> ProjectDossier:
     input_name_map: dict[str, str] = {}
     all_objects = _walk_objects(roots)
 
+    # First pass: collect lookup maps, hardware, version, settings, history
     for obj in all_objects:
         sname = _short_class(obj.class_name)
         if sname == "LogoDrawingKOP":
             diagram.kind = "kop"
             dossier.format_id = "lld"
-        if sname in ("LogoDrawing", "LogoDrawingKOP"):
+        if sname in ("LogoDrawing", "LogoDrawingKOP", "WiringDiagram"):
             hw = obj.fields.get("fHardware")
             if hw is not None and not dossier.hardware:
-                dossier.hardware = _as_str(hw)
+                dossier.hardware = _short_class(hw.class_name) if isinstance(hw, JSerObject) else _as_str(hw)
         elif sname == "Version":
             if obj.fields.get("fBuild") is not None:
                 dossier.version.build = _as_str(obj.fields.get("fBuild"))
@@ -197,7 +392,31 @@ def parse_lsc_bytes(data: bytes, *, path: str = "") -> ProjectDossier:
             if isinstance(ht, dict):
                 for k, v in ht.items():
                     input_name_map[_as_str(k)] = _as_str(v)
-        elif sname == "BlockFigure":
+
+    # Second pass: extract real BlockFigure -> fBlock nodes and build lookup table
+    block_id_by_obj: dict[int, str] = {}
+    seen_param_ids: set[int] = set()
+    block_objs: list[tuple[str, JSerObject]] = []
+
+    for obj in all_objects:
+        sname = _short_class(obj.class_name)
+        if sname != "BlockFigure":
+            continue
+        fblock = obj.fields.get("fBlock")
+        if isinstance(fblock, JSerObject):
+            bid = _format_block_id(fblock) or str(len(diagram.blocks) + 1)
+            opcode = _opcode_for_block_class(fblock.class_name)
+            user_name = _as_str(fblock.fields.get("fUserDefinedName"))
+            name = user_name or input_name_map.get(bid, "")
+            comment = _extract_comment_from_figure(obj) or comment_map.get(bid, "")
+            block_id_by_obj[id(fblock)] = bid
+            block_id_by_obj[id(obj)] = bid
+            block_objs.append((bid, fblock))
+            if not dossier.hardware:
+                hw = fblock.fields.get("fHardware")
+                if isinstance(hw, JSerObject):
+                    dossier.hardware = _short_class(hw.class_name)
+        else:
             bid = _as_str(
                 obj.fields.get("fID")
                 or obj.fields.get("fBlockNumber")
@@ -206,32 +425,98 @@ def parse_lsc_bytes(data: bytes, *, path: str = "") -> ProjectDossier:
             )
             opcode = _as_str(obj.fields.get("fOpcode") or obj.fields.get("fType") or "")
             name = _as_str(obj.fields.get("fName") or input_name_map.get(bid, ""))
-            comment = _as_str(obj.fields.get("fComment") or comment_map.get(bid, ""))
-            diagram.blocks.append(
-                BlockNode(
-                    id=bid,
-                    opcode=opcode,
-                    name=name,
-                    comment=comment,
-                    position=_extract_position(obj),
-                )
+            comment = _extract_comment_from_figure(obj) or comment_map.get(bid, "")
+            block_id_by_obj[id(obj)] = bid
+
+        diagram.blocks.append(
+            BlockNode(
+                id=bid,
+                opcode=opcode,
+                name=name,
+                comment=comment,
+                position=_extract_position(obj),
             )
-        elif sname == "FixedElbowConnection":
-            src = obj.fields.get("fStartConnector") or obj.fields.get("fSource")
-            dst = obj.fields.get("fEndConnector") or obj.fields.get("fTarget")
-            diagram.connections.append(
-                ConnectionEdge(
-                    source_block=_as_str(src.fields.get("fOwner") if isinstance(src, JSerObject) else src),
-                    source_pin=_as_str(src.fields.get("fIndex") if isinstance(src, JSerObject) else ""),
-                    target_block=_as_str(dst.fields.get("fOwner") if isinstance(dst, JSerObject) else dst),
-                    target_pin=_as_str(dst.fields.get("fIndex") if isinstance(dst, JSerObject) else ""),
-                    negate=bool(obj.fields.get("fNegate", False)),
-                    kind="elbow",
+        )
+
+    # Third pass: extract logical wires directly from fBlock.fInConnectors
+    seen_edges: set[tuple[str, str, str, str, bool]] = set()
+    for dst_id, fblock in block_objs:
+        in_conns = fblock.fields.get("fInConnectors")
+        if not isinstance(in_conns, list):
+            continue
+        for conn in in_conns:
+            if not isinstance(conn, JSerObject):
+                continue
+            dst_pin = _as_str(conn.fields.get("fConnectorName"))
+            negate = bool(conn.fields.get("fNegated", False))
+            param = conn.fields.get("fParameter")
+            if isinstance(param, JSerObject) and id(param) not in seen_param_ids:
+                seen_param_ids.add(id(param))
+                _record_param(param, dst_id, diagram)
+            prev_list: list[JSerObject] = []
+            prev_ids: set[int] = set()
+            prev = conn.fields.get("fPreviousConnector")
+            if isinstance(prev, JSerObject):
+                prev_list.append(prev)
+                prev_ids.add(id(prev))
+            prevs = conn.fields.get("fPreviousConnectors")
+            if isinstance(prevs, list):
+                for p in prevs:
+                    if isinstance(p, JSerObject) and id(p) not in prev_ids:
+                        prev_list.append(p)
+                        prev_ids.add(id(p))
+            for pconn in prev_list:
+                src_owner = pconn.fields.get("fOwner")
+                src_id = (
+                    block_id_by_obj.get(id(src_owner), _format_block_id(src_owner))
+                    if isinstance(src_owner, JSerObject)
+                    else ""
                 )
-            )
+                src_pin = _as_str(pconn.fields.get("fConnectorName"))
+                if src_id and dst_id:
+                    edge_key = (src_id, src_pin, dst_id, dst_pin, negate)
+                    if edge_key not in seen_edges:
+                        seen_edges.add(edge_key)
+                        diagram.connections.append(
+                            ConnectionEdge(
+                                source_block=src_id,
+                                source_pin=src_pin,
+                                target_block=dst_id,
+                                target_pin=dst_pin,
+                                negate=negate,
+                                kind="elbow",
+                            )
+                        )
+
+    # Fourth pass: FixedElbowConnection fallback, comments, cut connectors, rails, remaining params, settings
+    for obj in all_objects:
+        sname = _short_class(obj.class_name)
+        if sname == "FixedElbowConnection":
+            src = obj.fields.get("fStart") or obj.fields.get("fStartConnector") or obj.fields.get("fSource")
+            dst = obj.fields.get("fEnd") or obj.fields.get("fEndConnector") or obj.fields.get("fTarget")
+            src_id = _connector_owner_id(src, block_id_by_obj)
+            dst_id = _connector_owner_id(dst, block_id_by_obj)
+            src_pin = _as_str(src.fields.get("fIndex") if isinstance(src, JSerObject) else "")
+            dst_pin = _as_str(dst.fields.get("fIndex") if isinstance(dst, JSerObject) else "")
+            negate = bool(obj.fields.get("fNegate", False))
+            if src_id and dst_id:
+                edge_key = (src_id, src_pin, dst_id, dst_pin, negate)
+                if edge_key not in seen_edges:
+                    seen_edges.add(edge_key)
+                    diagram.connections.append(
+                        ConnectionEdge(
+                            source_block=src_id,
+                            source_pin=src_pin,
+                            target_block=dst_id,
+                            target_pin=dst_pin,
+                            negate=negate,
+                            kind="elbow",
+                        )
+                    )
         elif sname == "CommentTextFigure":
-            text = _as_str(obj.fields.get("fText") or obj.fields.get("fComment") or "")
-            diagram.comments.append(CommentNote(text=text, position=_extract_position(obj)))
+            text = _extract_comment_from_figure(obj)
+            if text:
+                diagram.comments.append(CommentNote(text=text, position=_extract_position(obj)))
         elif sname in ("InputCutConnectFigure", "OutputCutConnectFigure"):
             pos = _extract_position(obj)
             diagram.cut_connectors.append(
@@ -248,54 +533,10 @@ def parse_lsc_bytes(data: bytes, *, path: str = "") -> ProjectDossier:
                     "position": pos.to_dict() if pos else None,
                 }
             )
-        elif sname == "Timer":
-            diagram.timers.append(
-                TimerParam(
-                    block_id=_as_str(obj.fields.get("fBlockNumber") or obj.fields.get("fID") or ""),
-                    param_time=obj.fields.get("fParamTime"),
-                    passed_time=obj.fields.get("fPassedTime"),
-                    available_time_units=obj.fields.get("fAvailableTimeUnits"),
-                )
-            )
-        elif sname == "CounterParameter":
-            diagram.counters.append(
-                CounterParam(
-                    block_id=_as_str(obj.fields.get("fBlockNumber") or obj.fields.get("fID") or ""),
-                    count=obj.fields.get("fCount"),
-                    min_value=obj.fields.get("fMin"),
-                    max_value=obj.fields.get("fMax"),
-                    start_value=obj.fields.get("fStartValue"),
-                    on_threshold=obj.fields.get("fOn"),
-                    off_threshold=obj.fields.get("fOff"),
-                    mode=obj.fields.get("fMode"),
-                    long_counter=obj.fields.get("fLongCounter"),
-                )
-            )
-        elif sname == "PIDParameter":
-            diagram.pids.append(
-                PidParam(
-                    block_id=_as_str(obj.fields.get("fBlockNumber") or obj.fields.get("fID") or ""),
-                    loop_gain=obj.fields.get("fLoopGain"),
-                    integral_timer=obj.fields.get("fIntegralTimer"),
-                    sample_timer=obj.fields.get("fSampleTimer"),
-                    setpoint=obj.fields.get("fSetpoint"),
-                    manual_output=obj.fields.get("fManualOutput"),
-                    direction=obj.fields.get("fDirection"),
-                    decimal_place=obj.fields.get("fDecimalPlace"),
-                )
-            )
-        elif sname == "MessageParameter$MessageText":
-            diagram.messages.append(
-                MessageText(
-                    block_id=_as_str(obj.fields.get("fBlockNumber") or obj.fields.get("fID") or ""),
-                    text_id=obj.fields.get("fTextID"),
-                    char_set=obj.fields.get("fCharSet"),
-                    show_dest=obj.fields.get("fShowDest"),
-                    show_on_web_server=obj.fields.get("fShowOnWebServer"),
-                    ticker_type=obj.fields.get("fTickerType"),
-                    message_line_rtf=obj.fields.get("fMessageLineRTF"),
-                )
-            )
+        elif sname in ("Timer", "CounterParameter", "PIDParameter", "MessageParameter$MessageText"):
+            if id(obj) not in seen_param_ids:
+                seen_param_ids.add(id(obj))
+                _record_param(obj, "", diagram)
         elif sname == "BlockVMMappingInfo$Param2VMInfo":
             dossier.vm_mappings.append(
                 VmMapping(

@@ -363,6 +363,33 @@ def render_fbd_svg(diagram: Diagram, *, title: str = "") -> str:
                     min_dx = sx + widths[conn.source_block] + 72
                     if dx < min_dx and min_dx + widths[conn.target_block] + 20 <= MAX_CANVAS_WIDTH:
                         positions[conn.target_block] = (min_dx, dy)
+        # Generalized horizontal cascade de-overlap pass across all positioned blocks
+        cut_pairs = {
+            (c.source_block, c.target_block)
+            for c in diagram.connections
+            if c.is_cut and c.source_block != c.target_block
+        }
+        for _ in range(16):
+            moved = False
+            ordered_ids = sorted(
+                positions.keys(),
+                key=lambda bid: (positions[bid][0], positions[bid][1], bid),
+            )
+            for i in range(len(ordered_ids)):
+                b1 = ordered_ids[i]
+                x1, y1 = positions[b1]
+                w1 = widths[b1]
+                for j in range(i + 1, len(ordered_ids)):
+                    b2 = ordered_ids[j]
+                    x2, y2 = positions[b2]
+                    if y1 < y2 + bh + 8 and y2 < y1 + bh + 8:
+                        gap = 72 if (b1, b2) in cut_pairs else 44
+                        min_x2 = x1 + w1 + gap
+                        if x2 < min_x2 and min_x2 + widths[b2] + 20 <= MAX_CANVAS_WIDTH:
+                            positions[b2] = (min_x2, y2)
+                            moved = True
+            if not moved:
+                break
     else:
         for idx, blk in enumerate(diagram.blocks):
             col = idx % cols

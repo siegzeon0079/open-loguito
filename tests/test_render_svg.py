@@ -14,6 +14,7 @@ from open_zba.model import (
     MessageText,
     NetworkDevice,
     PidParam,
+    Position,
     ProjectDossier,
     TimerParam,
     UdfBlock,
@@ -200,3 +201,51 @@ def test_rtf_to_plain_text_helper() -> None:
     assert rtf_to_plain_text("plain text") == "plain text"
     assert rtf_to_plain_text(None) == ""
     assert rtf_to_plain_text(r"{\rtf1\broken {{{") == ""
+
+
+def test_fbd_horizontal_cascade_de_overlap_after_cut_stub() -> None:
+    """Pushing B right for a >=72px cut stub must cascade C right with >=44px clearance."""
+    diag = Diagram(
+        kind="fbd",
+        name="CascadeTest",
+        blocks=[
+            BlockNode(id="B001", opcode="AND", name="B001", position=Position(x=40, y=60)),
+            BlockNode(id="B002", opcode="TOF", name="B002", position=Position(x=200, y=60)),
+            BlockNode(id="B003", opcode="Q", name="Q1", position=Position(x=370, y=60)),
+        ],
+        connections=[
+            ConnectionEdge(source_block="B001", target_block="B002", is_cut=True),
+            ConnectionEdge(source_block="B002", target_block="B003", is_cut=False),
+        ],
+    )
+    svg = render_fbd_svg(diag)
+    _assert_valid_svg(svg)
+    root = ET.fromstring(svg)
+    vb_parts = [float(v) for v in root.attrib["viewBox"].split()]
+    vb_w = vb_parts[2]
+
+    # Collect outer block <rect> elements
+    rects = []
+    for el in root.iter():
+        if (
+            el.tag.endswith("rect")
+            and el.attrib.get("rx") == "0"
+            and el.attrib.get("fill") == "var(--svg-box, #FFFFFF)"
+            and float(el.attrib.get("height", "0")) > 30
+        ):
+            rects.append(
+                (
+                    float(el.attrib["x"]),
+                    float(el.attrib["y"]),
+                    float(el.attrib["width"]),
+                    float(el.attrib["height"]),
+                )
+            )
+    assert len(rects) == 3
+    rects.sort(key=lambda r: r[0])
+    a_x, _, a_w, _ = rects[0]
+    b_x, _, b_w, _ = rects[1]
+    c_x, _, c_w, _ = rects[2]
+    assert b_x >= a_x + a_w + 72
+    assert c_x >= b_x + b_w + 44
+    assert c_x + c_w <= vb_w

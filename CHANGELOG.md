@@ -4,6 +4,11 @@ All notable changes to `open-loguito` (`open-zba`) are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.5.12] - 2026-12-27
+
+### Fixed
+- **FBD horizontal cascade de-overlap pass (`render_svg.py`):** Added a deterministic left-to-right de-overlap relaxation pass (up to 16 iterations) after cut-connector stub clearance so downstream blocks on the same row cascade rightward (`>= 44px` clearance, `>= 72px` for cut-connector pairs) with zero border collisions or right-edge clipping.
+
 ## [0.5.11] - 2026-12-27
 
 ### Added

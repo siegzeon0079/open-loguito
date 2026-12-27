@@ -69,5 +69,5 @@ All tasks use the `L*` roadmap prefix.
 ## Phase 5 (`v0.5.11`) — Persistence & True Sibling Compact Shell
 - [x] `L5.30` Persist `open_zba_theme`, `open_zba_lang`, `open_zba_layout` in `localStorage`
 - [x] `L5.31` True sibling `.compact-shell` scrollable layout matching `open-awl` 1:1
-- [x] `L5.32` Cut-connector stub horizontal clearance polish
+- [x] `L5.32` Cut-connector stub horizontal clearance polish + horizontal cascade de-overlap pass (`v0.5.12`, 0 corpus overlaps)
 - [x] `L5.33` Tests, rebuild, `v0.5.11` release & live smoke check

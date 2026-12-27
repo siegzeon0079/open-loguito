@@ -135,8 +135,16 @@ def _draw_block_box(
     max_chars = max(18, (w - 16) // 7)
     safe_t = _esc(_short(title or "BLK", max_chars))
     safe_b = _esc(_short(body_label, max_chars))
+    tooltip_parts = [p for p in (title, body_label, sub_label) if p]
+    tooltip = _esc(" — ".join(tooltip_parts))
+    sub_max = max(20, (w - 14) // 6)
+    clean_sub = _CTRL_CHARS_RE.sub("", sub_label).strip() if sub_label else ""
+    wrapped = len(clean_sub) > sub_max
+    box_h = max(h, 82 if wrapped else 74)
     parts = [
-        (f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="0" '
+        '<g class="blk-node">',
+        f"<title>{tooltip}</title>",
+        (f'<rect x="{x}" y="{y}" width="{w}" height="{box_h}" rx="0" '
         'fill="var(--svg-box, #FFFFFF)" stroke="var(--svg-box-stroke, #525D6B)" stroke-width="1.5"/>'),
         (f'<rect x="{x}" y="{y}" width="{w}" height="20" rx="0" '
         'fill="var(--svg-box-hdr, #E2E8F0)" stroke="var(--svg-box-stroke, #525D6B)" stroke-width="1"/>'),
@@ -150,32 +158,30 @@ def _draw_block_box(
             f'font-family="{_esc(_MONO)}" font-size="11" font-weight="600" '
             f'fill="var(--svg-var-lbl, #1E242B)">{safe_b}</text>'
         )
-    if sub_label:
-        sub_max = max(20, (w - 14) // 6)
-        clean_sub = _CTRL_CHARS_RE.sub("", sub_label).strip()
-        if len(clean_sub) > sub_max and h >= 68:
-            # Wrap onto two lines cleanly
+    if clean_sub:
+        if wrapped:
             split_at = clean_sub.rfind(" ", 0, sub_max)
             if split_at <= 0:
                 split_at = sub_max
             line1 = _esc(clean_sub[:split_at].strip())
             line2 = _esc(_short(clean_sub[split_at:].strip(), sub_max))
             parts.append(
-                f'<text x="{x + w // 2}" y="{y + 52}" text-anchor="middle" '
+                f'<text x="{x + w // 2}" y="{y + 54}" text-anchor="middle" '
                 f'font-family="{_esc(_MONO)}" font-size="10" '
                 f'fill="var(--svg-pin-lbl, #525D6B)">{line1}</text>'
             )
             parts.append(
-                f'<text x="{x + w // 2}" y="{y + 65}" text-anchor="middle" '
+                f'<text x="{x + w // 2}" y="{y + 69}" text-anchor="middle" '
                 f'font-family="{_esc(_MONO)}" font-size="10" '
                 f'fill="var(--svg-pin-lbl, #525D6B)">{line2}</text>'
             )
         else:
             parts.append(
-                f'<text x="{x + w // 2}" y="{y + 53}" text-anchor="middle" '
+                f'<text x="{x + w // 2}" y="{y + 56}" text-anchor="middle" '
                 f'font-family="{_esc(_MONO)}" font-size="10" '
                 f'fill="var(--svg-pin-lbl, #525D6B)">{_esc(_short(clean_sub, sub_max))}</text>'
             )
+    parts.append("</g>")
     return "".join(parts)
 
 
@@ -196,23 +202,62 @@ def render_fbd_svg(diagram: Diagram, *, title: str = "") -> str:
     pad_x, pad_y = 44, HEADER_HEIGHT + 28
 
     positions: dict[str, tuple[int, int]] = {}
+    real_pts = [
+        (blk.position.x, blk.position.y)
+        for blk in diagram.blocks
+        if blk.position is not None
+    ]
+    use_real = False
+    if len(real_pts) >= 2:
+        xs = [p[0] for p in real_pts]
+        ys = [p[1] for p in real_pts]
+        span_x = max(xs) - min(xs)
+        span_y = max(ys) - min(ys)
+        use_real = span_x > 10 or span_y > 10
+
+    if use_real:
+        min_x = min(p[0] for p in real_pts)
+        min_y = min(p[1] for p in real_pts)
+        max_rx = max(p[0] for p in real_pts)
+        max_ry = max(p[1] for p in real_pts)
+        target_w = max(760, min(MAX_CANVAS_WIDTH - pad_x * 2 - bw, 1800))
+        target_h = max(360, min(MAX_CANVAS_HEIGHT - pad_y - 140 - bh, 1800))
+        scale_x = min(1.8, target_w / max(1, max_rx - min_x)) if max_rx > min_x else 1.0
+        scale_y = min(1.4, target_h / max(1, max_ry - min_y)) if max_ry > min_y else 1.0
+        # Ensure minimum separation so boxes don't overlap heavily
+        placed: list[tuple[int, int]] = []
+        for idx, blk in enumerate(diagram.blocks):
+            if blk.position is not None:
+                gx = int(pad_x + (blk.position.x - min_x) * scale_x)
+                gy = int(pad_y + (blk.position.y - min_y) * scale_y)
+            else:
+                col = idx % cols
+                row = idx // cols
+                gx = pad_x + col * (bw + gap_x)
+                gy = pad_y + row * (bh + gap_y)
+            # Nudge downward if overlapping an already placed box
+            for _ in range(12):
+                hit = any(abs(gx - px) < bw + 12 and abs(gy - py) < bh + 16 for px, py in placed)
+                if not hit:
+                    break
+                gy += bh + 20
+            gx = min(MAX_CANVAS_WIDTH - bw - 16, max(16, gx))
+            gy = min(MAX_CANVAS_HEIGHT - bh - 48, max(pad_y, gy))
+            placed.append((gx, gy))
+            positions[blk.id] = (gx, gy)
+    else:
+        for idx, blk in enumerate(diagram.blocks):
+            col = idx % cols
+            row = idx // cols
+            gx = pad_x + col * (bw + gap_x)
+            gy = pad_y + row * (bh + gap_y)
+            positions[blk.id] = (gx, gy)
+
     max_x = 760
     max_y = HEADER_HEIGHT + 160
-    for idx, blk in enumerate(diagram.blocks):
-        if blk.position is not None and (blk.position.x > 0 or blk.position.y > 0):
-            # Clamp raw canvas coordinates into readable grid space when reasonable
-            col = idx % cols
-            row = idx // cols
-            gx = pad_x + col * (bw + gap_x)
-            gy = pad_y + row * (bh + gap_y)
-        else:
-            col = idx % cols
-            row = idx // cols
-            gx = pad_x + col * (bw + gap_x)
-            gy = pad_y + row * (bh + gap_y)
-        positions[blk.id] = (gx, gy)
+    for gx, gy in positions.values():
         max_x = max(max_x, gx + bw + pad_x)
-        max_y = max(max_y, gy + bh + 44)
+        max_y = max(max_y, gy + bh + 52)
 
     # Extra room for comment notes if present
     comment_y = max_y
@@ -476,35 +521,107 @@ def render_network_svg(dossier: ProjectDossier) -> str:
     return "".join(parts)
 
 
-def render_dossier_svgs(dossier: ProjectDossier) -> list[tuple[str, str]]:
-    """Generate ``(filename, svg_xml)`` pairs for all views in a ``ProjectDossier``."""
-    out: list[tuple[str, str]] = []
+_SAFE_STEM_RE = re.compile(r"[^A-Za-z0-9_.-]+")
+
+
+def _safe_stem(name: str, fallback: str) -> str:
+    clean = _SAFE_STEM_RE.sub("_", name.strip()).strip("._")
+    return clean[:48] if clean else fallback
+
+
+def render_dossier_views(dossier: ProjectDossier) -> list[dict[str, str | None]]:
+    """Generate rich diagram views with optional derived FBD/LAD toggle SVGs."""
+    views: list[dict[str, str | None]] = []
     if dossier.metadata_only and any(d.code == "OA004" for d in dossier.diagnostics):
-        out.append(("oa004_metadata.svg", render_oa004_svg(dossier)))
-        return out
+        views.append(
+            {
+                "fname": "oa004_metadata.svg",
+                "title": dossier.path.rsplit("/", 1)[-1] or "oa004_metadata",
+                "kind": "OA004",
+                "svg": render_oa004_svg(dossier),
+                "alt_kind": None,
+                "alt_svg": None,
+            }
+        )
+        return views
 
     if dossier.format_id in ("lnp", "mnp") or dossier.network_devices:
-        out.append(("network_topology.svg", render_network_svg(dossier)))
+        views.append(
+            {
+                "fname": "network_topology.svg",
+                "title": dossier.path.rsplit("/", 1)[-1] or "network_topology",
+                "kind": "NET",
+                "svg": render_network_svg(dossier),
+                "alt_kind": None,
+                "alt_svg": None,
+            }
+        )
 
     for idx, udf in enumerate(dossier.udfs, start=1):
-        out.append((f"udf_{idx}.svg", render_udf_svg(udf)))
+        stem = _safe_stem(udf.identifier, f"udf_{idx}")
+        views.append(
+            {
+                "fname": f"{stem}.svg",
+                "title": udf.identifier or f"UDF {idx}",
+                "kind": "UDF",
+                "svg": render_udf_svg(udf),
+                "alt_kind": None,
+                "alt_svg": None,
+            }
+        )
 
+    used_names: set[str] = {v["fname"] or "" for v in views}
     for idx, diagram in enumerate(dossier.diagrams, start=1):
+        fallback = f"kop_{idx}" if diagram.kind == "kop" else f"fbd_{idx}"
+        stem = _safe_stem(diagram.name, fallback)
+        fname = f"{stem}.svg"
+        if fname in used_names:
+            fname = f"{stem}_{idx}.svg"
+        used_names.add(fname)
+        title = diagram.name or fallback
+        has_blocks = bool(diagram.blocks)
         if diagram.kind == "kop":
-            out.append((f"kop_{idx}.svg", render_kop_svg(diagram)))
+            views.append(
+                {
+                    "fname": fname,
+                    "title": title,
+                    "kind": "LAD",
+                    "svg": render_kop_svg(diagram, title=title),
+                    "alt_kind": "FBD" if has_blocks else None,
+                    "alt_svg": render_fbd_svg(diagram, title=f"{title} (derived FBD)") if has_blocks else None,
+                }
+            )
         else:
-            out.append((f"fbd_{idx}.svg", render_fbd_svg(diagram)))
+            views.append(
+                {
+                    "fname": fname,
+                    "title": title,
+                    "kind": "FBD",
+                    "svg": render_fbd_svg(diagram, title=title),
+                    "alt_kind": "LAD" if has_blocks else None,
+                    "alt_svg": render_kop_svg(diagram, title=f"{title} (derived LAD)") if has_blocks else None,
+                }
+            )
 
-    if not out:
-        out.append(
-            (
-                "overview.svg",
-                _fallback_card(
+    if not views:
+        views.append(
+            {
+                "fname": "overview.svg",
+                "title": dossier.path.rsplit("/", 1)[-1] or "Project",
+                "kind": dossier.format_id.upper(),
+                "svg": _fallback_card(
                     title=dossier.path.rsplit("/", 1)[-1] or "Project",
                     badge=dossier.format_id.upper(),
                     heading="No Diagram Content",
                     detail="Project parsed cleanly with 0 diagrams and 0 UDFs.",
                 ),
-            )
+                "alt_kind": None,
+                "alt_svg": None,
+            }
         )
-    return out
+    return views
+
+
+def render_dossier_svgs(dossier: ProjectDossier) -> list[tuple[str, str]]:
+    """Generate ``(filename, svg_xml)`` pairs for all views in a ``ProjectDossier``."""
+    return [(v["fname"] or "view.svg", v["svg"] or "") for v in render_dossier_views(dossier)]

@@ -174,6 +174,9 @@ _CHECK_SCRIPT = """
       if (bodyText.includes("Download SVG")) {
         errors.push("untranslated 'Download SVG' in ES mode");
       }
+      if (bodyText.includes("Save PNG") || bodyText.includes("Copy PNG")) {
+        errors.push("untranslated Save/Copy PNG in ES mode");
+      }
       const ovBtn = idoc.querySelector('[data-tab="tab-lint"]');
       if (ovBtn) ovBtn.click();
       await wait(30);
@@ -182,6 +185,23 @@ _CHECK_SCRIPT = """
         errors.push("untranslated 'Project Summary' in ES mode");
       }
       if (diagBtn) diagBtn.click();
+    }
+    if (demoId === "pump_control_fbd" && mode.name === "Light") {
+      const altBtn = idoc.querySelector('[data-toggle-view="alt"]');
+      const nativeBtn = idoc.querySelector('[data-toggle-view="native"]');
+      if (!altBtn || !nativeBtn) {
+        errors.push("FBD/LAD toggle missing on pump_control_fbd");
+      } else {
+        altBtn.click();
+        const card = altBtn.closest(".card");
+        if (!card || !card.classList.contains("show-alt")) {
+          errors.push("FBD/LAD toggle failed to switch to derived LAD");
+        }
+        nativeBtn.click();
+      }
+    }
+    if (demoId === "protected_v84_oa004" && idoc.querySelector('[data-toggle-view="alt"]')) {
+      errors.push("FBD/LAD toggle should not appear on OA004 metadata-only view");
     }
   }
 

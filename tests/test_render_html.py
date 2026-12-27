@@ -80,6 +80,13 @@ def test_render_html_dossier_controls_escaping_and_redaction() -> None:
     assert "Bloques y Diagramas" in doc
     assert "Tabla de Símbolos" in doc
     assert "Referencias Cruzadas" in doc
+    # Save PNG / Copy PNG & FBD|LAD toggle present on convertible diagrams
+    assert "data-save-png=" in doc
+    assert "data-copy-png=" in doc
+    assert "Guardar PNG" in doc
+    assert "Copiar PNG" in doc
+    assert 'data-toggle-view="native"' in doc
+    assert 'data-toggle-view="alt"' in doc
 
 
 def test_build_hardware_csv_contains_cpu_and_devices() -> None:

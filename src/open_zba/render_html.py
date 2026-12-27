@@ -9,7 +9,7 @@ import io
 import json
 
 from open_zba.model import ProjectDossier, rtf_to_plain_text
-from open_zba.render_svg import render_dossier_svgs
+from open_zba.render_svg import render_dossier_views
 
 
 def _esc(val: object) -> str:
@@ -256,11 +256,20 @@ html[data-layout="compact"] .be-layout {
 }
 .viewer-pane { min-width: 0; width: 100%; }
 .be-detail {
-  display: none; padding: 8px 14px; font-size: 12px;
+  display: none; padding: 8px 14px; font-size: 12px; line-height: 1.45;
+  min-height: 36px; overflow: visible; word-break: break-word;
   background: var(--bg-surface); border: 1px solid var(--border);
+  border-left: 3px solid #2563EB;
   border-radius: 6px; margin-bottom: 10px; color: var(--ink-primary);
 }
+html[data-layout="compact"] .be-detail {
+  min-height: 28px; padding: 5px 10px; line-height: 1.35; margin-bottom: 6px;
+}
 .be-detail.visible { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.card-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.svg-view-alt { display: none; }
+.card.show-alt .svg-view-native { display: none; }
+.card.show-alt .svg-view-alt { display: block; }
 tbody tr:hover td { background: #F7F8FA; }
 [data-theme="dark"] tbody tr:hover td { background: #333C48; }
 pre.code-well {
@@ -275,7 +284,7 @@ pre.code-well {
 }
 """
 
-_JS = """
+_JS = r"""
 (function () {
   var root = document.documentElement;
   function setActiveTab(id) {
@@ -311,7 +320,9 @@ _JS = """
       tab_xref: 'Cross-Reference', tab_lint: 'Lint',
       tab_hardware: 'Hardware', tab_export: 'Export',
       theme: 'Toggle Theme', classic: 'Classic', compact: 'Compact',
-      download_svg: 'Download SVG', download_csv: 'Download hardware.csv', download_json: 'Download JSON',
+      download_svg: 'Download SVG', save_png: 'Save PNG', copy_png: 'Copy PNG',
+      copied_png: 'Copied!', copy_blocked: 'Clipboard blocked',
+      download_csv: 'Download hardware.csv', download_json: 'Download JSON',
       kpi_format: 'Format', kpi_version: 'Version', kpi_blocks: 'Blocks',
       kpi_connections: 'Connections', kpi_comments: 'Comments', kpi_udfs: 'UDFs',
       kpi_devices: 'Devices', kpi_diagnostics: 'Diagnostics',
@@ -333,7 +344,9 @@ _JS = """
       tab_xref: 'Referencias Cruzadas', tab_lint: 'Lint',
       tab_hardware: 'Hardware', tab_export: 'Exportar',
       theme: 'Cambiar Tema', classic: 'Clásico', compact: 'Compacto',
-      download_svg: 'Descargar SVG', download_csv: 'Descargar hardware.csv', download_json: 'Descargar JSON',
+      download_svg: 'Descargar SVG', save_png: 'Guardar PNG', copy_png: 'Copiar PNG',
+      copied_png: '¡Copiado!', copy_blocked: 'Portapapeles bloqueado',
+      download_csv: 'Descargar hardware.csv', download_json: 'Descargar JSON',
       kpi_format: 'Formato', kpi_version: 'Versión', kpi_blocks: 'Bloques',
       kpi_connections: 'Conexiones', kpi_comments: 'Comentarios', kpi_udfs: 'UDFs',
       kpi_devices: 'Dispositivos', kpi_diagnostics: 'Diagnóstico',
@@ -398,6 +411,94 @@ _JS = """
       }
     });
   });
+  // FBD <-> LAD view toggle per diagram card
+  document.querySelectorAll('[data-toggle-view]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var mode = btn.getAttribute('data-toggle-view');
+      var card = btn.closest('.card');
+      if (!card) return;
+      card.classList.toggle('show-alt', mode === 'alt');
+      card.querySelectorAll('[data-toggle-view]').forEach(function (x) {
+        x.classList.toggle('active', x.getAttribute('data-toggle-view') === mode);
+      });
+    });
+  });
+  // Pure client-side SVG -> 2x HiDPI PNG rasterizer (Save PNG & Copy PNG)
+  function svgToPngBlob(card, cb) {
+    var activeWrap = card.classList.contains('show-alt')
+      ? card.querySelector('.svg-view-alt')
+      : card.querySelector('.svg-view-native');
+    var svg = activeWrap ? activeWrap.querySelector('svg') : card.querySelector('svg');
+    if (!svg) return;
+    var vb = (svg.getAttribute('viewBox') || '').split(/\s+/).map(Number);
+    var w = (vb.length === 4 && vb[2] > 0) ? vb[2] : (svg.getBoundingClientRect().width || 800);
+    var h = (vb.length === 4 && vb[3] > 0) ? vb[3] : (svg.getBoundingClientRect().height || 400);
+    var isDark = root.getAttribute('data-theme') === 'dark';
+    var cs = getComputedStyle(root);
+    var clone = svg.cloneNode(true);
+    var raw = new XMLSerializer().serializeToString(clone);
+    var tokens = ['--svg-bg','--svg-box','--svg-box-hdr','--svg-box-stroke','--svg-rail','--svg-wire','--svg-sym','--svg-var-lbl','--svg-pin-lbl'];
+    tokens.forEach(function (t) {
+      var val = cs.getPropertyValue(t).trim();
+      if (val) raw = raw.split('var(' + t + ',').join(val + '/*');
+    });
+    var bgFill = isDark ? '#2D3540' : '#FFFFFF';
+    var img = new Image();
+    var svgBlob = new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml;charset=utf-8' });
+    var url = URL.createObjectURL(svgBlob);
+    img.onload = function () {
+      var scale = 2;
+      var canvas = document.createElement('canvas');
+      canvas.width = Math.ceil(w * scale);
+      canvas.height = Math.ceil(h * scale);
+      var ctx = canvas.getContext('2d');
+      ctx.fillStyle = bgFill;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.scale(scale, scale);
+      ctx.drawImage(img, 0, 0, w, h);
+      URL.revokeObjectURL(url);
+      canvas.toBlob(function (blob) { if (blob) cb(blob); }, 'image/png');
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); };
+    img.src = url;
+  }
+  document.querySelectorAll('[data-save-png]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var card = btn.closest('.card');
+      var pngName = btn.getAttribute('data-save-png') || 'diagram.png';
+      if (!card) return;
+      svgToPngBlob(card, function (blob) {
+        var a = document.createElement('a');
+        var u = URL.createObjectURL(blob);
+        a.href = u; a.download = pngName;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(u); }, 1000);
+      });
+    });
+  });
+  document.querySelectorAll('[data-copy-png]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var card = btn.closest('.card');
+      if (!card) return;
+      var lang = root.getAttribute('lang') || 'en';
+      var dict = i18n[lang] || i18n.en;
+      var orig = btn.textContent;
+      svgToPngBlob(card, function (blob) {
+        if (navigator.clipboard && window.ClipboardItem) {
+          navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).then(function () {
+            btn.textContent = dict.copied_png;
+            setTimeout(function () { btn.textContent = orig; }, 1400);
+          }).catch(function () {
+            btn.textContent = dict.copy_blocked;
+            setTimeout(function () { btn.textContent = orig; }, 1600);
+          });
+        } else {
+          btn.textContent = dict.copy_blocked;
+          setTimeout(function () { btn.textContent = orig; }, 1600);
+        }
+      });
+    });
+  });
 })();
 """
 
@@ -410,7 +511,7 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
     hw_csv = build_hardware_csv(dossier)
     hw_csv_b64 = base64.b64encode(hw_csv.encode("utf-8")).decode("ascii")
 
-    svgs = render_dossier_svgs(dossier)
+    views = render_dossier_views(dossier)
     counts = dossier.summary_counts()
     ver = (
         f"{dossier.version.major}.{dossier.version.minor}"
@@ -419,42 +520,57 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
     )
     title_name = dossier.path.rsplit("/", 1)[-1] or "LOGO! Project"
 
-    # Build Diagram cards
+    # Build Diagram cards with optional FBD|LAD toggle + Save PNG + Copy PNG + Download SVG
     svg_cards: list[str] = []
-    for idx, (fname, svg_xml) in enumerate(svgs, start=1):
+    for idx, view in enumerate(views, start=1):
+        fname = view["fname"] or f"view_{idx}.svg"
+        svg_xml = view["svg"] or ""
+        alt_kind = view["alt_kind"]
+        alt_svg = view["alt_svg"]
+        vkind = view["kind"] or "FBD"
+        vtitle = view["title"] or fname
         svg_b64 = base64.b64encode(svg_xml.encode("utf-8")).decode("ascii")
+        png_name = fname[:-4] + ".png" if fname.lower().endswith(".svg") else f"{fname}.png"
         card_id = f"diag-card-{idx}"
+        toggle_html = ""
+        alt_wrap_html = ""
+        if alt_kind and alt_svg:
+            toggle_html = (
+                '<div class="seg">'
+                f'<button type="button" class="active" data-toggle-view="native">{_esc(vkind)}</button>'
+                f'<button type="button" data-toggle-view="alt">{_esc(alt_kind)}</button>'
+                '</div>'
+            )
+            alt_wrap_html = f'<div class="svg-wrap svg-view-alt">{alt_svg}</div>'
         svg_cards.append(
             f'<div class="card" id="{card_id}">'
-            f'<div class="card-head"><span class="mono">{_esc(fname)}</span>'
+            f'<div class="card-head"><span class="mono">{_esc(vtitle)}</span>'
+            '<div class="card-actions">'
+            f'{toggle_html}'
+            f'<button type="button" class="btn" data-copy-png="1" data-i18n="copy_png">Copy PNG</button>'
+            f'<button type="button" class="btn" data-save-png="{_esc(png_name)}" data-i18n="save_png">Save PNG</button>'
             f'<a class="btn" download="{_esc(fname)}" data-i18n="download_svg" '
-            f'href="data:image/svg+xml;base64,{svg_b64}">Download SVG</a></div>'
-            f'<div class="svg-wrap">{svg_xml}</div></div>'
+            f'href="data:image/svg+xml;base64,{svg_b64}">Download SVG</a>'
+            '</div></div>'
+            f'<div class="svg-wrap svg-view-native">{svg_xml}</div>'
+            f'{alt_wrap_html}</div>'
         )
 
     # Build Block Explorer sidebar items (Section 2 canonical layout)
     be_items: list[str] = []
-    if svgs:
+    if views:
         be_items.append('<div class="be-group-lbl" data-i18n="be_diagrams">Diagrams</div>')
-        for idx, (fname, _) in enumerate(svgs, start=1):
-            badge_lbl = (
-                "OA004"
-                if "oa004" in fname
-                else "NET"
-                if "network" in fname
-                else "UDF"
-                if fname.startswith("udf_")
-                else "LAD"
-                if fname.startswith("kop_")
-                else "FBD"
-            )
+        for idx, view in enumerate(views, start=1):
+            fname = view["fname"] or f"view_{idx}.svg"
+            vtitle = view["title"] or fname
+            badge_lbl = view["kind"] or "FBD"
             active_cls = " active" if idx == 1 else ""
-            search_key = f"{badge_lbl} {fname}".lower()
+            search_key = f"{badge_lbl} {vtitle} {fname}".lower()
             be_items.append(
                 f'<button type="button" class="be-item{active_cls}" '
                 f'data-target-card="diag-card-{idx}" data-search="{_esc(search_key)}">'
                 f'<span class="be-badge">{_esc(badge_lbl)}</span>'
-                f'<span class="be-name">{_esc(fname)}</span></button>'
+                f'<span class="be-name">{_esc(vtitle)}</span></button>'
             )
     block_be: list[str] = []
     for diag in dossier.diagrams:
@@ -592,7 +708,7 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
     ]
 
     # Tab counts (matching open-awl canonical tab bar)
-    n_blocks_tab = len(svgs)
+    n_blocks_tab = len(views)
     n_symbols_tab = len(block_rows) + len(vm_rows)
     n_xref_tab = len(xref_rows)
     n_lint_tab = len(diag_rows)

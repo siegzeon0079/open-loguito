@@ -4,6 +4,18 @@ All notable changes to `open-loguito` (`open-zba`) are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.5.6] - 2026-12-27
+
+### Added
+- **Real `fDisplayBox` `(x, y)` FBD layout (`render_svg.py`):** Normalizes/scales real coordinates when blocks have a non-degenerate spread (with safe collision nudging) and falls back to grid layout when missing/degenerate.
+- **Dynamic comment box height & `<title>` tooltips (`render_svg.py`):** Wraps long comments up to 2 lines with comfortable bottom padding (`82px` box height when wrapped) plus full-text `<title>` tooltips.
+- **Inner `.lsc` diagram titles (`render_svg.py`, `render_html.py`):** `render_dossier_views()` preserves each diagram's real inner `.lsc` filename stem in the SVG header banner and Block Explorer.
+- **`Save PNG` / `Copy PNG` (`render_html.py`):** Pure client-side `<svg>` → `<canvas>` (`2×` HiDPI, theme-matched background) PNG download and clipboard copy buttons with full `EN`/`ES` labels (`Guardar PNG` / `Copiar PNG`).
+- **`FBD | LAD` view toggle (`render_svg.py`, `render_html.py`):** Convertible `.lsc`/`.lld` diagrams offer a segmented `FBD | LAD` switch between native and derived preview SVGs; hidden on `OA004`, network topology, and empty views.
+
+### Fixed
+- Fixed vertical clipping on `.be-detail` selected-block strip in Classic and Compact modes (`line-height: 1.45; min-height: 36px; overflow: visible; border-left: 3px solid #2563EB;`).
+
 ## [0.5.5] - 2026-12-27
 
 ### Changed

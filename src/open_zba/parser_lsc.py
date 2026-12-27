@@ -250,15 +250,43 @@ def _connector_owner_id(conn_obj: Any, block_id_by_obj: dict[int, str]) -> str:
     return _as_str(owner)
 
 
+def format_timer_preset(param_time: Any) -> str:
+    """Format a LOGO! ``Timer.fParamTime`` object or scalar into a readable preset."""
+    if param_time is None:
+        return ""
+    if isinstance(param_time, str):
+        return param_time.strip()
+    if isinstance(param_time, bool):
+        return ""
+    if isinstance(param_time, (int, float)):
+        return f"{param_time:g}s"
+    if isinstance(param_time, JSerObject):
+        cls = _short_class(param_time.class_name)
+        raw_ms = param_time.fields.get("fTime")
+        if not isinstance(raw_ms, (int, float)) or isinstance(raw_ms, bool):
+            return ""
+        total_secs = max(0.0, float(raw_ms) / 1000.0)
+        if cls in ("Hours", "UnlimitedHours", "Minutes"):
+            total_min = round(total_secs / 60.0)
+            hrs, mins = divmod(total_min, 60)
+            return f"{hrs:02d}:{mins:02d}"
+        if abs(total_secs - round(total_secs)) < 1e-6:
+            return f"{total_secs:.1f}s"
+        return f"{total_secs:.2f}s"
+    return ""
+
+
 def _record_param(param: Any, block_id: str, diagram: Diagram) -> None:
     if not isinstance(param, JSerObject):
         return
     sname = _short_class(param.class_name)
     if sname == "Timer":
+        raw_pt = param.fields.get("fParamTime")
+        formatted_pt = format_timer_preset(raw_pt)
         diagram.timers.append(
             TimerParam(
                 block_id=block_id or _as_str(param.fields.get("fBlockNumber") or param.fields.get("fID") or ""),
-                param_time=param.fields.get("fParamTime"),
+                param_time=formatted_pt if formatted_pt else raw_pt,
                 passed_time=param.fields.get("fPassedTime"),
                 available_time_units=param.fields.get("fAvailableTimeUnits"),
             )
@@ -400,11 +428,16 @@ def parse_lsc_bytes(data: bytes, *, path: str = "") -> ProjectDossier:
     block_id_by_obj: dict[int, str] = {}
     seen_param_ids: set[int] = set()
     block_objs: list[tuple[str, JSerObject]] = []
+    attached_comment_ids: set[int] = set()
+    attached_comment_texts: set[str] = set()
 
     for obj in all_objects:
         sname = _short_class(obj.class_name)
         if sname != "BlockFigure":
             continue
+        cfig = obj.fields.get("fCommentFigure")
+        if isinstance(cfig, JSerObject):
+            attached_comment_ids.add(id(cfig))
         fblock = obj.fields.get("fBlock")
         if isinstance(fblock, JSerObject):
             bid = _format_block_id(fblock) or str(len(diagram.blocks) + 1)
@@ -412,6 +445,8 @@ def parse_lsc_bytes(data: bytes, *, path: str = "") -> ProjectDossier:
             user_name = _as_str(fblock.fields.get("fUserDefinedName"))
             name = user_name or input_name_map.get(bid, "")
             comment = _extract_comment_from_figure(obj) or comment_map.get(bid, "")
+            if comment:
+                attached_comment_texts.add(comment.strip().lower())
             block_id_by_obj[id(fblock)] = bid
             block_id_by_obj[id(obj)] = bid
             block_objs.append((bid, fblock))
@@ -429,6 +464,8 @@ def parse_lsc_bytes(data: bytes, *, path: str = "") -> ProjectDossier:
             opcode = _as_str(obj.fields.get("fOpcode") or obj.fields.get("fType") or "")
             name = _as_str(obj.fields.get("fName") or input_name_map.get(bid, ""))
             comment = _extract_comment_from_figure(obj) or comment_map.get(bid, "")
+            if comment:
+                attached_comment_texts.add(comment.strip().lower())
             block_id_by_obj[id(obj)] = bid
 
         diagram.blocks.append(
@@ -520,14 +557,21 @@ def parse_lsc_bytes(data: bytes, *, path: str = "") -> ProjectDossier:
                         )
                     )
         elif sname == "CommentTextFigure":
+            if id(obj) in attached_comment_ids:
+                continue
             text = _extract_comment_from_figure(obj)
-            if text:
+            if text and text.strip().lower() not in attached_comment_texts:
                 diagram.comments.append(CommentNote(text=text, position=_extract_position(obj)))
         elif sname in ("InputCutConnectFigure", "OutputCutConnectFigure"):
             pos = _extract_position(obj)
+            tf = obj.fields.get("fCCTextFigure")
+            label_txt = ""
+            if isinstance(tf, JSerObject):
+                label_txt = _as_str(tf.fields.get("fWholeText") or tf.fields.get("fLineText") or "").strip()
             diagram.cut_connectors.append(
                 {
                     "kind": sname,
+                    "label": label_txt,
                     "position": pos.to_dict() if pos else None,
                 }
             )
@@ -578,6 +622,23 @@ def parse_lsc_bytes(data: bytes, *, path: str = "") -> ProjectDossier:
                     comment=_as_str(obj.fields.get("fComment") or obj.fields.get("comment") or ""),
                 )
             )
+
+    # Mark ConnectionEdge.is_cut from extracted cut-connector labels (e.g. "B029/2")
+    if diagram.cut_connectors and diagram.connections:
+        cut_src_ids: set[str] = set()
+        cut_dst_ids: set[str] = set()
+        for cc in diagram.cut_connectors:
+            lbl = str(cc.get("label") or "").strip()
+            if not lbl:
+                continue
+            blk_ref = lbl.split("/", 1)[0].strip()
+            if cc.get("kind") == "InputCutConnectFigure":
+                cut_src_ids.add(blk_ref)
+            elif cc.get("kind") == "OutputCutConnectFigure":
+                cut_dst_ids.add(blk_ref)
+        for conn in diagram.connections:
+            if conn.source_block in cut_src_ids or conn.target_block in cut_dst_ids:
+                conn.is_cut = True
 
     return dossier
 

@@ -136,6 +136,45 @@ def test_fbd_tidiness_self_loop_junction_and_word_wrap() -> None:
     assert "Acknowledgement" in svg
 
 
+def test_cut_connector_stubs_and_comment_dedupe() -> None:
+    diag = Diagram(
+        kind="fbd",
+        name="CutStubTest",
+        blocks=[
+            BlockNode(id="B002", opcode="AND", comment="Attached block comment"),
+            BlockNode(id="B004", opcode="Q"),
+        ],
+        connections=[
+            ConnectionEdge(source_block="B002", target_block="B004", is_cut=True),
+        ],
+        comments=[
+            CommentNote(text="Attached block comment"),  # should be deduped from footer
+            CommentNote(text="Free standing sheet note"),  # should stay in footer
+        ],
+    )
+    svg = render_fbd_svg(diag)
+    _assert_valid_svg(svg)
+    # Cut stub rendered instead of full-span <path>
+    assert 'class="cut-stub"' in svg
+    assert "<path " not in svg
+    assert "B004" in svg and "B002" in svg
+    # Attached comment NOT repeated in footer `//` strip, free-standing note IS present
+    assert "// Attached block comment" not in svg
+    assert "// Free standing sheet note" in svg
+
+
+def test_timer_preset_formatting_jser() -> None:
+    from open_zba.javaser import JSerObject
+    from open_zba.parser_lsc import format_timer_preset
+
+    hi_sec = JSerObject(class_name="DE.siemens.ad.logo.util.time.HighResolutionSeconds", fields={"fTime": 2000})
+    hrs = JSerObject(class_name="DE.siemens.ad.logo.util.time.UnlimitedHours", fields={"fTime": 180000})
+    assert format_timer_preset(hi_sec) == "2.0s"
+    assert format_timer_preset(hrs) == "00:03"
+    assert format_timer_preset(5) == "5s"
+    assert format_timer_preset(None) == ""
+
+
 def test_build_hardware_csv_not_broken() -> None:
     assert rtf_to_plain_text(r"{\rtf1\ansi Hello\par}") == "Hello"
 

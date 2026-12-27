@@ -59,3 +59,9 @@ All tasks use the `L*` roadmap prefix.
 - [x] `L5.23` FBD wire deduplication, staggered input pin slots & shared source trunks
 - [x] `L5.24` 151-file corpus sweep & regression tests (`test_fbd_to_lad.py`)
 - [x] `L5.25` Rebuild, bump `v0.5.9`, verify, tag & push
+
+## Phase 5 (`v0.5.10`) — Deep FBD Optimization
+- [x] `L5.26` Adaptive box widths & stage X-clearance relaxation
+- [x] `L5.27` Column-safe vertical trunks, inter-row channels & cut-connector stubs
+- [x] `L5.28` Real timer preset formatting, subtle pin labels & deduplicated footer comments
+- [x] `L5.29` 151-file corpus audit, tests, rebuild, `v0.5.10` release

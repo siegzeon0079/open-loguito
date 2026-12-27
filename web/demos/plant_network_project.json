@@ -60,7 +60,8 @@
           "target_block": "B002",
           "target_pin": "",
           "negate": false,
-          "kind": "wire"
+          "kind": "wire",
+          "is_cut": false
         },
         {
           "source_block": "B002",
@@ -68,7 +69,8 @@
           "target_block": "B003",
           "target_pin": "",
           "negate": false,
-          "kind": "wire"
+          "kind": "wire",
+          "is_cut": false
         }
       ],
       "comments": [],

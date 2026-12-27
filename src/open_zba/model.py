@@ -264,6 +264,7 @@ class ConnectionEdge:
     target_pin: str = ""
     negate: bool = False
     kind: str = "wire"
+    is_cut: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -273,6 +274,7 @@ class ConnectionEdge:
             "target_pin": self.target_pin,
             "negate": self.negate,
             "kind": self.kind,
+            "is_cut": self.is_cut,
         }
 
 

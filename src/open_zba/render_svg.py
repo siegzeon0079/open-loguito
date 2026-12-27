@@ -235,6 +235,32 @@ def _draw_block_box(
     return "".join(parts)
 
 
+_MULTI_PIN_LABELS: dict[str, tuple[str, ...]] = {
+    "RS": ("S", "R"),
+    "PULSE": ("Trg", "R"),
+    "TON": ("Trg",),
+    "TOF": ("Trg", "R"),
+    "TON/TOF": ("Trg",),
+    "TONR": ("Trg", "R"),
+    "TP": ("Trg",),
+    "CTU": ("R", "Cnt", "Dir"),
+    "CTUD": ("R", "Cnt", "Dir"),
+    "PI": ("En", "PV", "SP"),
+}
+
+
+def _block_box_width(blk: BlockNode, badge: str) -> int:
+    """Adaptive block box width: 124px compact, up to 180px for long names/comments/messages."""
+    sub = badge or blk.comment
+    name = blk.name or blk.id
+    max_len = max(len(name), len(sub))
+    if max_len <= 14:
+        return 124
+    if max_len <= 20:
+        return 152
+    return 180
+
+
 def render_fbd_svg(diagram: Diagram, *, title: str = "") -> str:
     """Render a LOGO! FBD (``.lsc``) diagram as an ISA-101.01 SVG."""
     label = title or diagram.name or "FBD Diagram"
@@ -246,10 +272,14 @@ def render_fbd_svg(diagram: Diagram, *, title: str = "") -> str:
             detail="Cleartext stream parsed to EOF with 0 BlockFigure entries.",
         )
 
-    bw, bh = 180, 74
+    bh = 74
     cols = max(1, min(6, max(3, int(len(diagram.blocks) ** 0.5 + 0.99))))
     gap_x, gap_y = 76, 60
     pad_x, pad_y = 48, HEADER_HEIGHT + 32
+
+    badges: dict[str, str] = {blk.id: _block_badge(diagram, blk) for blk in diagram.blocks}
+    widths: dict[str, int] = {blk.id: _block_box_width(blk, badges[blk.id]) for blk in diagram.blocks}
+    max_bw = max(widths.values(), default=124)
 
     positions: dict[str, tuple[int, int]] = {}
     real_pts = [
@@ -270,12 +300,10 @@ def render_fbd_svg(diagram: Diagram, *, title: str = "") -> str:
         min_y = min(p[1] for p in real_pts)
         max_rx = max(p[0] for p in real_pts)
         max_ry = max(p[1] for p in real_pts)
-        target_w = max(760, min(MAX_CANVAS_WIDTH - pad_x * 2 - bw, 1800))
-        target_h = max(360, min(MAX_CANVAS_HEIGHT - pad_y - 140 - bh, 1800))
-        scale_x = min(1.8, target_w / max(1, max_rx - min_x)) if max_rx > min_x else 1.0
-        scale_y = min(1.4, target_h / max(1, max_ry - min_y)) if max_ry > min_y else 1.0
-        # Ensure minimum separation so boxes don't overlap heavily
-        placed: list[tuple[int, int]] = []
+        target_w = max(760, min(MAX_CANVAS_WIDTH - pad_x * 2 - max_bw, 2200))
+        target_h = max(360, min(MAX_CANVAS_HEIGHT - pad_y - 140 - bh, 1900))
+        scale_x = min(2.2, target_w / max(1, max_rx - min_x)) if max_rx > min_x else 1.0
+        scale_y = min(1.5, target_h / max(1, max_ry - min_y)) if max_ry > min_y else 1.0
         raw_coords: list[tuple[str, int, int]] = []
         for idx, blk in enumerate(diagram.blocks):
             if blk.position is not None:
@@ -284,42 +312,71 @@ def render_fbd_svg(diagram: Diagram, *, title: str = "") -> str:
             else:
                 col = idx % cols
                 row = idx // cols
-                gx = pad_x + col * (bw + gap_x)
+                gx = pad_x + col * (max_bw + gap_x)
                 gy = pad_y + row * (bh + gap_y)
             raw_coords.append((blk.id, gx, gy))
         snap_x = _snap_coords([c[1] for c in raw_coords], tolerance=18)
         snap_y = _snap_coords([c[2] for c in raw_coords], tolerance=18)
+        placed: list[tuple[int, int, int]] = []
         for bid, gx, gy in raw_coords:
             gx = snap_x[gx]
             gy = snap_y[gy]
+            bw_cur = widths[bid]
             # Nudge downward if overlapping an already placed box
-            for _ in range(12):
-                hit = any(abs(gx - px) < bw + 20 and abs(gy - py) < bh + 24 for px, py in placed)
+            for _ in range(14):
+                hit = any(
+                    gx < px + pw + 24 and gx + bw_cur + 24 > px and abs(gy - py) < bh + 22
+                    for px, py, pw in placed
+                )
                 if not hit:
                     break
-                gy += bh + 26
-            gx = min(MAX_CANVAS_WIDTH - bw - 16, max(16, gx))
+                gy += bh + 24
+            gx = min(MAX_CANVAS_WIDTH - bw_cur - 20, max(16, gx))
             gy = min(MAX_CANVAS_HEIGHT - bh - 48, max(pad_y, gy))
-            placed.append((gx, gy))
+            placed.append((gx, gy, bw_cur))
             positions[bid] = (gx, gy)
+        # Stage X-clearance relaxation: preserve clean horizontal gap for forward non-cut edges
+        by_id = {b.id: b for b in diagram.blocks}
+        for _ in range(2):
+            for conn in diagram.connections:
+                if conn.is_cut or conn.source_block == conn.target_block:
+                    continue
+                sb = by_id.get(conn.source_block)
+                db = by_id.get(conn.target_block)
+                if not sb or not db or sb.position is None or db.position is None:
+                    continue
+                if db.position.x > sb.position.x + 20:
+                    sx, sy = positions[sb.id]
+                    dx, dy = positions[db.id]
+                    min_dx = sx + widths[sb.id] + 44
+                    if dx < min_dx and min_dx + widths[db.id] + 20 <= MAX_CANVAS_WIDTH:
+                        positions[db.id] = (min_dx, dy)
     else:
         for idx, blk in enumerate(diagram.blocks):
             col = idx % cols
             row = idx // cols
-            gx = pad_x + col * (bw + gap_x)
+            gx = pad_x + col * (max_bw + gap_x)
             gy = pad_y + row * (bh + gap_y)
             positions[blk.id] = (gx, gy)
 
+    # Deduplicate footer comments against block-attached comments already rendered in boxes
+    attached_comments = {b.comment.strip().lower() for b in diagram.blocks if b.comment and b.comment.strip()}
+    free_comments = [
+        note
+        for note in diagram.comments
+        if note.text and note.text.strip().lower() not in attached_comments
+    ]
+
     max_x = 760
     max_y = HEADER_HEIGHT + 160
-    for gx, gy in positions.values():
-        max_x = max(max_x, gx + bw + pad_x)
+    for bid, (gx, gy) in positions.items():
+        max_x = max(max_x, gx + widths[bid] + pad_x)
         max_y = max(max_y, gy + bh + 52)
 
-    # Extra room for comment notes if present
+    # Extra room for free-standing comment notes if present
     comment_y = max_y
-    if diagram.comments:
-        max_y += min(6, len(diagram.comments)) * 22 + 16
+    if free_comments:
+        max_y += min(6, len(free_comments)) * 22 + 16
 
     # Cut connectors footer line
     if diagram.cut_connectors:
@@ -331,7 +388,7 @@ def render_fbd_svg(diagram: Diagram, *, title: str = "") -> str:
 
     parts = [_svg_open(w, h, css_class=css_cls), _svg_header(w, label, "FBD")]
 
-    # Orthogonal wiring layer (behind boxes): deduped, staggered input pins & shared source trunks
+    # Orthogonal wiring layer (behind boxes): deduped, cut stubs, column-safe trunks & inter-row channels
     seen_wires: set[tuple[str, str, str, bool]] = set()
     active_wires = []
     for conn in diagram.connections:
@@ -350,7 +407,8 @@ def render_fbd_svg(diagram: Diagram, *, title: str = "") -> str:
     out_by_source: dict[str, list] = {}
     for conn in active_wires:
         in_by_target.setdefault(conn.target_block, []).append(conn)
-        out_by_source.setdefault(conn.source_block, []).append(conn)
+        if not conn.is_cut:
+            out_by_source.setdefault(conn.source_block, []).append(conn)
 
     pin_y_map: dict[int, int] = {}
     for conns in in_by_target.values():
@@ -359,31 +417,95 @@ def render_fbd_svg(diagram: Diagram, *, title: str = "") -> str:
             if n == 1:
                 pin_y_map[id(conn)] = 46
             else:
-                # Evenly space pins across block body (y + 28 .. y + 66)
                 pin_y_map[id(conn)] = int(28 + (38 * idx) / max(1, n - 1))
 
-    # Assign one shared vertical trunk X per source block inside its right gutter
+    # Group blocks into X-bands and place vertical fan-out trunks strictly past band max right edge
+    band_max_right: dict[int, int] = {}
+    for bid, (bx, _by) in positions.items():
+        band = bx // 140
+        right = bx + widths[bid]
+        if right > band_max_right.get(band, 0):
+            band_max_right[band] = right
+
     trunk_x_map: dict[str, int] = {}
     gutter_lane: dict[int, int] = {}
-    for src_id, conns in out_by_source.items():
-        sx = positions[src_id][0] + bw
-        bucket = sx // 48
-        lane = gutter_lane.get(bucket, 0)
-        gutter_lane[bucket] = lane + 1
-        trunk_x_map[src_id] = min(MAX_CANVAS_WIDTH - 12, sx + 14 + (lane % 5) * 6)
+    for src_id in out_by_source:
+        sx_pos = positions[src_id][0]
+        band = sx_pos // 140
+        base_x = band_max_right.get(band, sx_pos + widths[src_id]) + 12
+        lane = gutter_lane.get(band, 0)
+        gutter_lane[band] = lane + 1
+        trunk_x_map[src_id] = min(MAX_CANVAS_WIDTH - 12, base_x + (lane % 6) * 5)
+
+    def _hits_any_block(y_val: int, x1: int, x2: int, skip: tuple[str, str]) -> bool:
+        lo_x, hi_x = min(x1, x2), max(x1, x2)
+        for bid, (bx, by) in positions.items():
+            if bid in skip:
+                continue
+            if lo_x < bx + widths[bid] + 2 and hi_x > bx - 2 and by - 2 <= y_val <= by + bh + 10:
+                return True
+        return False
 
     drawn_trunks: set[str] = set()
+    drawn_cut_src: set[str] = set()
     lane_index: dict[int, int] = {}
     for conn in active_wires:
         src = positions[conn.source_block]
         dst = positions[conn.target_block]
-        sx, sy = src[0] + bw, src[1] + 46
+        sx, sy = src[0] + widths[conn.source_block], src[1] + 46
         tx, ty = dst[0], dst[1] + pin_y_map[id(conn)]
+
+        # Cut-connector stub rendering (short labeled stubs instead of sheet-spanning lines)
+        if conn.is_cut:
+            src_stub_key = f"{conn.source_block}->{conn.target_block}"
+            if src_stub_key not in drawn_cut_src:
+                drawn_cut_src.add(src_stub_key)
+                parts.append(
+                    f'<g class="cut-stub">'
+                    f'<line x1="{sx}" y1="{sy}" x2="{sx + 16}" y2="{sy}" '
+                    'stroke="var(--svg-wire, #525D6B)" stroke-width="1.4" stroke-dasharray="3 2"/>'
+                    f'<text x="{sx + 19}" y="{sy + 3}" font-family="{_esc(_MONO)}" font-size="9" '
+                    f'fill="var(--svg-pin-lbl, #525D6B)">&#9656; {_esc(_short(conn.target_block, 8))}</text>'
+                    '</g>'
+                )
+            parts.append(
+                f'<g class="cut-stub">'
+                f'<line x1="{max(4, tx - 18)}" y1="{ty}" x2="{tx}" y2="{ty}" '
+                'stroke="var(--svg-wire, #525D6B)" stroke-width="1.4" stroke-dasharray="3 2"/>'
+                f'<text x="{max(4, tx - 21)}" y="{ty + 3}" text-anchor="end" font-family="{_esc(_MONO)}" '
+                f'font-size="9" fill="var(--svg-pin-lbl, #525D6B)">{_esc(_short(conn.source_block, 8))} &#9656;</text>'
+                '</g>'
+            )
+            if conn.negate:
+                parts.append(
+                    f'<circle cx="{tx - 4}" cy="{ty}" r="3.5" '
+                    'fill="var(--svg-bg, #FFFFFF)" stroke="var(--svg-wire, #525D6B)" stroke-width="1.5"/>'
+                )
+            continue
+
         trunk_x = trunk_x_map[conn.source_block]
         conns_from_src = out_by_source[conn.source_block]
+        skip_ids = (conn.source_block, conn.target_block)
         if tx > sx + 8:
-            # Shared trunk X for forward fan-out; taps branch horizontally to each target pin
             mx = min(tx - 10, trunk_x) if len(conns_from_src) >= 2 else max(sx + 8, min(tx - 8, (sx + tx) // 2))
+            if mx < sx + 6:
+                mx = (sx + tx) // 2
+            if _hits_any_block(ty, mx, tx, skip_ids) or _hits_any_block(sy, sx, mx, skip_ids):
+                # Detour through an open inter-row horizontal channel
+                ch_y = (src[1] + bh + dst[1]) // 2 if abs(dst[1] - src[1]) > bh else max(src[1], dst[1]) + bh + 18
+                ch_y = min(MAX_CANVAS_HEIGHT - 16, ch_y)
+                entry_x = max(12, tx - 14)
+                d = (
+                    f"M {mx} {sy} L {mx} {ch_y} L {entry_x} {ch_y} L {entry_x} {ty} L {tx} {ty}"
+                    if len(conns_from_src) >= 2
+                    else f"M {sx} {sy} L {mx} {sy} L {mx} {ch_y} L {entry_x} {ch_y} L {entry_x} {ty} L {tx} {ty}"
+                )
+            else:
+                d = (
+                    f"M {mx} {sy} L {mx} {ty} L {tx} {ty}"
+                    if len(conns_from_src) >= 2
+                    else f"M {sx} {sy} L {mx} {sy} L {mx} {ty} L {tx} {ty}"
+                )
             if len(conns_from_src) >= 2 and conn.source_block not in drawn_trunks:
                 drawn_trunks.add(conn.source_block)
                 parts.append(
@@ -393,11 +515,6 @@ def render_fbd_svg(diagram: Diagram, *, title: str = "") -> str:
                 parts.append(
                     f'<circle cx="{mx}" cy="{sy}" r="2.5" fill="var(--svg-wire, #525D6B)"/>'
                 )
-            d = (
-                f"M {mx} {sy} L {mx} {ty} L {tx} {ty}"
-                if len(conns_from_src) >= 2
-                else f"M {sx} {sy} L {mx} {sy} L {mx} {ty} L {tx} {ty}"
-            )
         else:
             # Back-edge or wrap: route cleanly through open inter-row channel below block body
             bucket = max(src[1], dst[1]) // 48
@@ -427,34 +544,44 @@ def render_fbd_svg(diagram: Diagram, *, title: str = "") -> str:
         parts.append(
             f'<path d="{d}" fill="none" stroke="var(--svg-wire, #525D6B)" stroke-width="1.6"/>'
         )
-        # Input pin stub & negation circle aligned to staggered pin Y
         if conn.negate:
             parts.append(
                 f'<circle cx="{tx - 4}" cy="{ty}" r="3.5" '
                 'fill="var(--svg-bg, #FFFFFF)" stroke="var(--svg-wire, #525D6B)" stroke-width="1.5"/>'
             )
 
-    # Block layer
+    # Block layer (adaptive widths + subtle pin labels on multi-pin special blocks)
     for blk in diagram.blocks:
         bx, by = positions[blk.id]
         if by + bh > MAX_CANVAS_HEIGHT:
             break
-        badge = _block_badge(diagram, blk)
+        bw_cur = widths[blk.id]
+        badge = badges[blk.id]
         parts.append(
             _draw_block_box(
                 bx,
                 by,
-                bw,
+                bw_cur,
                 bh,
                 title=blk.opcode or blk.id,
                 body_label=blk.name or blk.id,
                 sub_label=badge or blk.comment,
             )
         )
+        pin_names = _MULTI_PIN_LABELS.get(blk.opcode)
+        conns_in = in_by_target.get(blk.id, [])
+        if pin_names and conns_in:
+            for idx, conn in enumerate(conns_in[: len(pin_names)]):
+                plbl = pin_names[idx]
+                py = by + pin_y_map[id(conn)] + 3
+                parts.append(
+                    f'<text x="{bx + 4}" y="{py}" font-family="{_esc(_MONO)}" font-size="8.5" '
+                    f'fill="var(--svg-pin-lbl, #525D6B)">{_esc(plbl)}</text>'
+                )
 
-    # Comments strip
-    if diagram.comments:
-        for idx, note in enumerate(diagram.comments[:6]):
+    # Free-standing comments strip (block-attached comments omitted to avoid duplication)
+    if free_comments:
+        for idx, note in enumerate(free_comments[:6]):
             ny = comment_y + idx * 20
             if ny > MAX_CANVAS_HEIGHT - 12:
                 break

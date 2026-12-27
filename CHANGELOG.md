@@ -4,6 +4,18 @@ All notable changes to `open-loguito` (`open-zba`) are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.5.10] - 2026-12-27
+
+### Added
+- **Adaptive FBD box widths & stage X-clearance (`render_svg.py`):** Compact blocks without long names/comments size down to `124px` (up to `180px` only when needed), and forward edges preserve `dst.x >= src.x + src.w + 44px`.
+- **Cut-connector stubs (`model.py`, `parser_lsc.py`, `render_svg.py`):** Added `ConnectionEdge.is_cut` and rendered short labeled stubs (`▸ target` / `source ▸`) instead of sheet-spanning wires while keeping logical edges intact in `Cross-Reference` and `fbd_to_lad.py`.
+- **Real timer preset formatting (`parser_lsc.py`):** Added `format_timer_preset()` to extract clean strings (`2.0s`, `03:00`, etc.) from `Timer.fParamTime` (`HighResolutionSeconds`/`Seconds`/`Minutes`/`Hours`/`UnlimitedHours`).
+- **Subtle pin labels (`render_svg.py`):** Multi-pin special blocks (`RS`, `TON`, `TOF`, `CTU`, `CTUD`, `PI`) show muted pin labels (`S`/`R`, `Trg`, `En`, `Cnt`/`R`) inside the left edge.
+
+### Fixed
+- **Obstacle-free bus corridors (`render_svg.py`):** Vertical fan-out trunks are placed strictly past each X-band's right edge (`+12px` margin + `5px` pitch), and cross-column horizontal wires detour through open inter-row gaps.
+- **Deduplicated footer comments (`parser_lsc.py`, `render_svg.py`):** Only free-standing `CommentTextFigure` notes appear in the SVG footer `//` strip; block-attached comments are no longer repeated.
+
 ## [0.5.9] - 2026-12-27
 
 ### Added

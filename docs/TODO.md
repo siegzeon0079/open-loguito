@@ -71,3 +71,4 @@ All tasks use the `L*` roadmap prefix.
 - [x] `L5.31` True sibling `.compact-shell` scrollable layout matching `open-awl` 1:1
 - [x] `L5.32` Cut-connector stub horizontal clearance polish + horizontal cascade de-overlap pass (`v0.5.12`, 0 corpus overlaps)
 - [x] `L5.33` Tests, rebuild, `v0.5.11` release & live smoke check
+- [x] `L5.33` Eliminate `JSerObject(...)` repr leaks, `TimeUnit`/`Reference` timer presets, `96px` cut-stub gap & obstacle wire detouring (`v0.5.13`)

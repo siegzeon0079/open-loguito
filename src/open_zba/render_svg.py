@@ -20,7 +20,13 @@ _CTRL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 
 def _esc(value: object) -> str:
     """XML/HTML-escape text and strip illegal XML 1.0 control characters."""
-    text = _CTRL_CHARS_RE.sub("", str(value if value is not None else ""))
+    if value is None:
+        return ""
+    if not isinstance(value, (str, int, float, bool)):
+        return ""
+    text = _CTRL_CHARS_RE.sub("", str(value))
+    if "JSerObject(" in text:
+        return ""
     return html.escape(text, quote=True)
 
 
@@ -107,7 +113,9 @@ def render_oa004_svg(dossier: ProjectDossier) -> str:
 
 
 def _safe_scalar(val: object) -> str:
-    if isinstance(val, (str, int, float, bool)):
+    if isinstance(val, str):
+        return "" if "JSerObject(" in val else val
+    if isinstance(val, (int, float, bool)):
         return str(val)
     return ""
 
@@ -351,7 +359,7 @@ def render_fbd_svg(diagram: Diagram, *, title: str = "") -> str:
                     min_dx = sx + widths[sb.id] + 44
                     if dx < min_dx and min_dx + widths[db.id] + 20 <= MAX_CANVAS_WIDTH:
                         positions[db.id] = (min_dx, dy)
-            # Ensure facing cut-connector stubs have >= 68px clearance so labels never overlap
+            # Ensure facing cut-connector stubs have >= 96px clearance so labels never overlap
             for conn in diagram.connections:
                 if not conn.is_cut or conn.source_block == conn.target_block:
                     continue
@@ -360,7 +368,7 @@ def render_fbd_svg(diagram: Diagram, *, title: str = "") -> str:
                 sx, sy = positions[conn.source_block]
                 dx, dy = positions[conn.target_block]
                 if abs(sy - dy) < bh + 12 and dx >= sx:
-                    min_dx = sx + widths[conn.source_block] + 72
+                    min_dx = sx + widths[conn.source_block] + 96
                     if dx < min_dx and min_dx + widths[conn.target_block] + 20 <= MAX_CANVAS_WIDTH:
                         positions[conn.target_block] = (min_dx, dy)
         # Generalized horizontal cascade de-overlap pass across all positioned blocks
@@ -383,7 +391,7 @@ def render_fbd_svg(diagram: Diagram, *, title: str = "") -> str:
                     b2 = ordered_ids[j]
                     x2, y2 = positions[b2]
                     if y1 < y2 + bh + 8 and y2 < y1 + bh + 8:
-                        gap = 72 if (b1, b2) in cut_pairs else 44
+                        gap = 96 if (b1, b2) in cut_pairs else 44
                         min_x2 = x1 + w1 + gap
                         if x2 < min_x2 and min_x2 + widths[b2] + 20 <= MAX_CANVAS_WIDTH:
                             positions[b2] = (min_x2, y2)
@@ -485,6 +493,17 @@ def render_fbd_svg(diagram: Diagram, *, title: str = "") -> str:
                 return True
         return False
 
+    def _pick_clear_channel(x1: int, x2: int, skip: tuple[str, str], sy_val: int, ty_val: int, offset: int = 0) -> int:
+        candidates: list[int] = []
+        if abs(ty_val - sy_val) > bh:
+            candidates.append((min(src[1], dst[1]) + bh + max(src[1], dst[1])) // 2 + offset)
+        candidates.append(max(HEADER_HEIGHT + 8, min(src[1], dst[1]) - 16 - offset))
+        candidates.append(min(MAX_CANVAS_HEIGHT - 16, max(src[1], dst[1]) + bh + 18 + offset))
+        for cy in candidates:
+            if not _hits_any_block(cy, x1, x2, skip):
+                return cy
+        return candidates[-1]
+
     drawn_trunks: set[str] = set()
     drawn_cut_src: set[str] = set()
     lane_index: dict[int, int] = {}
@@ -530,10 +549,8 @@ def render_fbd_svg(diagram: Diagram, *, title: str = "") -> str:
             if mx < sx + 6:
                 mx = (sx + tx) // 2
             if _hits_any_block(ty, mx, tx, skip_ids) or _hits_any_block(sy, sx, mx, skip_ids):
-                # Detour through an open inter-row horizontal channel
-                ch_y = (src[1] + bh + dst[1]) // 2 if abs(dst[1] - src[1]) > bh else max(src[1], dst[1]) + bh + 18
-                ch_y = min(MAX_CANVAS_HEIGHT - 16, ch_y)
                 entry_x = max(12, tx - 14)
+                ch_y = _pick_clear_channel(mx, entry_x, skip_ids, sy, ty)
                 d = (
                     f"M {mx} {sy} L {mx} {ch_y} L {entry_x} {ch_y} L {entry_x} {ty} L {tx} {ty}"
                     if len(conns_from_src) >= 2
@@ -555,17 +572,14 @@ def render_fbd_svg(diagram: Diagram, *, title: str = "") -> str:
                     f'<circle cx="{mx}" cy="{sy}" r="2.5" fill="var(--svg-wire, #525D6B)"/>'
                 )
         else:
-            # Back-edge or wrap: route cleanly through open inter-row channel below block body
+            # Back-edge or wrap: route cleanly through open inter-row channel above or below obstacle
             bucket = max(src[1], dst[1]) // 48
             lane = lane_index.get(bucket, 0)
             lane_index[bucket] = lane + 1
             offset = (lane % 4) * 5
             exit_x = trunk_x if len(conns_from_src) >= 2 else min(MAX_CANVAS_WIDTH - 10, sx + 14 + offset)
             entry_x = max(12, tx - 14 - offset)
-            if dst[1] > src[1] + bh // 2:
-                ch_y = (src[1] + bh + dst[1]) // 2 + offset
-            else:
-                ch_y = min(MAX_CANVAS_HEIGHT - 20, max(src[1], dst[1]) + bh + 22 + offset)
+            ch_y = _pick_clear_channel(exit_x, entry_x, skip_ids, sy, ty, offset=offset)
             if len(conns_from_src) >= 2 and conn.source_block not in drawn_trunks:
                 drawn_trunks.add(conn.source_block)
                 parts.append(
@@ -590,7 +604,11 @@ def render_fbd_svg(diagram: Diagram, *, title: str = "") -> str:
             )
 
     # Block layer (adaptive widths + subtle pin labels on multi-pin special blocks)
+    seen_drawn_ids: set[str] = set()
     for blk in diagram.blocks:
+        if blk.id in seen_drawn_ids:
+            continue
+        seen_drawn_ids.add(blk.id)
         bx, by = positions[blk.id]
         if by + bh > MAX_CANVAS_HEIGHT:
             break

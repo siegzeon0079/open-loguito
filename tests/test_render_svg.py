@@ -246,6 +246,58 @@ def test_fbd_horizontal_cascade_de_overlap_after_cut_stub() -> None:
     a_x, _, a_w, _ = rects[0]
     b_x, _, b_w, _ = rects[1]
     c_x, _, c_w, _ = rects[2]
-    assert b_x >= a_x + a_w + 72
+    assert b_x >= a_x + a_w + 96
     assert c_x >= b_x + b_w + 44
     assert c_x + c_w <= vb_w
+
+
+def test_no_jser_repr_leaks_and_timeunit_reference_presets() -> None:
+    """_as_str() and renderers must never leak JSerObject(...) reprs, and TimeUnit/Reference format cleanly."""
+    from open_zba.javaser import JSerObject
+    from open_zba.parser_lsc import _as_str, format_timer_preset
+    from open_zba.render_html import render_html_dossier
+
+    sim_param = JSerObject(
+        class_name="DE.siemens.ad.logo.model.SimulationParameter",
+        fields={"parameterSerializedDataVersion": 1},
+    )
+    comment_param = JSerObject(
+        class_name="DE.siemens.ad.logo.model.CommentParameter",
+        fields={"fText": "StartPB"},
+    )
+    assert _as_str(sim_param) == ""
+    assert "JSerObject(" not in _as_str(sim_param)
+    assert _as_str(comment_param) == "StartPB"
+
+    tu = JSerObject(class_name="DE.siemens.ad.logo.model.TimeUnit", fields={"fTime": 5000})
+    ref = JSerObject(
+        class_name="DE.siemens.ad.logo.model.Reference",
+        fields={"fTime": 0, "fTimeUnit": tu},
+    )
+    assert format_timer_preset(tu) == "5.0s"
+    assert format_timer_preset(ref) == "5.0s"
+    assert format_timer_preset("JSerObject(class_name='x')") == ""
+
+    dossier = ProjectDossier(
+        path="clean.lsc",
+        format_id="lsc",
+        diagrams=[
+            Diagram(
+                kind="fbd",
+                name="Clean",
+                blocks=[
+                    BlockNode(
+                        id="I1",
+                        opcode="I",
+                        name="START",
+                        comment="JSerObject(class_name='DE.siemens.ad.logo.model.Parameter')",
+                    )
+                ],
+                timers=[TimerParam(block_id="B001", param_time="5.0s")],
+            )
+        ],
+    )
+    svg = render_fbd_svg(dossier.diagrams[0])
+    assert "JSerObject(" not in svg
+    html_doc = render_html_dossier(dossier)
+    assert "JSerObject(" not in html_doc

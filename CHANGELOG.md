@@ -4,6 +4,13 @@ All notable changes to `open-loguito` (`open-zba`) are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.5.13] - 2026-12-27
+
+### Fixed
+- **Eliminate `JSerObject(...)` repr leaks (`parser_lsc.py`, `render_svg.py`, `render_html.py`):** `_as_str()` now only returns scalar primitives or explicitly unwrapped text fields (`iso`, `fText`, `fWholeText`, `fLineText`), never calling `str()` on wrapper `JSerObject`s like `CommentParameter` / `SimulationParameter`. `_esc()` in both SVG and HTML renderers also guards against non-scalars and literal `JSerObject(` strings.
+- **Timer preset formatting (`parser_lsc.py`):** Extended `format_timer_preset()` to unwrap `DE.siemens.ad.logo.model.Reference` (`fTimeUnit`) and `TimeUnit` objects cleanly, and stopped storing raw `JSerObject`s in `TimerParam.param_time`.
+- **Cut-stub clearance & obstacle wire detouring (`render_svg.py`):** Widened same-row cut-connector clearance from `72px` to `96px` and added `_pick_clear_channel()` to route horizontal segments through an open inter-row channel above or below intervening blocks.
+
 ## [0.5.12] - 2026-12-27
 
 ### Fixed

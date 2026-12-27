@@ -13,7 +13,12 @@ from open_zba.render_svg import render_dossier_views
 
 
 def _esc(val: object) -> str:
-    return html.escape(str(val if val is not None else ""), quote=True)
+    if val is None or not isinstance(val, (str, int, float, bool)):
+        return ""
+    text = str(val)
+    if "JSerObject(" in text:
+        return ""
+    return html.escape(text, quote=True)
 
 
 def build_hardware_csv(dossier: ProjectDossier) -> str:

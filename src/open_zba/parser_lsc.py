@@ -146,11 +146,15 @@ def _as_str(val: Any) -> str:
         return ""
     if isinstance(val, str):
         return val
+    if isinstance(val, (int, float, bool)):
+        return str(val)
     if isinstance(val, JSerObject):
-        iso = val.fields.get("iso")
-        if isinstance(iso, str):
-            return iso
-    return str(val)
+        for key in ("iso", "fText", "fWholeText", "fLineText"):
+            inner = val.fields.get(key)
+            if isinstance(inner, str):
+                return inner
+        return ""
+    return ""
 
 
 def _extract_comment_from_figure(fig: JSerObject) -> str:
@@ -250,18 +254,30 @@ def _connector_owner_id(conn_obj: Any, block_id_by_obj: dict[int, str]) -> str:
     return _as_str(owner)
 
 
-def format_timer_preset(param_time: Any) -> str:
+def format_timer_preset(param_time: Any, *, _depth: int = 0) -> str:
     """Format a LOGO! ``Timer.fParamTime`` object or scalar into a readable preset."""
-    if param_time is None:
+    if param_time is None or _depth > 4:
         return ""
     if isinstance(param_time, str):
-        return param_time.strip()
+        cleaned = param_time.strip()
+        return "" if "JSerObject(" in cleaned else cleaned
     if isinstance(param_time, bool):
         return ""
     if isinstance(param_time, (int, float)):
         return f"{param_time:g}s"
     if isinstance(param_time, JSerObject):
         cls = _short_class(param_time.class_name)
+        if cls == "Reference":
+            inner_unit = param_time.fields.get("fTimeUnit")
+            if isinstance(inner_unit, JSerObject):
+                inner_fmt = format_timer_preset(inner_unit, _depth=_depth + 1)
+                if inner_fmt:
+                    return inner_fmt
+            raw_ms = param_time.fields.get("fTime")
+            if isinstance(raw_ms, (int, float)) and not isinstance(raw_ms, bool):
+                total_secs = max(0.0, float(raw_ms) / 1000.0)
+                return f"{total_secs:.1f}s" if abs(total_secs - round(total_secs)) < 1e-6 else f"{total_secs:.2f}s"
+            return ""
         raw_ms = param_time.fields.get("fTime")
         if not isinstance(raw_ms, (int, float)) or isinstance(raw_ms, bool):
             return ""
@@ -286,7 +302,7 @@ def _record_param(param: Any, block_id: str, diagram: Diagram) -> None:
         diagram.timers.append(
             TimerParam(
                 block_id=block_id or _as_str(param.fields.get("fBlockNumber") or param.fields.get("fID") or ""),
-                param_time=formatted_pt if formatted_pt else raw_pt,
+                param_time=formatted_pt,
                 passed_time=param.fields.get("fPassedTime"),
                 available_time_units=param.fields.get("fAvailableTimeUnits"),
             )
@@ -417,12 +433,18 @@ def parse_lsc_bytes(data: bytes, *, path: str = "") -> ProjectDossier:
             ht = obj.fields.get("fHashtable")
             if isinstance(ht, dict):
                 for k, v in ht.items():
-                    comment_map[_as_str(k)] = _as_str(v)
+                    key = _as_str(k)
+                    txt = _as_str(v).strip()
+                    if key and txt:
+                        comment_map[key] = txt
         elif sname == "InputNamesManager":
             ht = obj.fields.get("fHashtable")
             if isinstance(ht, dict):
                 for k, v in ht.items():
-                    input_name_map[_as_str(k)] = _as_str(v)
+                    key = _as_str(k)
+                    txt = _as_str(v).strip()
+                    if key and txt:
+                        input_name_map[key] = txt
 
     # Second pass: extract real BlockFigure -> fBlock nodes and build lookup table
     block_id_by_obj: dict[int, str] = {}

@@ -4,6 +4,12 @@ All notable changes to `open-loguito` (`open-zba`) are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.5.2] - 2026-12-27
+
+### Changed
+- Aligned `web/styles.css` outer shell pixel-for-pixel with `open-zap`: added missing Light/Dark tokens (`--accent-active-bg`, `--accent-error`, `--accent-error-bg`, `--accent-warn`, `--accent-info-bg`), `.shell-header` (`padding: 0 12px; gap: 8px;`), `.brand-name` (`16px`), `.gh-link` (`var(--accent-active)`), `.seg button + button` divider, inline SVG chevrons on `.shell-select` (Light/Dark/Export white), `.dropzone` (`min-width: 240px; padding: 5px 12px;`), and locked outer shell heights (`49px` header, `44px` toolbar) in Compact mode (density applies inside iframe dossier).
+- Updated cache-busting query strings in `web/index.html` to `?v=0.5.2`.
+
 ## [0.5.1] - 2026-12-27
 
 ### Added

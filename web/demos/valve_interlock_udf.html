@@ -338,9 +338,11 @@ html[data-layout="compact"] .be-detail {
 }
 .be-detail.visible { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .card-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.svg-view-alt { display: none; }
-.card.show-alt .svg-view-native { display: none; }
+.svg-view-alt, .svg-view-nets { display: none; }
+.card.show-alt .svg-view-native, .card.show-alt .svg-view-nets { display: none; }
 .card.show-alt .svg-view-alt { display: block; }
+.card.show-nets .svg-view-native, .card.show-nets .svg-view-alt { display: none; }
+.card.show-nets .svg-view-nets { display: block; }
 tbody tr:hover td { background: #F7F8FA; }
 [data-theme="dark"] tbody tr:hover td { background: #333C48; }
 pre.code-well {
@@ -571,6 +573,7 @@ pre.code-well {
       theme: 'Toggle Theme', classic: 'Classic', compact: 'Compact',
       download_svg: 'Download SVG', save_png: 'Save PNG', copy_png: 'Copy PNG',
       fit: 'Fit', zoom100: '100%', lad_not_conv: 'Native FBD only \u2014 not faithfully convertible to LAD',
+      fbd_nets: 'Networks',
       copied_png: 'Copied!', copy_blocked: 'Clipboard blocked',
       download_csv: 'Download hardware.csv', download_json: 'Download JSON',
       kpi_format: 'Format', kpi_version: 'Version', kpi_blocks: 'Blocks',
@@ -599,6 +602,7 @@ pre.code-well {
       nav_overview: 'Resumen',
       theme: 'Cambiar Tema', classic: 'Clásico', compact: 'Compacto',
       download_svg: 'Descargar SVG', fit: 'Ajustar', zoom100: '100%',
+      fbd_nets: 'Redes',
       lad_not_conv: 'Solo FBD nativo \u2014 no convertible fielmente a LAD', save_png: 'Guardar PNG', copy_png: 'Copiar PNG',
       copied_png: '¡Copiado!', copy_blocked: 'Portapapeles bloqueado',
       download_csv: 'Descargar hardware.csv', download_json: 'Descargar JSON',
@@ -684,13 +688,14 @@ pre.code-well {
       }
     });
   });
-  // FBD <-> LAD view toggle per diagram card
+  // FBD <-> Networks <-> LAD view toggle per diagram card
   document.querySelectorAll('[data-toggle-view]').forEach(function (btn) {
     btn.addEventListener('click', function () {
       var mode = btn.getAttribute('data-toggle-view');
       var card = btn.closest('.card');
       if (!card) return;
       card.classList.toggle('show-alt', mode === 'alt');
+      card.classList.toggle('show-nets', mode === 'nets');
       card.querySelectorAll('[data-toggle-view]').forEach(function (x) {
         x.classList.toggle('active', x.getAttribute('data-toggle-view') === mode);
       });
@@ -710,9 +715,11 @@ pre.code-well {
   });
   // Pure client-side SVG -> 2x HiDPI PNG rasterizer (Save PNG & Copy PNG)
   function svgToPngBlob(card, cb) {
-    var activeWrap = card.classList.contains('show-alt')
-      ? card.querySelector('.svg-view-alt')
-      : card.querySelector('.svg-view-native');
+    var activeWrap = card.classList.contains('show-nets')
+      ? card.querySelector('.svg-view-nets')
+      : card.classList.contains('show-alt')
+        ? card.querySelector('.svg-view-alt')
+        : card.querySelector('.svg-view-native');
     var svg = activeWrap ? activeWrap.querySelector('svg') : card.querySelector('svg');
     if (!svg) return;
     var vb = (svg.getAttribute('viewBox') || '').split(/\s+/).map(Number);

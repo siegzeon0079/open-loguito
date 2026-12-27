@@ -389,9 +389,11 @@ html[data-layout="compact"] .be-detail {
 }
 .be-detail.visible { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .card-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.svg-view-alt { display: none; }
-.card.show-alt .svg-view-native { display: none; }
+.svg-view-alt, .svg-view-nets { display: none; }
+.card.show-alt .svg-view-native, .card.show-alt .svg-view-nets { display: none; }
 .card.show-alt .svg-view-alt { display: block; }
+.card.show-nets .svg-view-native, .card.show-nets .svg-view-alt { display: none; }
+.card.show-nets .svg-view-nets { display: block; }
 tbody tr:hover td { background: #F7F8FA; }
 [data-theme="dark"] tbody tr:hover td { background: #333C48; }
 pre.code-well {
@@ -468,6 +470,7 @@ _JS = r"""
       theme: 'Toggle Theme', classic: 'Classic', compact: 'Compact',
       download_svg: 'Download SVG', save_png: 'Save PNG', copy_png: 'Copy PNG',
       fit: 'Fit', zoom100: '100%', lad_not_conv: 'Native FBD only \u2014 not faithfully convertible to LAD',
+      fbd_nets: 'Networks',
       copied_png: 'Copied!', copy_blocked: 'Clipboard blocked',
       download_csv: 'Download hardware.csv', download_json: 'Download JSON',
       kpi_format: 'Format', kpi_version: 'Version', kpi_blocks: 'Blocks',
@@ -496,6 +499,7 @@ _JS = r"""
       nav_overview: 'Resumen',
       theme: 'Cambiar Tema', classic: 'Clásico', compact: 'Compacto',
       download_svg: 'Descargar SVG', fit: 'Ajustar', zoom100: '100%',
+      fbd_nets: 'Redes',
       lad_not_conv: 'Solo FBD nativo \u2014 no convertible fielmente a LAD', save_png: 'Guardar PNG', copy_png: 'Copiar PNG',
       copied_png: '¡Copiado!', copy_blocked: 'Portapapeles bloqueado',
       download_csv: 'Descargar hardware.csv', download_json: 'Descargar JSON',
@@ -581,13 +585,14 @@ _JS = r"""
       }
     });
   });
-  // FBD <-> LAD view toggle per diagram card
+  // FBD <-> Networks <-> LAD view toggle per diagram card
   document.querySelectorAll('[data-toggle-view]').forEach(function (btn) {
     btn.addEventListener('click', function () {
       var mode = btn.getAttribute('data-toggle-view');
       var card = btn.closest('.card');
       if (!card) return;
       card.classList.toggle('show-alt', mode === 'alt');
+      card.classList.toggle('show-nets', mode === 'nets');
       card.querySelectorAll('[data-toggle-view]').forEach(function (x) {
         x.classList.toggle('active', x.getAttribute('data-toggle-view') === mode);
       });
@@ -607,9 +612,11 @@ _JS = r"""
   });
   // Pure client-side SVG -> 2x HiDPI PNG rasterizer (Save PNG & Copy PNG)
   function svgToPngBlob(card, cb) {
-    var activeWrap = card.classList.contains('show-alt')
-      ? card.querySelector('.svg-view-alt')
-      : card.querySelector('.svg-view-native');
+    var activeWrap = card.classList.contains('show-nets')
+      ? card.querySelector('.svg-view-nets')
+      : card.classList.contains('show-alt')
+        ? card.querySelector('.svg-view-alt')
+        : card.querySelector('.svg-view-native');
     var svg = activeWrap ? activeWrap.querySelector('svg') : card.querySelector('svg');
     if (!svg) return;
     var vb = (svg.getAttribute('viewBox') || '').split(/\s+/).map(Number);
@@ -709,6 +716,7 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
         svg_xml = view["svg"] or ""
         alt_kind = view["alt_kind"]
         alt_svg = view["alt_svg"]
+        alt_nets_svg = view.get("alt_nets_svg")
         vkind = view["kind"] or "FBD"
         vtitle = view["title"] or fname
         svg_b64 = base64.b64encode(svg_xml.encode("utf-8")).decode("ascii")
@@ -716,10 +724,17 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
         card_id = f"diag-card-{idx}"
         toggle_html = ""
         alt_wrap_html = ""
+        nets_wrap_html = ""
+        nets_btn = (
+            '<button type="button" data-toggle-view="nets" data-i18n="fbd_nets">Networks</button>'
+            if alt_nets_svg
+            else ""
+        )
         if view.get("alt_hint") == "lad_not_convertible":
             toggle_html = (
                 '<div class="seg">'
                 f'<button type="button" class="active" data-toggle-view="native">{_esc(vkind)}</button>'
+                f'{nets_btn}'
                 '<button type="button" disabled data-toggle-view="alt" data-lad-disabled="1" '
                 'title="Native FBD only \u2014 not faithfully convertible to LAD" '
                 'data-i18n-title="lad_not_conv">LAD</button>'
@@ -729,10 +744,13 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
             toggle_html = (
                 '<div class="seg">'
                 f'<button type="button" class="active" data-toggle-view="native">{_esc(vkind)}</button>'
+                f'{nets_btn}'
                 f'<button type="button" data-toggle-view="alt">{_esc(alt_kind)}</button>'
                 '</div>'
             )
             alt_wrap_html = f'<div class="svg-wrap svg-view-alt">{alt_svg}</div>'
+        if alt_nets_svg:
+            nets_wrap_html = f'<div class="svg-wrap svg-view-nets">{alt_nets_svg}</div>'
         svg_cards.append(
             f'<div class="card" id="{card_id}">'
             f'<div class="card-head"><span class="mono">{_esc(vtitle)}</span>'
@@ -746,6 +764,7 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
             f'href="data:image/svg+xml;base64,{svg_b64}">Download SVG</a>'
             '</div></div>'
             f'<div class="svg-wrap svg-view-native">{svg_xml}</div>'
+            f'{nets_wrap_html}'
             f'{alt_wrap_html}</div>'
         )
 

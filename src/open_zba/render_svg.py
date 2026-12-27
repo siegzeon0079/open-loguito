@@ -6,11 +6,19 @@ import html
 import re
 
 from open_zba.fbd_to_lad import LadExpr, LadNetwork, translate_fbd_to_lad
-from open_zba.model import BlockNode, Diagram, ProjectDossier, UdfBlock, rtf_to_plain_text
+from open_zba.model import (
+    BlockNode,
+    ConnectionEdge,
+    Diagram,
+    Position,
+    ProjectDossier,
+    UdfBlock,
+    rtf_to_plain_text,
+)
 
 MIN_LAD_WIDTH = 960
-MAX_CANVAS_WIDTH = 4096
-MAX_CANVAS_HEIGHT = 4096
+MAX_CANVAS_WIDTH = 16384
+MAX_CANVAS_HEIGHT = 16384
 HEADER_HEIGHT = 44
 
 _MONO = 'ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace'
@@ -269,30 +277,57 @@ def _block_box_width(blk: BlockNode, badge: str) -> int:
     return 180
 
 
-def render_fbd_svg(diagram: Diagram, *, title: str = "") -> str:
-    """Render a LOGO! FBD (``.lsc``) diagram as an ISA-101.01 SVG."""
-    label = title or diagram.name or "FBD Diagram"
-    if not diagram.blocks and not diagram.comments and not diagram.cut_connectors:
-        return _fallback_card(
-            title=label,
-            badge="FBD",
-            heading="No Graphical Block Figures Extracted",
-            detail="Cleartext stream parsed to EOF with 0 BlockFigure entries.",
-        )
+def _block_box_height(w: int, base_h: int, sub_label: str) -> int:
+    """Compute true rendered block box height matching ``_draw_block_box``."""
+    sub_max = max(20, (w - 14) // 6)
+    clean_sub = _CTRL_CHARS_RE.sub("", sub_label).strip() if sub_label else ""
+    wrapped = len(clean_sub) > sub_max
+    return max(base_h, 82 if wrapped else 74)
 
-    bh = 74
-    cols = max(1, min(6, max(3, int(len(diagram.blocks) ** 0.5 + 0.99))))
+
+_SOURCE_HUB_OPCODES = frozenset({"I", "AI", "NI", "NAI", "CLOCK", "HI", "LO", "KEY"})
+_SINK_OPCODES = frozenset({"Q", "M", "AQ", "MSG"})
+
+
+def _layout_and_draw_fbd_fragment(
+    diagram: Diagram,
+    *,
+    offset_y: int = HEADER_HEIGHT + 32,
+    pad_x: int = 48,
+    pad_y_bottom: int = 40,
+    include_comments: bool = True,
+) -> tuple[str, int, int]:
+    """Lay out and draw FBD blocks and wires starting at ``offset_y``.
+
+    Returns ``(svg_fragment, content_width, content_bottom_y)``.
+    """
+    bh_base = 74
+    # Deduplicate blocks by id preserving first occurrence
+    unique_blocks: list[BlockNode] = []
+    seen_blk_ids: set[str] = set()
+    for blk in diagram.blocks:
+        if blk.id in seen_blk_ids:
+            continue
+        seen_blk_ids.add(blk.id)
+        unique_blocks.append(blk)
+
+    cols = max(1, min(6, max(3, int(len(unique_blocks) ** 0.5 + 0.99))))
     gap_x, gap_y = 76, 60
-    pad_x, pad_y = 48, HEADER_HEIGHT + 32
+    pad_y = offset_y
 
-    badges: dict[str, str] = {blk.id: _block_badge(diagram, blk) for blk in diagram.blocks}
-    widths: dict[str, int] = {blk.id: _block_box_width(blk, badges[blk.id]) for blk in diagram.blocks}
+    badges: dict[str, str] = {blk.id: _block_badge(diagram, blk) for blk in unique_blocks}
+    widths: dict[str, int] = {blk.id: _block_box_width(blk, badges[blk.id]) for blk in unique_blocks}
+    heights: dict[str, int] = {
+        blk.id: _block_box_height(widths[blk.id], bh_base, badges[blk.id] or blk.comment)
+        for blk in unique_blocks
+    }
     max_bw = max(widths.values(), default=124)
+    max_bh = max(heights.values(), default=bh_base)
 
     positions: dict[str, tuple[int, int]] = {}
     real_pts = [
         (blk.position.x, blk.position.y)
-        for blk in diagram.blocks
+        for blk in unique_blocks
         if blk.position is not None
     ]
     use_real = False
@@ -309,11 +344,11 @@ def render_fbd_svg(diagram: Diagram, *, title: str = "") -> str:
         max_rx = max(p[0] for p in real_pts)
         max_ry = max(p[1] for p in real_pts)
         target_w = max(760, min(MAX_CANVAS_WIDTH - pad_x * 2 - max_bw, 2200))
-        target_h = max(360, min(MAX_CANVAS_HEIGHT - pad_y - 140 - bh, 1900))
+        target_h = max(360, min(MAX_CANVAS_HEIGHT - pad_y - 140 - max_bh, 1900))
         scale_x = min(2.2, target_w / max(1, max_rx - min_x)) if max_rx > min_x else 1.0
         scale_y = min(1.5, target_h / max(1, max_ry - min_y)) if max_ry > min_y else 1.0
         raw_coords: list[tuple[str, int, int]] = []
-        for idx, blk in enumerate(diagram.blocks):
+        for idx, blk in enumerate(unique_blocks):
             if blk.position is not None:
                 gx = int(pad_x + (blk.position.x - min_x) * scale_x)
                 gy = int(pad_y + (blk.position.y - min_y) * scale_y)
@@ -321,30 +356,34 @@ def render_fbd_svg(diagram: Diagram, *, title: str = "") -> str:
                 col = idx % cols
                 row = idx // cols
                 gx = pad_x + col * (max_bw + gap_x)
-                gy = pad_y + row * (bh + gap_y)
+                gy = pad_y + row * (max_bh + gap_y)
             raw_coords.append((blk.id, gx, gy))
         snap_x = _snap_coords([c[1] for c in raw_coords], tolerance=18)
         snap_y = _snap_coords([c[2] for c in raw_coords], tolerance=18)
-        placed: list[tuple[int, int, int]] = []
+        placed: list[tuple[int, int, int, int]] = []
         for bid, gx, gy in raw_coords:
             gx = snap_x[gx]
             gy = snap_y[gy]
             bw_cur = widths[bid]
+            bh_cur = heights[bid]
             # Nudge downward if overlapping an already placed box
             for _ in range(14):
                 hit = any(
-                    gx < px + pw + 24 and gx + bw_cur + 24 > px and abs(gy - py) < bh + 22
-                    for px, py, pw in placed
+                    gx < px + pw + 24
+                    and gx + bw_cur + 24 > px
+                    and gy < py + ph + 22
+                    and gy + bh_cur + 22 > py
+                    for px, py, pw, ph in placed
                 )
                 if not hit:
                     break
-                gy += bh + 24
+                gy += max_bh + 24
             gx = min(MAX_CANVAS_WIDTH - bw_cur - 20, max(16, gx))
-            gy = min(MAX_CANVAS_HEIGHT - bh - 48, max(pad_y, gy))
-            placed.append((gx, gy, bw_cur))
+            gy = min(MAX_CANVAS_HEIGHT - bh_cur - 48, max(pad_y, gy))
+            placed.append((gx, gy, bw_cur, bh_cur))
             positions[bid] = (gx, gy)
         # Stage X-clearance relaxation: preserve clean horizontal gap for forward non-cut edges
-        by_id = {b.id: b for b in diagram.blocks}
+        by_id = {b.id: b for b in unique_blocks}
         for _ in range(2):
             for conn in diagram.connections:
                 if conn.is_cut or conn.source_block == conn.target_block:
@@ -367,7 +406,7 @@ def render_fbd_svg(diagram: Diagram, *, title: str = "") -> str:
                     continue
                 sx, sy = positions[conn.source_block]
                 dx, dy = positions[conn.target_block]
-                if abs(sy - dy) < bh + 12 and dx >= sx:
+                if sy < dy + heights[conn.target_block] + 12 and dy < sy + heights[conn.source_block] + 12 and dx >= sx:
                     min_dx = sx + widths[conn.source_block] + 96
                     if dx < min_dx and min_dx + widths[conn.target_block] + 20 <= MAX_CANVAS_WIDTH:
                         positions[conn.target_block] = (min_dx, dy)
@@ -386,11 +425,12 @@ def render_fbd_svg(diagram: Diagram, *, title: str = "") -> str:
             for i in range(len(ordered_ids)):
                 b1 = ordered_ids[i]
                 x1, y1 = positions[b1]
-                w1 = widths[b1]
+                w1, h1 = widths[b1], heights[b1]
                 for j in range(i + 1, len(ordered_ids)):
                     b2 = ordered_ids[j]
                     x2, y2 = positions[b2]
-                    if y1 < y2 + bh + 8 and y2 < y1 + bh + 8:
+                    h2 = heights[b2]
+                    if y1 < y2 + h2 + 8 and y2 < y1 + h1 + 8:
                         gap = 96 if (b1, b2) in cut_pairs else 44
                         min_x2 = x1 + w1 + gap
                         if x2 < min_x2 and min_x2 + widths[b2] + 20 <= MAX_CANVAS_WIDTH:
@@ -398,42 +438,57 @@ def render_fbd_svg(diagram: Diagram, *, title: str = "") -> str:
                             moved = True
             if not moved:
                 break
+        # Deterministic top-to-bottom vertical cascade de-overlap pass
+        for _ in range(16):
+            moved = False
+            ordered_ids = sorted(
+                positions.keys(),
+                key=lambda bid: (positions[bid][1], positions[bid][0], bid),
+            )
+            for i in range(len(ordered_ids)):
+                b1 = ordered_ids[i]
+                x1, y1 = positions[b1]
+                w1, h1 = widths[b1], heights[b1]
+                for j in range(i + 1, len(ordered_ids)):
+                    b2 = ordered_ids[j]
+                    x2, y2 = positions[b2]
+                    w2 = widths[b2]
+                    if x1 < x2 + w2 + 8 and x2 < x1 + w1 + 8:
+                        min_y2 = y1 + h1 + 18
+                        if y2 < min_y2 and min_y2 + heights[b2] + 20 <= MAX_CANVAS_HEIGHT:
+                            positions[b2] = (x2, min_y2)
+                            moved = True
+            if not moved:
+                break
     else:
-        for idx, blk in enumerate(diagram.blocks):
+        for idx, blk in enumerate(unique_blocks):
             col = idx % cols
             row = idx // cols
             gx = pad_x + col * (max_bw + gap_x)
-            gy = pad_y + row * (bh + gap_y)
+            gy = pad_y + row * (max_bh + gap_y)
             positions[blk.id] = (gx, gy)
-
-    # Deduplicate footer comments against block-attached comments already rendered in boxes
-    attached_comments = {b.comment.strip().lower() for b in diagram.blocks if b.comment and b.comment.strip()}
-    free_comments = [
-        note
-        for note in diagram.comments
-        if note.text and note.text.strip().lower() not in attached_comments
-    ]
-
-    max_x = 760
-    max_y = HEADER_HEIGHT + 160
-    for bid, (gx, gy) in positions.items():
-        max_x = max(max_x, gx + widths[bid] + pad_x)
-        max_y = max(max_y, gy + bh + 52)
-
-    # Extra room for free-standing comment notes if present
-    comment_y = max_y
-    if free_comments:
-        max_y += min(6, len(free_comments)) * 22 + 16
-
-    # Cut connectors footer line
-    if diagram.cut_connectors:
-        max_y += 28
-
-    w = min(MAX_CANVAS_WIDTH, max_x)
-    h = min(MAX_CANVAS_HEIGHT, max_y)
-    css_cls = "logic-svg fbd-svg"
-
-    parts = [_svg_open(w, h, css_class=css_cls), _svg_header(w, label, "FBD")]
+        # Vertical cascade de-overlap for fallback grid as well
+        for _ in range(16):
+            moved = False
+            ordered_ids = sorted(
+                positions.keys(),
+                key=lambda bid: (positions[bid][1], positions[bid][0], bid),
+            )
+            for i in range(len(ordered_ids)):
+                b1 = ordered_ids[i]
+                x1, y1 = positions[b1]
+                w1, h1 = widths[b1], heights[b1]
+                for j in range(i + 1, len(ordered_ids)):
+                    b2 = ordered_ids[j]
+                    x2, y2 = positions[b2]
+                    w2 = widths[b2]
+                    if x1 < x2 + w2 + 8 and x2 < x1 + w1 + 8:
+                        min_y2 = y1 + h1 + 18
+                        if y2 < min_y2 and min_y2 + heights[b2] + 20 <= MAX_CANVAS_HEIGHT:
+                            positions[b2] = (x2, min_y2)
+                            moved = True
+            if not moved:
+                break
 
     # Orthogonal wiring layer (behind boxes): deduped, cut stubs, column-safe trunks & inter-row channels
     seen_wires: set[tuple[str, str, str, bool]] = set()
@@ -449,7 +504,6 @@ def render_fbd_svg(diagram: Diagram, *, title: str = "") -> str:
         seen_wires.add(wkey)
         active_wires.append(conn)
 
-    # Assign staggered input pin Y slots on each target block's left edge (below 20px header)
     in_by_target: dict[str, list] = {}
     out_by_source: dict[str, list] = {}
     for conn in active_wires:
@@ -489,27 +543,44 @@ def render_fbd_svg(diagram: Diagram, *, title: str = "") -> str:
         for bid, (bx, by) in positions.items():
             if bid in skip:
                 continue
-            if lo_x < bx + widths[bid] + 2 and hi_x > bx - 2 and by - 2 <= y_val <= by + bh + 10:
+            if lo_x < bx + widths[bid] + 2 and hi_x > bx - 2 and by - 2 <= y_val <= by + heights[bid] + 6:
                 return True
         return False
 
-    def _pick_clear_channel(x1: int, x2: int, skip: tuple[str, str], sy_val: int, ty_val: int, offset: int = 0) -> int:
+    def _pick_clear_channel(
+        x1: int,
+        x2: int,
+        skip: tuple[str, str],
+        src_y: int,
+        dst_y: int,
+        src_h: int,
+        dst_h: int,
+        sy_val: int,
+        ty_val: int,
+        offset: int = 0,
+    ) -> int:
         candidates: list[int] = []
-        if abs(ty_val - sy_val) > bh:
-            candidates.append((min(src[1], dst[1]) + bh + max(src[1], dst[1])) // 2 + offset)
-        candidates.append(max(HEADER_HEIGHT + 8, min(src[1], dst[1]) - 16 - offset))
-        candidates.append(min(MAX_CANVAS_HEIGHT - 16, max(src[1], dst[1]) + bh + 18 + offset))
+        if abs(ty_val - sy_val) > max(src_h, dst_h):
+            candidates.append((min(src_y, dst_y) + max(src_h, dst_h) + max(src_y, dst_y)) // 2 + offset)
+        candidates.append(max(pad_y - 16, min(src_y, dst_y) - 16 - offset))
+        candidates.append(min(MAX_CANVAS_HEIGHT - 16, max(src_y + src_h, dst_y + dst_h) + 18 + offset))
         for cy in candidates:
             if not _hits_any_block(cy, x1, x2, skip):
                 return cy
         return candidates[-1]
 
+    parts: list[str] = []
     drawn_trunks: set[str] = set()
     drawn_cut_src: set[str] = set()
     lane_index: dict[int, int] = {}
+    max_wire_x = 0
+    max_wire_y = 0
+
     for conn in active_wires:
         src = positions[conn.source_block]
         dst = positions[conn.target_block]
+        src_h = heights[conn.source_block]
+        dst_h = heights[conn.target_block]
         sx, sy = src[0] + widths[conn.source_block], src[1] + 46
         tx, ty = dst[0], dst[1] + pin_y_map[id(conn)]
 
@@ -541,59 +612,64 @@ def render_fbd_svg(diagram: Diagram, *, title: str = "") -> str:
                 )
             continue
 
-        trunk_x = trunk_x_map[conn.source_block]
         conns_from_src = out_by_source[conn.source_block]
+        is_fanout = len(conns_from_src) >= 2
+        trunk_x = trunk_x_map[conn.source_block]
         skip_ids = (conn.source_block, conn.target_block)
-        if tx > sx + 8:
-            mx = min(tx - 10, trunk_x) if len(conns_from_src) >= 2 else max(sx + 8, min(tx - 8, (sx + tx) // 2))
-            if mx < sx + 6:
-                mx = (sx + tx) // 2
+
+        if is_fanout and conn.source_block not in drawn_trunks:
+            drawn_trunks.add(conn.source_block)
+            parts.append(
+                f'<line x1="{sx}" y1="{sy}" x2="{trunk_x}" y2="{sy}" '
+                'stroke="var(--svg-wire, #525D6B)" stroke-width="1.6"/>'
+            )
+            parts.append(
+                f'<circle cx="{trunk_x}" cy="{sy}" r="2.5" fill="var(--svg-wire, #525D6B)"/>'
+            )
+            max_wire_x = max(max_wire_x, trunk_x)
+            max_wire_y = max(max_wire_y, sy)
+
+        if is_fanout:
+            # Always start branch path strictly at (trunk_x, sy) so it never floats disconnected
+            if tx > trunk_x + 8:
+                if _hits_any_block(ty, trunk_x, tx, skip_ids) or _hits_any_block(sy, trunk_x, trunk_x, skip_ids):
+                    entry_x = max(12, tx - 14)
+                    ch_y = _pick_clear_channel(trunk_x, entry_x, skip_ids, src[1], dst[1], src_h, dst_h, sy, ty)
+                    d = f"M {trunk_x} {sy} L {trunk_x} {ch_y} L {entry_x} {ch_y} L {entry_x} {ty} L {tx} {ty}"
+                    max_wire_y = max(max_wire_y, ch_y)
+                else:
+                    d = f"M {trunk_x} {sy} L {trunk_x} {ty} L {tx} {ty}"
+            else:
+                bucket = max(src[1], dst[1]) // 48
+                lane = lane_index.get(bucket, 0)
+                lane_index[bucket] = lane + 1
+                offset = (lane % 4) * 5
+                entry_x = max(12, tx - 14 - offset)
+                ch_y = _pick_clear_channel(trunk_x, entry_x, skip_ids, src[1], dst[1], src_h, dst_h, sy, ty, offset=offset)
+                d = f"M {trunk_x} {sy} L {trunk_x} {ch_y} L {entry_x} {ch_y} L {entry_x} {ty} L {tx} {ty}"
+                max_wire_y = max(max_wire_y, ch_y)
+        elif tx > sx + 8:
+            mx = max(sx + 8, min(tx - 8, (sx + tx) // 2))
             if _hits_any_block(ty, mx, tx, skip_ids) or _hits_any_block(sy, sx, mx, skip_ids):
                 entry_x = max(12, tx - 14)
-                ch_y = _pick_clear_channel(mx, entry_x, skip_ids, sy, ty)
-                d = (
-                    f"M {mx} {sy} L {mx} {ch_y} L {entry_x} {ch_y} L {entry_x} {ty} L {tx} {ty}"
-                    if len(conns_from_src) >= 2
-                    else f"M {sx} {sy} L {mx} {sy} L {mx} {ch_y} L {entry_x} {ch_y} L {entry_x} {ty} L {tx} {ty}"
-                )
+                ch_y = _pick_clear_channel(mx, entry_x, skip_ids, src[1], dst[1], src_h, dst_h, sy, ty)
+                d = f"M {sx} {sy} L {mx} {sy} L {mx} {ch_y} L {entry_x} {ch_y} L {entry_x} {ty} L {tx} {ty}"
+                max_wire_y = max(max_wire_y, ch_y)
             else:
-                d = (
-                    f"M {mx} {sy} L {mx} {ty} L {tx} {ty}"
-                    if len(conns_from_src) >= 2
-                    else f"M {sx} {sy} L {mx} {sy} L {mx} {ty} L {tx} {ty}"
-                )
-            if len(conns_from_src) >= 2 and conn.source_block not in drawn_trunks:
-                drawn_trunks.add(conn.source_block)
-                parts.append(
-                    f'<line x1="{sx}" y1="{sy}" x2="{mx}" y2="{sy}" '
-                    'stroke="var(--svg-wire, #525D6B)" stroke-width="1.6"/>'
-                )
-                parts.append(
-                    f'<circle cx="{mx}" cy="{sy}" r="2.5" fill="var(--svg-wire, #525D6B)"/>'
-                )
+                d = f"M {sx} {sy} L {mx} {sy} L {mx} {ty} L {tx} {ty}"
+            max_wire_x = max(max_wire_x, mx)
         else:
-            # Back-edge or wrap: route cleanly through open inter-row channel above or below obstacle
             bucket = max(src[1], dst[1]) // 48
             lane = lane_index.get(bucket, 0)
             lane_index[bucket] = lane + 1
             offset = (lane % 4) * 5
-            exit_x = trunk_x if len(conns_from_src) >= 2 else min(MAX_CANVAS_WIDTH - 10, sx + 14 + offset)
+            exit_x = min(MAX_CANVAS_WIDTH - 10, sx + 14 + offset)
             entry_x = max(12, tx - 14 - offset)
-            ch_y = _pick_clear_channel(exit_x, entry_x, skip_ids, sy, ty, offset=offset)
-            if len(conns_from_src) >= 2 and conn.source_block not in drawn_trunks:
-                drawn_trunks.add(conn.source_block)
-                parts.append(
-                    f'<line x1="{sx}" y1="{sy}" x2="{exit_x}" y2="{sy}" '
-                    'stroke="var(--svg-wire, #525D6B)" stroke-width="1.6"/>'
-                )
-                parts.append(
-                    f'<circle cx="{exit_x}" cy="{sy}" r="2.5" fill="var(--svg-wire, #525D6B)"/>'
-                )
-            d = (
-                f"M {exit_x} {sy} L {exit_x} {ch_y} L {entry_x} {ch_y} L {entry_x} {ty} L {tx} {ty}"
-                if len(conns_from_src) >= 2
-                else f"M {sx} {sy} L {exit_x} {sy} L {exit_x} {ch_y} L {entry_x} {ch_y} L {entry_x} {ty} L {tx} {ty}"
-            )
+            ch_y = _pick_clear_channel(exit_x, entry_x, skip_ids, src[1], dst[1], src_h, dst_h, sy, ty, offset=offset)
+            d = f"M {sx} {sy} L {exit_x} {sy} L {exit_x} {ch_y} L {entry_x} {ch_y} L {entry_x} {ty} L {tx} {ty}"
+            max_wire_x = max(max_wire_x, exit_x)
+            max_wire_y = max(max_wire_y, ch_y)
+
         parts.append(
             f'<path d="{d}" fill="none" stroke="var(--svg-wire, #525D6B)" stroke-width="1.6"/>'
         )
@@ -603,23 +679,20 @@ def render_fbd_svg(diagram: Diagram, *, title: str = "") -> str:
                 'fill="var(--svg-bg, #FFFFFF)" stroke="var(--svg-wire, #525D6B)" stroke-width="1.5"/>'
             )
 
-    # Block layer (adaptive widths + subtle pin labels on multi-pin special blocks)
-    seen_drawn_ids: set[str] = set()
-    for blk in diagram.blocks:
-        if blk.id in seen_drawn_ids:
-            continue
-        seen_drawn_ids.add(blk.id)
+    # Block layer (adaptive widths + heights + subtle pin labels on multi-pin special blocks)
+    for blk in unique_blocks:
         bx, by = positions[blk.id]
-        if by + bh > MAX_CANVAS_HEIGHT:
-            break
         bw_cur = widths[blk.id]
+        bh_cur = heights[blk.id]
+        if by + bh_cur > MAX_CANVAS_HEIGHT:
+            break
         badge = badges[blk.id]
         parts.append(
             _draw_block_box(
                 bx,
                 by,
                 bw_cur,
-                bh,
+                bh_cur,
                 title=blk.opcode or blk.id,
                 body_label=blk.name or blk.id,
                 sub_label=badge or blk.comment,
@@ -636,16 +709,58 @@ def render_fbd_svg(diagram: Diagram, *, title: str = "") -> str:
                     f'fill="var(--svg-pin-lbl, #525D6B)">{_esc(plbl)}</text>'
                 )
 
-    # Free-standing comments strip (block-attached comments omitted to avoid duplication)
-    if free_comments:
-        for idx, note in enumerate(free_comments[:6]):
-            ny = comment_y + idx * 20
-            if ny > MAX_CANVAS_HEIGHT - 12:
-                break
-            parts.append(
-                f'<text x="32" y="{ny}" font-family="{_esc(_MONO)}" font-size="10.5" '
-                f'fill="var(--svg-pin-lbl, #525D6B)">// {_esc(_short(note.text, 90))}</text>'
-            )
+    max_x = max(760, max_wire_x + 28)
+    max_y = max(offset_y + 120, max_wire_y + 24)
+    for bid, (gx, gy) in positions.items():
+        max_x = max(max_x, gx + widths[bid] + pad_x)
+        max_y = max(max_y, gy + heights[bid] + pad_y_bottom)
+
+    if include_comments:
+        attached_comments = {b.comment.strip().lower() for b in unique_blocks if b.comment and b.comment.strip()}
+        free_comments = [
+            note
+            for note in diagram.comments
+            if note.text and note.text.strip().lower() not in attached_comments
+        ]
+        comment_y = max_y
+        if free_comments:
+            for idx, note in enumerate(free_comments[:6]):
+                ny = comment_y + idx * 20
+                if ny > MAX_CANVAS_HEIGHT - 12:
+                    break
+                parts.append(
+                    f'<text x="32" y="{ny}" font-family="{_esc(_MONO)}" font-size="10.5" '
+                    f'fill="var(--svg-pin-lbl, #525D6B)">// {_esc(_short(note.text, 90))}</text>'
+                )
+            max_y += min(6, len(free_comments)) * 22 + 16
+
+    return "".join(parts), max_x, max_y
+
+
+def render_fbd_svg(diagram: Diagram, *, title: str = "") -> str:
+    """Render a LOGO! FBD (``.lsc``) diagram as an ISA-101.01 SVG."""
+    label = title or diagram.name or "FBD Diagram"
+    if not diagram.blocks and not diagram.comments and not diagram.cut_connectors:
+        return _fallback_card(
+            title=label,
+            badge="FBD",
+            heading="No Graphical Block Figures Extracted",
+            detail="Cleartext stream parsed to EOF with 0 BlockFigure entries.",
+        )
+
+    body_svg, max_x, max_y = _layout_and_draw_fbd_fragment(
+        diagram,
+        offset_y=HEADER_HEIGHT + 32,
+        pad_x=48,
+        pad_y_bottom=52,
+        include_comments=True,
+    )
+    if diagram.cut_connectors:
+        max_y += 28
+
+    w = min(MAX_CANVAS_WIDTH, max_x)
+    h = min(MAX_CANVAS_HEIGHT, max(HEADER_HEIGHT + 160, max_y))
+    parts = [_svg_open(w, h, css_class="logic-svg fbd-svg"), _svg_header(w, label, "FBD"), body_svg]
 
     if diagram.cut_connectors:
         cy = min(MAX_CANVAS_HEIGHT - 14, h - 14)
@@ -655,6 +770,242 @@ def render_fbd_svg(diagram: Diagram, *, title: str = "") -> str:
             f'Cut connectors: {len(diagram.cut_connectors)}</text>'
         )
 
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+def _sink_title(by_id: dict[str, BlockNode], net_ids: set[str], net_num: int) -> str:
+    """Pick a concise TIA/STEP 7-style banner title for an FBD Network."""
+    sinks = [by_id[bid] for bid in net_ids if bid in by_id and by_id[bid].opcode in _SINK_OPCODES]
+    if not sinks:
+        sinks = sorted(
+            (by_id[bid] for bid in net_ids if bid in by_id),
+            key=lambda b: (b.id,),
+        )
+    if not sinks:
+        return f"Network {net_num}"
+    sinks.sort(key=lambda b: (0 if b.opcode in _SINK_OPCODES else 1, b.id))
+    primary = sinks[0]
+    if primary.name and primary.name != primary.id:
+        return f"Network {net_num}: {primary.id} ({_short(primary.name, 36)})"
+    return f"Network {net_num}: {primary.id}"
+
+
+def partition_fbd_networks(diagram: Diagram, *, max_component_blocks: int = 24) -> list[tuple[str, Diagram]]:
+    """Partition an FBD diagram into numbered, self-contained FBD Networks.
+
+    Cuts ``is_cut=True`` edges and excludes source-only hub blocks (``I``, ``AI``,
+    ``NI``, ``NAI``, ``CLOCK``, ``HI``, ``LO``, ``KEY``) from merging components,
+    cloning referenced inputs cleanly onto the left of each network that uses them.
+    Components exceeding ``max_component_blocks`` are further split by primary sink
+    cones (depth <= 4).
+    """
+    by_id: dict[str, BlockNode] = {}
+    for blk in diagram.blocks:
+        if blk.id not in by_id:
+            by_id[blk.id] = blk
+    if not by_id:
+        return []
+
+    non_cut_edges = [
+        c
+        for c in diagram.connections
+        if not c.is_cut and c.source_block != c.target_block and c.source_block in by_id and c.target_block in by_id
+    ]
+    incoming: dict[str, list[ConnectionEdge]] = {}
+    outgoing: dict[str, list[ConnectionEdge]] = {}
+    for c in non_cut_edges:
+        incoming.setdefault(c.target_block, []).append(c)
+        outgoing.setdefault(c.source_block, []).append(c)
+
+    hub_ids = {bid for bid, b in by_id.items() if b.opcode in _SOURCE_HUB_OPCODES}
+    core_ids = [bid for bid in by_id if bid not in hub_ids]
+
+    adj: dict[str, set[str]] = {bid: set() for bid in core_ids}
+    for c in non_cut_edges:
+        if c.source_block in adj and c.target_block in adj:
+            adj[c.source_block].add(c.target_block)
+            adj[c.target_block].add(c.source_block)
+
+    visited: set[str] = set()
+    raw_components: list[set[str]] = []
+    for bid in core_ids:
+        if bid in visited:
+            continue
+        comp: set[str] = set()
+        stack = [bid]
+        visited.add(bid)
+        while stack:
+            cur = stack.pop()
+            comp.add(cur)
+            for nb in adj.get(cur, ()):
+                if nb not in visited:
+                    visited.add(nb)
+                    stack.append(nb)
+        raw_components.append(comp)
+
+    # Sort components deterministically by top-left position, then smallest block id
+    def _comp_key(comp_set: set[str]) -> tuple[int, int, str]:
+        pts = [(by_id[b].position.y, by_id[b].position.x) for b in comp_set if by_id[b].position is not None]
+        if pts:
+            min_pt = min(pts)
+            return (min_pt[0], min_pt[1], min(comp_set))
+        return (10**9, 10**9, min(comp_set))
+
+    raw_components.sort(key=_comp_key)
+
+    # Split oversized components (> max_component_blocks) by primary sink cones (depth <= 4)
+    net_sets: list[set[str]] = []
+    for comp in raw_components:
+        if len(comp) <= max_component_blocks:
+            net_sets.append(comp)
+            continue
+        sinks = sorted(
+            [
+                bid
+                for bid in comp
+                if by_id[bid].opcode in _SINK_OPCODES
+                or not any(e.target_block in comp for e in outgoing.get(bid, ()))
+            ]
+        )
+        assigned: set[str] = set()
+        for sid in sinks:
+            if sid in assigned and by_id[sid].opcode not in _SINK_OPCODES:
+                continue
+            cone: set[str] = {sid}
+            frontier = [(sid, 0)]
+            while frontier:
+                cur, depth = frontier.pop(0)
+                if depth >= 4:
+                    continue
+                for e in incoming.get(cur, ()):
+                    src_id = e.source_block
+                    if src_id in comp and src_id not in cone:
+                        cone.add(src_id)
+                        frontier.append((src_id, depth + 1))
+            net_sets.append(cone)
+            assigned |= cone
+        # Residual unassigned blocks in chunks of <= max_component_blocks
+        leftover = sorted(comp - assigned)
+        for i in range(0, len(leftover), max_component_blocks):
+            net_sets.append(set(leftover[i : i + max_component_blocks]))
+
+    # Build self-contained Diagram objects with cloned source hubs / cross-network stubs on the left
+    timers_by = {}
+    for t in diagram.timers:
+        timers_by.setdefault(t.block_id, []).append(t)
+    counters_by = {}
+    for c in diagram.counters:
+        counters_by.setdefault(c.block_id, []).append(c)
+    pids_by = {}
+    for p in diagram.pids:
+        pids_by.setdefault(p.block_id, []).append(p)
+    msgs_by = {}
+    for m in diagram.messages:
+        msgs_by.setdefault(m.block_id, []).append(m)
+
+    networks: list[tuple[str, Diagram]] = []
+    for idx, net_ids in enumerate(net_sets, start=1):
+        net_title = _sink_title(by_id, net_ids, idx)
+        # Find all external non-cut inputs feeding into net_ids (source hubs or cross-network blocks)
+        ext_refs: list[str] = []
+        seen_ext: set[str] = set()
+        for bid in sorted(net_ids):
+            for e in incoming.get(bid, ()):
+                if e.source_block not in net_ids and e.source_block not in seen_ext:
+                    seen_ext.add(e.source_block)
+                    ext_refs.append(e.source_block)
+
+        core_blocks = [by_id[b] for b in sorted(net_ids)]
+        pts = [(b.position.x, b.position.y) for b in core_blocks if b.position is not None]
+        if pts:
+            min_core_x = min(p[0] for p in pts)
+            min_core_y = min(p[1] for p in pts)
+        else:
+            min_core_x, min_core_y = 220, 0
+
+        cloned_inputs: list[BlockNode] = []
+        for eidx, eid in enumerate(ext_refs):
+            orig = by_id[eid]
+            stub_pos = Position(x=max(0, min_core_x - 200), y=min_core_y + eidx * 100)
+            cloned_inputs.append(
+                BlockNode(
+                    id=orig.id,
+                    opcode=orig.opcode,
+                    name=orig.name or orig.id,
+                    comment=orig.comment,
+                    position=stub_pos,
+                    params=orig.params,
+                )
+            )
+
+        all_net_ids = net_ids | seen_ext
+        net_conns = [
+            e
+            for e in non_cut_edges
+            if e.target_block in net_ids and e.source_block in all_net_ids
+        ]
+        net_diag = Diagram(
+            name=net_title,
+            kind="fbd",
+            blocks=cloned_inputs + core_blocks,
+            connections=net_conns,
+            timers=[t for bid in all_net_ids for t in timers_by.get(bid, ())],
+            counters=[c for bid in all_net_ids for c in counters_by.get(bid, ())],
+            pids=[p for bid in all_net_ids for p in pids_by.get(bid, ())],
+            messages=[m for bid in all_net_ids for m in msgs_by.get(bid, ())],
+        )
+        networks.append((net_title, net_diag))
+    return networks
+
+
+def render_fbd_networks_svg(diagram: Diagram, *, title: str = "") -> str:
+    """Render an FBD diagram split into numbered, banner-headed FBD Network cards."""
+    label = title or diagram.name or "FBD Networks"
+    nets = partition_fbd_networks(diagram)
+    if not nets:
+        return _fallback_card(
+            title=label,
+            badge="NETS",
+            heading="No FBD Networks Extracted",
+            detail="Diagram contains 0 convertible FBD blocks.",
+        )
+
+    banner_h = 28
+    card_gap = 18
+    cur_y = HEADER_HEIGHT + 16
+    max_w = 760
+    card_parts: list[str] = []
+    for net_title, net_diag in nets:
+        frag, frag_w, frag_bottom = _layout_and_draw_fbd_fragment(
+            net_diag,
+            offset_y=cur_y + banner_h + 24,
+            pad_x=36,
+            pad_y_bottom=26,
+            include_comments=False,
+        )
+        if frag_bottom + card_gap > MAX_CANVAS_HEIGHT - 12:
+            break
+        max_w = max(max_w, frag_w)
+        card_parts.append(
+            (net_title, cur_y, frag_bottom, frag)
+        )
+        cur_y = frag_bottom + card_gap
+
+    w = min(MAX_CANVAS_WIDTH, max_w)
+    h = min(MAX_CANVAS_HEIGHT, max(220, cur_y + 8))
+    parts = [_svg_open(w, h, css_class="logic-svg fbd-svg fbd-nets-svg"), _svg_header(w, label, "NETS")]
+    for net_title, top_y, bot_y, frag in card_parts:
+        parts.append(
+            f'<g class="fbd-net">'
+            f'<rect x="12" y="{top_y}" width="{w - 24}" height="{max(banner_h + 60, bot_y - top_y)}" '
+            'fill="var(--svg-bg, #FFFFFF)" stroke="var(--svg-box-stroke, #CBD5E1)" stroke-width="1"/>'
+            f'<rect x="12" y="{top_y}" width="{w - 24}" height="{banner_h}" '
+            'fill="var(--svg-box-hdr, #E8EDF3)" stroke="var(--svg-box-stroke, #CBD5E1)" stroke-width="1"/>'
+            f'<text x="22" y="{top_y + 18}" font-family="{_esc(_SANS)}" font-size="12" '
+            f'font-weight="700" fill="var(--svg-var-lbl, #1E242B)">{_esc(_short(net_title, 96))}</text>'
+            f'{frag}</g>'
+        )
     parts.append("</svg>")
     return "".join(parts)
 
@@ -1324,6 +1675,11 @@ def render_dossier_views(dossier: ProjectDossier) -> list[dict[str, str | None]]
         else:
             lad_nets = translate_fbd_to_lad(diagram) if has_blocks else []
             lad_ok = bool(lad_nets)
+            alt_nets_svg: str | None = None
+            if len(diagram.blocks) >= 40:
+                split_nets = partition_fbd_networks(diagram)
+                if len(split_nets) >= 2:
+                    alt_nets_svg = render_fbd_networks_svg(diagram, title=f"{title} (FBD Networks)")
             views.append(
                 {
                     "fname": fname,
@@ -1337,6 +1693,8 @@ def render_dossier_views(dossier: ProjectDossier) -> list[dict[str, str | None]]
                         else None
                     ),
                     "alt_hint": None if lad_ok else "lad_not_convertible",
+                    "alt_nets_kind": "Networks" if alt_nets_svg else None,
+                    "alt_nets_svg": alt_nets_svg,
                 }
             )
 

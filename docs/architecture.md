@@ -36,7 +36,9 @@
 - Target hardware **`LOGO! 8.2` or earlier** writes cleartext `0x77 0x10` (even when saved from LOGO!Soft Comfort v9.0).
 - Target hardware **`LOGO! 8.3` / `8.4` / `9.0`+** writes protected `0x77 0x71` past offset 119; `open-zba` extracts only `(major, minor, zoom_percent, figure_count)` from `body[2:18]` and emits **`OA004`** (metadata-only by design; never decrypts or bypasses vendor protection).
 
-### FBD SVG Layout Invariants
-- Adaptive box widths (`124px` / `152px` / `180px`) with stage X-clearance relaxation (`>= 44px` forward gap).
-- Same-row cut-connector stub spacing (`>= 96px`) paired with a deterministic left-to-right horizontal cascade de-overlap pass (up to 16 iterations) and `seen_drawn_ids` duplicate-ID draw guard.
-- Obstacle-free vertical fan-out trunks placed past each X-band's right edge and `_pick_clear_channel()` inter-row detouring above or below intervening blocks.
+### FBD SVG Layout Invariants & Split FBD Networks
+- Canvas caps raised to `MAX_CANVAS_WIDTH = 16384` and `MAX_CANVAS_HEIGHT = 16384` so ultra-dense 160-block mega-diagrams never clamp or pile blocks at the right edge; final `viewBox` is recomputed strictly from post-layout block/wire bounds plus padding.
+- Adaptive box widths (`124px` / `152px` / `180px`) and true rendered box heights (`74px` single-line, `82px` wrapped two-line comment) with stage X-clearance relaxation (`>= 44px` forward gap).
+- Same-row cut-connector stub spacing (`>= 96px`) paired with a deterministic left-to-right horizontal cascade de-overlap pass (up to 16 iterations), followed by a top-to-bottom vertical cascade de-overlap pass (`>= 18px` vertical clearance, up to 16 iterations), and duplicate-ID deduplication in `_layout_and_draw_fbd_fragment()`.
+- Obstacle-free vertical fan-out trunks placed past each X-band's right edge with every fan-out branch `<path>` anchored strictly at `(trunk_x, sy)` (zero disconnected/dangling endpoints) and `_pick_clear_channel()` inter-row detouring above or below intervening blocks.
+- **`partition_fbd_networks()` / `render_fbd_networks_svg()`**: Cuts `is_cut=True` edges and excludes source-only hub blocks (`I`, `AI`, `NI`, `NAI`, `CLOCK`, `HI`, `LO`, `KEY`) from merging components (cloning referenced inputs onto the left of each network card). Oversized components (`> 24` blocks) split by primary sink (`Q`, `M`, `AQ`, `MSG`, or terminal FB) cones up to depth `4`. In `render_html.py`, FBD diagrams with `>= 40` blocks and `>= 2` networks expose a 3-way `FBD | Networks | LAD` toggle (ES: `FBD | Redes | LAD`).

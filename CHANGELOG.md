@@ -4,6 +4,15 @@ All notable changes to `open-loguito` (`open-zba`) are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.5.15] - 2026-12-27
+
+### Added
+- **Split FBD Networks view (`render_svg.py`, `render_html.py`):** Added `partition_fbd_networks()` and `render_fbd_networks_svg()` to partition large FBD diagrams into numbered, banner-headed FBD Network cards (`Network N: <sink_label>`) by cutting `is_cut=True` edges, cloning shared source-only hub blocks (`I`, `AI`, `NI`, `NAI`, `CLOCK`, `HI`, `LO`, `KEY`) onto the left of each network that uses them, and splitting components `> 24` blocks by primary sink cones (depth `<= 4`). Large FBD diagrams (`>= 40` blocks and `>= 2` networks) expose a 3-way `FBD | Networks | LAD` toggle (ES: `FBD | Redes | LAD`) with `Save PNG`, `Copy PNG`, and `Fit | 100%` working on all three views.
+
+### Fixed
+- **Zero-overlap mega-diagram FBD layout (`render_svg.py`):** Raised `MAX_CANVAS_WIDTH` and `MAX_CANVAS_HEIGHT` from `4096` to `16384` so 160-block mega-diagrams never clamp blocks at the right edge. Computed true rendered block heights (`74px` / `82px`) upfront and added a deterministic top-to-bottom vertical cascade de-overlap pass (`>= 18px` vertical clearance) after horizontal cascade de-overlap. Achieved `0` block overlaps across all `127` corpus FBD diagrams (including all `4` previously capped 160-block diagrams).
+- **Fan-out trunk wire continuity (`render_svg.py`):** Anchored every fan-out branch `<path>` strictly to its drawn `(trunk_x, sy)` trunk node instead of a per-connection `mx`, eliminating disconnected/dangling wire starts (`0` dangling endpoints across `127` corpus FBD diagrams).
+
 ## [0.5.14] - 2026-12-27
 
 ### Added

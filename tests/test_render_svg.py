@@ -301,3 +301,149 @@ def test_no_jser_repr_leaks_and_timeunit_reference_presets() -> None:
     assert "JSerObject(" not in svg
     html_doc = render_html_dossier(dossier)
     assert "JSerObject(" not in html_doc
+
+
+def _extract_outer_block_rects(svg: str) -> list[tuple[float, float, float, float]]:
+    root = ET.fromstring(svg)
+    rects: list[tuple[float, float, float, float]] = []
+    for g in root.iter():
+        if g.tag.endswith("g") and g.attrib.get("class") == "blk-node":
+            for el in g:
+                if (
+                    el.tag.endswith("rect")
+                    and el.attrib.get("rx") == "0"
+                    and float(el.attrib.get("height", "0")) > 30
+                ):
+                    rects.append(
+                        (
+                            float(el.attrib["x"]),
+                            float(el.attrib["y"]),
+                            float(el.attrib["width"]),
+                            float(el.attrib["height"]),
+                        )
+                    )
+                    break
+    return rects
+
+
+def test_fbd_vertical_cascade_de_overlap_tall_comment_blocks() -> None:
+    """Stacked multi-line comment blocks must be separated by the vertical cascade pass."""
+    diag = Diagram(
+        kind="fbd",
+        name="VerticalCascade",
+        blocks=[
+            BlockNode(
+                id="B001",
+                opcode="AND",
+                name="TopGate",
+                comment="Very long descriptive comment that wraps onto two lines easily",
+                position=Position(x=80, y=60),
+            ),
+            BlockNode(
+                id="B002",
+                opcode="OR",
+                name="MidGate",
+                comment="Second long descriptive comment wrapping across multiple lines",
+                position=Position(x=80, y=110),
+            ),
+            BlockNode(
+                id="B003",
+                opcode="Q",
+                name="Q1",
+                position=Position(x=80, y=160),
+            ),
+        ],
+    )
+    svg = render_fbd_svg(diag)
+    _assert_valid_svg(svg)
+    rects = sorted(_extract_outer_block_rects(svg), key=lambda r: r[1])
+    assert len(rects) == 3
+    for i in range(len(rects) - 1):
+        _, y1, _, h1 = rects[i]
+        _, y2, _, _ = rects[i + 1]
+        assert y2 >= y1 + h1 + 18
+
+
+def test_fbd_wire_endpoints_never_dangle() -> None:
+    """Every non-cut wire path must start on a box edge or drawn trunk dot and end on a target box."""
+    import re
+
+    diag = Diagram(
+        kind="fbd",
+        name="FanoutWiring",
+        blocks=[
+            BlockNode(id="I1", opcode="I", name="I1", position=Position(x=40, y=100)),
+            BlockNode(id="B001", opcode="AND", name="B001", position=Position(x=240, y=40)),
+            BlockNode(id="B002", opcode="OR", name="B002", position=Position(x=240, y=160)),
+            BlockNode(id="Q1", opcode="Q", name="Q1", position=Position(x=440, y=100)),
+        ],
+        connections=[
+            ConnectionEdge(source_block="I1", target_block="B001"),
+            ConnectionEdge(source_block="I1", target_block="B002"),
+            ConnectionEdge(source_block="B001", target_block="Q1"),
+            ConnectionEdge(source_block="B002", target_block="Q1"),
+        ],
+    )
+    svg = render_fbd_svg(diag)
+    _assert_valid_svg(svg)
+    root = ET.fromstring(svg)
+    boxes = _extract_outer_block_rects(svg)
+    dots = {
+        (int(float(el.attrib["cx"])), int(float(el.attrib["cy"])))
+        for el in root.iter()
+        if el.tag.endswith("circle") and el.attrib.get("fill") == "var(--svg-wire, #525D6B)"
+    }
+
+    def on_box_edge(px: float, py: float, tol: float = 4.0) -> bool:
+        for bx, by, bw, bh in boxes:
+            if bx - tol <= px <= bx + bw + tol and by - tol <= py <= by + bh + tol:
+                return True
+        return False
+
+    for el in root.iter():
+        if el.tag.endswith("path") and el.attrib.get("fill") == "none":
+            pts = re.findall(r"[ML]\s*(-?\d+)\s+(-?\d+)", el.attrib.get("d", ""))
+            assert pts
+            sx, sy = int(pts[0][0]), int(pts[0][1])
+            tx, ty = int(pts[-1][0]), int(pts[-1][1])
+            assert on_box_edge(sx, sy) or (sx, sy) in dots
+            assert on_box_edge(tx, ty)
+
+
+def test_render_fbd_networks_svg_splits_shared_input_components() -> None:
+    """Shared source input I1 must be cloned per network so multi-output sheets split cleanly."""
+    from open_zba.render_svg import partition_fbd_networks, render_fbd_networks_svg
+
+    diag = Diagram(
+        kind="fbd",
+        name="MultiShutter",
+        blocks=[
+            BlockNode(id="I1", opcode="I", name="CentralStop", position=Position(x=20, y=100)),
+            BlockNode(id="B001", opcode="AND", name="B001", position=Position(x=220, y=40)),
+            BlockNode(id="Q1", opcode="Q", name="Shutter1", position=Position(x=420, y=40)),
+            BlockNode(id="B002", opcode="AND", name="B002", position=Position(x=220, y=200)),
+            BlockNode(id="Q2", opcode="Q", name="Shutter2", position=Position(x=420, y=200)),
+        ],
+        connections=[
+            ConnectionEdge(source_block="I1", target_block="B001"),
+            ConnectionEdge(source_block="B001", target_block="Q1"),
+            ConnectionEdge(source_block="I1", target_block="B002"),
+            ConnectionEdge(source_block="B002", target_block="Q2"),
+        ],
+    )
+    nets = partition_fbd_networks(diag)
+    assert len(nets) == 2
+    assert nets[0][0].startswith("Network 1:")
+    assert nets[1][0].startswith("Network 2:")
+
+    svg = render_fbd_networks_svg(diag, title="MultiShutter")
+    _assert_valid_svg(svg)
+    assert svg.count('class="fbd-net"') == 2
+    assert "Network 1:" in svg
+    assert "Network 2:" in svg
+    rects = _extract_outer_block_rects(svg)
+    for i in range(len(rects)):
+        x1, y1, w1, h1 = rects[i]
+        for j in range(i + 1, len(rects)):
+            x2, y2, w2, h2 = rects[j]
+            assert not (x1 < x2 + w2 and x2 < x1 + w1 and y1 < y2 + h2 and y2 < y1 + h1)

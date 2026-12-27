@@ -73,7 +73,7 @@ All tasks use the `L*` roadmap prefix.
 - [x] `L5.33` Tests, rebuild, `v0.5.11` release & live smoke check
 - [x] `L5.33` Eliminate `JSerObject(...)` repr leaks, `TimeUnit`/`Reference` timer presets, `96px` cut-stub gap & obstacle wire detouring (`v0.5.13`)
 - [x] `L5.34` Native KOP (`.lld`) operand resolution, native LAD lowering & full architecture/docs sync (`v0.5.14`)
+- [x] `L5.35` Zero-overlap mega-diagram FBD layout (`16384px` cap, vertical cascade de-overlap, trunk wire continuity) & split FBD Networks mode (`v0.5.15`, `0` overlaps & `0` dangling wires across `127` corpus FBD diagrams)
 
 ## Known Limitations / Backlog
-- `MAX_CANVAS_WIDTH = 4096` caps ultra-dense 160-block mega-diagrams (causing minor right-edge clamp overlap on those outliers).
 - Protected `0x77 0x71` (LOGO! 8.3/8.4/9.0+) archives remain metadata-only (`OA004`) by clean-room policy.

@@ -4,6 +4,13 @@ All notable changes to `open-loguito` (`open-zba`) are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.5.5] - 2026-12-27
+
+### Changed
+- Aligned inner dossier tab bar order, names, and live `(count)` badges 1:1 with `open-awl`: `Blocks & Diagrams (N)` (default active with Block Explorer + SVGs immediately visible), `Symbol Table (N)`, `Cross-Reference (N)` (new wires/connections table), `Lint (N)` (KPI strip + Project Summary + Diagnostics), `Hardware (N)`, and `Export` (`dossier.json`, redacted settings, drawing history).
+- Full bilingual `EN`/`ES` parity for all 6 tab labels and new Cross-Reference/History card headings.
+- Updated `tests/test_render_html.py`, `scripts/visual_verify.py`, rebuilt `web/demos/` + `web/demos/open_zba.zip`, and bumped cache-busting query strings to `?v=0.5.5`.
+
 ## [0.5.4] - 2026-12-27
 
 ### Fixed

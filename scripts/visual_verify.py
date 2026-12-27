@@ -94,7 +94,14 @@ _CHECK_SCRIPT = """
   if (!idoc || !idoc.body) {
     errors.push("iframe document missing");
   } else {
-    const diagBtn = idoc.querySelector('[data-tab="tab-diagrams"]');
+    const diagBtn = idoc.querySelector('[data-tab="tab-blocks"]');
+    if (diagBtn && !diagBtn.classList.contains("active")) {
+      errors.push("Blocks & Diagrams tab is not active by default");
+    }
+    const tabBtns = Array.from(idoc.querySelectorAll(".tab-btn"));
+    if (tabBtns.length !== 6) {
+      errors.push(`expected 6 tabs, got ${tabBtns.length}`);
+    }
     if (diagBtn) diagBtn.click();
     await wait(60);
     const svgs = idoc.querySelectorAll("svg");
@@ -167,7 +174,7 @@ _CHECK_SCRIPT = """
       if (bodyText.includes("Download SVG")) {
         errors.push("untranslated 'Download SVG' in ES mode");
       }
-      const ovBtn = idoc.querySelector('[data-tab="tab-overview"]');
+      const ovBtn = idoc.querySelector('[data-tab="tab-lint"]');
       if (ovBtn) ovBtn.click();
       await wait(30);
       const ovText = idoc.body.innerText || "";

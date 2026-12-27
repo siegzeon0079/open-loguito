@@ -307,8 +307,9 @@ _JS = """
   });
   var i18n = {
     en: {
-      overview: 'Overview', diagrams: 'Diagrams', tables: 'Data Tables',
-      hardware: 'Hardware & Network', diagnostics: 'Diagnostics', export: 'Export',
+      tab_blocks: 'Blocks & Diagrams', tab_symbols: 'Symbol Table',
+      tab_xref: 'Cross-Reference', tab_lint: 'Lint',
+      tab_hardware: 'Hardware', tab_export: 'Export',
       theme: 'Toggle Theme', classic: 'Classic', compact: 'Compact',
       download_svg: 'Download SVG', download_csv: 'Download hardware.csv', download_json: 'Download JSON',
       kpi_format: 'Format', kpi_version: 'Version', kpi_blocks: 'Blocks',
@@ -318,7 +319,9 @@ _JS = """
       lbl_metadata_only: 'Metadata Only', lbl_diagrams: 'Diagrams', lbl_vm_mappings: 'VM Mappings',
       card_blocks: 'Blocks', card_messages: 'Message Texts (Plain)',
       card_vm: 'VM Mappings', card_settings: 'Settings (Redacted)',
-      card_hw: 'DEVICES & MODULES', card_diagnostics: 'Diagnostics',
+      card_xref: 'Cross-Reference (Wires & Connections)',
+      card_history: 'Drawing History',
+      card_hw: 'DEVICES & MODULES', card_diagnostics: 'Diagnostics & Lint',
       be_title: 'BLOCK EXPLORER', be_filter: 'Filter blocks...',
       be_diagrams: 'Diagrams', be_blocks: 'Blocks', be_udfs: 'UDFs',
       be_devices: 'Network Devices',
@@ -326,8 +329,9 @@ _JS = """
       be_empty: 'No blocks extracted'
     },
     es: {
-      overview: 'Resumen', diagrams: 'Diagramas', tables: 'Tablas',
-      hardware: 'Hardware y Red', diagnostics: 'Diagnóstico', export: 'Exportar',
+      tab_blocks: 'Bloques y Diagramas', tab_symbols: 'Tabla de Símbolos',
+      tab_xref: 'Referencias Cruzadas', tab_lint: 'Lint',
+      tab_hardware: 'Hardware', tab_export: 'Exportar',
       theme: 'Cambiar Tema', classic: 'Clásico', compact: 'Compacto',
       download_svg: 'Descargar SVG', download_csv: 'Descargar hardware.csv', download_json: 'Descargar JSON',
       kpi_format: 'Formato', kpi_version: 'Versión', kpi_blocks: 'Bloques',
@@ -337,7 +341,9 @@ _JS = """
       lbl_metadata_only: 'Solo Metadatos', lbl_diagrams: 'Diagramas', lbl_vm_mappings: 'Mapeos VM',
       card_blocks: 'Bloques', card_messages: 'Textos de Mensaje (Plano)',
       card_vm: 'Mapeos VM', card_settings: 'Configuración (Redactada)',
-      card_hw: 'DISPOSITIVOS Y MÓDULOS', card_diagnostics: 'Diagnóstico',
+      card_xref: 'Referencias Cruzadas (Cables y Conexiones)',
+      card_history: 'Historial del Proyecto',
+      card_hw: 'DISPOSITIVOS Y MÓDULOS', card_diagnostics: 'Diagnóstico y Lint',
       be_title: 'EXPLORADOR DE BLOQUES', be_filter: 'Filtrar bloques...',
       be_diagrams: 'Diagramas', be_blocks: 'Bloques', be_udfs: 'UDFs',
       be_devices: 'Dispositivos de Red',
@@ -565,6 +571,33 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
             f'<td class="mono">{_esc(d.location)}</td></tr>'
         )
 
+    # Cross-Reference rows (wires/connections)
+    xref_rows: list[str] = []
+    for diag in dossier.diagrams:
+        for conn in diag.connections:
+            neg_badge = '<span class="badge sev-warning">NOT</span>' if conn.negate else '<span class="badge">DIRECT</span>'
+            xref_rows.append(
+                f'<tr><td class="mono">{_esc(conn.source_block)}</td>'
+                f'<td class="mono">{_esc(conn.source_pin or "-")}</td>'
+                f'<td class="mono">{_esc(conn.target_block)}</td>'
+                f'<td class="mono">{_esc(conn.target_pin or "-")}</td>'
+                f'<td>{neg_badge}</td>'
+                f'<td class="mono">{_esc(conn.kind)}</td></tr>'
+            )
+
+    # Drawing history rows
+    hist_rows = [
+        f'<tr><td>{_esc(h.author)}</td><td class="mono num">{_esc(h.date)}</td><td>{_esc(h.comment)}</td></tr>'
+        for h in dossier.history
+    ]
+
+    # Tab counts (matching open-awl canonical tab bar)
+    n_blocks_tab = len(svgs)
+    n_symbols_tab = len(block_rows) + len(vm_rows)
+    n_xref_tab = len(xref_rows)
+    n_lint_tab = len(diag_rows)
+    n_hw_tab = len(hw_rows)
+
     parts = [
         '<!DOCTYPE html><html lang="en" data-theme="light" data-layout="classic"><head>',
         '<meta charset="utf-8"/>',
@@ -582,15 +615,51 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
         '<button type="button" id="theme-toggle" class="btn" data-i18n="theme">Toggle Theme</button>',
         '</div></header>',
         '<nav class="tab-bar">',
-        '<button type="button" class="tab-btn active" data-tab="tab-overview" data-i18n="overview">Overview</button>',
-        '<button type="button" class="tab-btn" data-tab="tab-diagrams" data-i18n="diagrams">Diagrams</button>',
-        '<button type="button" class="tab-btn" data-tab="tab-tables" data-i18n="tables">Data Tables</button>',
-        '<button type="button" class="tab-btn" data-tab="tab-hardware" data-i18n="hardware">Hardware &amp; Network</button>',
-        '<button type="button" class="tab-btn" data-tab="tab-diagnostics" data-i18n="diagnostics">Diagnostics</button>',
-        '<button type="button" class="tab-btn" data-tab="tab-export" data-i18n="export">Export</button>',
+        f'<button type="button" class="tab-btn active" data-tab="tab-blocks"><span data-i18n="tab_blocks">Blocks &amp; Diagrams</span> ({n_blocks_tab})</button>',
+        f'<button type="button" class="tab-btn" data-tab="tab-symbols"><span data-i18n="tab_symbols">Symbol Table</span> ({n_symbols_tab})</button>',
+        f'<button type="button" class="tab-btn" data-tab="tab-xref"><span data-i18n="tab_xref">Cross-Reference</span> ({n_xref_tab})</button>',
+        f'<button type="button" class="tab-btn" data-tab="tab-lint"><span data-i18n="tab_lint">Lint</span> ({n_lint_tab})</button>',
+        f'<button type="button" class="tab-btn" data-tab="tab-hardware"><span data-i18n="tab_hardware">Hardware</span> ({n_hw_tab})</button>',
+        '<button type="button" class="tab-btn" data-tab="tab-export"><span data-i18n="tab_export">Export</span></button>',
         '</nav><main class="workspace">',
-        # Overview tab
-        '<section id="tab-overview" class="panel active">',
+        # 1. Blocks & Diagrams tab (default active, 2-pane Block Explorer + Viewer Pane)
+        '<section id="tab-blocks" class="panel active">',
+        '<div class="be-layout">',
+        '<aside class="block-explorer" aria-label="Block Explorer">',
+        '<div class="be-title" data-i18n="be_title">BLOCK EXPLORER</div>',
+        ('<div class="be-filter-wrap">'
+        '<input type="search" id="be-filter" class="be-filter" '
+        'placeholder="Filter blocks..." data-i18n-placeholder="be_filter"/></div>'),
+        "".join(be_items),
+        '</aside>',
+        '<div class="viewer-pane">',
+        '<div id="be-detail" class="be-detail" role="status"></div>',
+        "".join(svg_cards),
+        '</div></div>',
+        '</section>',
+        # 2. Symbol Table tab
+        '<section id="tab-symbols" class="panel">',
+        ('<div class="card"><div class="card-head" data-i18n="card_blocks">Blocks</div>'
+        '<table><thead><tr><th>ID</th><th>Opcode</th><th>Name</th><th>Comment</th></tr></thead><tbody>'),
+        "".join(block_rows) or '<tr><td colspan="4">No blocks extracted.</td></tr>',
+        '</tbody></table></div>',
+        ('<div class="card"><div class="card-head" data-i18n="card_messages">Message Texts (Plain)</div>'
+        '<table><thead><tr><th>Block</th><th>Text ID</th><th>Plain Text</th></tr></thead><tbody>'),
+        "".join(msg_rows) or '<tr><td colspan="3">No message texts.</td></tr>',
+        '</tbody></table></div>',
+        ('<div class="card"><div class="card-head" data-i18n="card_vm">VM Mappings</div>'
+        '<table><thead><tr><th>Address</th><th>Length</th><th>Param Item</th></tr></thead><tbody>'),
+        "".join(vm_rows) or '<tr><td colspan="3">No VM mappings.</td></tr>',
+        '</tbody></table></div></section>',
+        # 3. Cross-Reference tab
+        '<section id="tab-xref" class="panel">',
+        ('<div class="card"><div class="card-head" data-i18n="card_xref">Cross-Reference (Wires &amp; Connections)</div>'
+        '<table><thead><tr><th>Source Block</th><th>Source Pin</th><th>Target Block</th>'
+        '<th>Target Pin</th><th>Negated</th><th>Kind</th></tr></thead><tbody>'),
+        "".join(xref_rows) or '<tr><td colspan="6">No connections extracted.</td></tr>',
+        '</tbody></table></div></section>',
+        # 4. Lint tab (KPI strip + Project Summary + Diagnostics)
+        '<section id="tab-lint" class="panel">',
         '<div class="kpi-row">',
         f'<span class="kpi"><span data-i18n="kpi_format">Format</span>: {_esc(dossier.format_id.upper())}</span>',
         f'<span class="kpi"><span data-i18n="kpi_version">Version</span>: {_esc(ver)}</span>',
@@ -607,41 +676,12 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
         f'<tr><th data-i18n="lbl_metadata_only">Metadata Only</th><td>{_esc(dossier.metadata_only)}</td></tr>',
         f'<tr><th data-i18n="lbl_diagrams">Diagrams</th><td class="num">{counts["diagrams"]}</td></tr>',
         f'<tr><th data-i18n="lbl_vm_mappings">VM Mappings</th><td class="num">{counts["vm_mappings"]}</td></tr>',
+        '</tbody></table></div>',
+        ('<div class="card"><div class="card-head" data-i18n="card_diagnostics">Diagnostics &amp; Lint</div>'
+        '<table><thead><tr><th>Severity</th><th>Code</th><th>Message</th><th>Location</th></tr></thead><tbody>'),
+        "".join(diag_rows) or '<tr><td colspan="4">No diagnostics emitted.</td></tr>',
         '</tbody></table></div></section>',
-        # Diagrams tab (2-pane Block Explorer + Viewer Pane)
-        '<section id="tab-diagrams" class="panel">',
-        '<div class="be-layout">',
-        '<aside class="block-explorer" aria-label="Block Explorer">',
-        '<div class="be-title" data-i18n="be_title">BLOCK EXPLORER</div>',
-        ('<div class="be-filter-wrap">'
-        '<input type="search" id="be-filter" class="be-filter" '
-        'placeholder="Filter blocks..." data-i18n-placeholder="be_filter"/></div>'),
-        "".join(be_items),
-        '</aside>',
-        '<div class="viewer-pane">',
-        '<div id="be-detail" class="be-detail" role="status"></div>',
-        "".join(svg_cards),
-        '</div></div>',
-        '</section>',
-        # Data Tables tab
-        '<section id="tab-tables" class="panel">',
-        ('<div class="card"><div class="card-head" data-i18n="card_blocks">Blocks</div>'
-        '<table><thead><tr><th>ID</th><th>Opcode</th><th>Name</th><th>Comment</th></tr></thead><tbody>'),
-        "".join(block_rows) or '<tr><td colspan="4">No blocks extracted.</td></tr>',
-        '</tbody></table></div>',
-        ('<div class="card"><div class="card-head" data-i18n="card_messages">Message Texts (Plain)</div>'
-        '<table><thead><tr><th>Block</th><th>Text ID</th><th>Plain Text</th></tr></thead><tbody>'),
-        "".join(msg_rows) or '<tr><td colspan="3">No message texts.</td></tr>',
-        '</tbody></table></div>',
-        ('<div class="card"><div class="card-head" data-i18n="card_vm">VM Mappings</div>'
-        '<table><thead><tr><th>Address</th><th>Length</th><th>Param Item</th></tr></thead><tbody>'),
-        "".join(vm_rows) or '<tr><td colspan="3">No VM mappings.</td></tr>',
-        '</tbody></table></div>',
-        ('<div class="card"><div class="card-head" data-i18n="card_settings">Settings (Redacted)</div>'
-        '<table><thead><tr><th>Key</th><th>Value</th></tr></thead><tbody>'),
-        "".join(setting_rows) or '<tr><td colspan="2">No settings extracted.</td></tr>',
-        '</tbody></table></div></section>',
-        # Hardware tab
+        # 5. Hardware tab
         '<section id="tab-hardware" class="panel">',
         ('<div class="card"><div class="card-head"><span data-i18n="card_hw">DEVICES &amp; MODULES</span>'
         f'<a class="btn btn-primary" download="hardware.csv" data-i18n="download_csv" '
@@ -649,18 +689,20 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
         '<table><thead><tr><th>Name</th><th>Model</th><th>Category</th><th>Address</th><th>Details</th></tr></thead><tbody>'),
         "".join(hw_rows) or '<tr><td colspan="5">No hardware inventory available.</td></tr>',
         '</tbody></table></div></section>',
-        # Diagnostics tab
-        '<section id="tab-diagnostics" class="panel">',
-        ('<div class="card"><div class="card-head" data-i18n="card_diagnostics">Diagnostics</div>'
-        '<table><thead><tr><th>Severity</th><th>Code</th><th>Message</th><th>Location</th></tr></thead><tbody>'),
-        "".join(diag_rows) or '<tr><td colspan="4">No diagnostics emitted.</td></tr>',
-        '</tbody></table></div></section>',
-        # Export tab
+        # 6. Export tab (dossier.json + redacted settings + drawing history)
         '<section id="tab-export" class="panel">',
         ('<div class="card"><div class="card-head"><span class="mono">dossier.json</span>'
         f'<a class="btn btn-primary" download="dossier.json" data-i18n="download_json" '
         f'href="data:application/json;base64,{json_b64}">Download JSON</a></div>'
-        f'<pre class="code-well">{_esc(json_str)}</pre></div></section>'),
+        f'<pre class="code-well">{_esc(json_str)}</pre></div>'),
+        ('<div class="card"><div class="card-head" data-i18n="card_settings">Settings (Redacted)</div>'
+        '<table><thead><tr><th>Key</th><th>Value</th></tr></thead><tbody>'),
+        "".join(setting_rows) or '<tr><td colspan="2">No settings extracted.</td></tr>',
+        '</tbody></table></div>',
+        ('<div class="card"><div class="card-head" data-i18n="card_history">Drawing History</div>'
+        '<table><thead><tr><th>Author</th><th>Date</th><th>Comment</th></tr></thead><tbody>'),
+        "".join(hist_rows) or '<tr><td colspan="3">No drawing history recorded.</td></tr>',
+        '</tbody></table></div></section>',
         '</main>',
         ('<footer class="footer">open-loguito / open-zba · Clean-room MIT offline inspector · '
         'Not affiliated with Siemens AG · Credentials redacted to &lt;set&gt;/&lt;none&gt;.</footer>'),

@@ -69,6 +69,17 @@ def test_render_html_dossier_controls_escaping_and_redaction() -> None:
     # Zero external CDN links (only the standard SVG XML namespace is allowed)
     assert "https://" not in doc
     assert "http://" not in doc.replace("http://www.w3.org/2000/svg", "")
+    # Canonical 6-tab open-awl order with default active Blocks & Diagrams
+    assert 'class="tab-btn active" data-tab="tab-blocks"' in doc
+    assert "Blocks &amp; Diagrams" in doc
+    assert "Symbol Table" in doc
+    assert "Cross-Reference" in doc
+    assert "Lint" in doc
+    assert "Hardware" in doc
+    assert "Export" in doc
+    assert "Bloques y Diagramas" in doc
+    assert "Tabla de Símbolos" in doc
+    assert "Referencias Cruzadas" in doc
 
 
 def test_build_hardware_csv_contains_cpu_and_devices() -> None:

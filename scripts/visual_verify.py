@@ -191,13 +191,13 @@ _CHECK_SCRIPT = """
       const nativeBtn = idoc.querySelector('[data-toggle-view="native"]');
       if (!altBtn || !nativeBtn) {
         errors.push("FBD/LAD toggle missing on pump_control_fbd");
-      } else {
-        altBtn.click();
-        const card = altBtn.closest(".card");
-        if (!card || !card.classList.contains("show-alt")) {
-          errors.push("FBD/LAD toggle failed to switch to derived LAD");
-        }
-        nativeBtn.click();
+      } else if (!altBtn.disabled || !(altBtn.getAttribute("title") || "").length) {
+        errors.push("LAD must be disabled with a tooltip on non-convertible pump_control_fbd");
+      }
+      const wrapEl = idoc.querySelector(".svg-view-native");
+      const svgEl = wrapEl && wrapEl.querySelector("svg");
+      if (svgEl && wrapEl && svgEl.getBoundingClientRect().width > wrapEl.clientWidth + 2) {
+        errors.push("SVG overflows the viewer pane in Fit mode");
       }
     }
     if (demoId === "protected_v84_oa004" && idoc.querySelector('[data-toggle-view="alt"]')) {

@@ -41,3 +41,9 @@ All tasks use the `L*` roadmap prefix.
 - [x] `L4.1` In-browser Pyodide Drop Zone parsing + `web/demos/open_zba.zip` bundle
 - [x] `L4.2` Full-width sibling Compact view density parity + persistence
 - [x] `L4.3` Strengthened `visual_verify.py`, `smoke_test.py` (`open_zba.zip`), and `v0.5.0` release
+
+## Phase 5 (`v0.5.7`) — Finishing Polish
+- [x] `L5.14` Fit-to-width SVG + `Fit | 100%` toggle
+- [x] `L5.15` `OA004` zoom/figure count + exact `LOGO! 8.2` vs `8.3+` cutoff
+- [x] `L5.16` Honest derived `LAD` (hidden when not faithfully convertible)
+- [x] `L5.17` Tests, rebuild, `v0.5.7` release

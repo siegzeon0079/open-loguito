@@ -6,6 +6,7 @@ import struct
 from pathlib import Path
 from typing import Any
 
+from open_zba.detector import OA004_PROTECTED_MESSAGE, extract_extended_header
 from open_zba.diagnostics import make_oa004
 from open_zba.javaser import JavaSerReader, JSerObject, parse_lsc_header_block
 from open_zba.model import (
@@ -310,18 +311,20 @@ def parse_lsc_bytes(data: bytes, *, path: str = "") -> ProjectDossier:
 
     if body.startswith(MAGIC_ENCRYPTED_LSC):
         major, minor = _extract_encrypted_version(body)
-        diag = make_oa004(
-            "Encrypted extended LOGO!Soft Comfort archive (0x77 0x71) detected; "
-            f"bytes past offset {ENCRYPTED_HEADER_OFFSET} are not decrypted offline.",
-            location=path,
-        )
+        diag = make_oa004(OA004_PROTECTED_MESSAGE, location=path)
+        ext_hdr = extract_extended_header(body) or {}
         return ProjectDossier(
             path=path,
             format_id="lsc",
             metadata_only=True,
-            version=VersionInfo(major=major, minor=minor),
+            version=VersionInfo(
+                major=major,
+                minor=minor,
+                zoom_percent=ext_hdr.get("zoom_percent"),
+                figure_count=ext_hdr.get("figure_count"),
+            ),
             diagnostics=[diag],
-            settings={"encrypted": True},
+            settings={"encrypted": True, **ext_hdr},
         )
 
     reader = JavaSerReader(data)

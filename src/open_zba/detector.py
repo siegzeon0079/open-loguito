@@ -20,6 +20,14 @@ MAGIC_ZIP = b"PK\x03\x04"
 
 ENCRYPTED_HEADER_OFFSET = 119
 
+OA004_PROTECTED_MESSAGE = (
+    "Protected LOGO!Soft Comfort file (0x77 0x71) detected: written when the target "
+    "hardware is LOGO! 8.3, 8.4 or 9.0+ (LOGO! 8.2 or earlier writes cleartext 0x77 0x10). "
+    f"Bytes past offset {ENCRYPTED_HEADER_OFFSET} are not decrypted offline; only the header "
+    "is read. Tip: open the file in LOGO!Soft Comfort, switch the target hardware to "
+    "LOGO! 8.2 or earlier and save a copy to inspect it offline."
+)
+
 
 def _strip_jser_prefix(data: bytes) -> bytes:
     """Return payload positioned after optional 4-byte ``0xACED 0x0005`` stream header."""
@@ -58,6 +66,16 @@ def _extract_version_from_header(data: bytes) -> tuple[int, int] | None:
         if 0 <= major <= 100 and 0 <= minor <= 100:
             return (major, minor)
     return None
+
+
+def extract_extended_header(data: bytes) -> dict[str, int] | None:
+    """Unpack ``(major, minor, zoom_percent, figure_count)`` from ``body[2:18]`` if present."""
+    if len(data) < 18:
+        return None
+    major, minor, zoom, figures = struct.unpack_from(">4i", data, 2)
+    if not (0 <= major <= 100 and 0 <= minor <= 100):
+        return None
+    return {"zoom_percent": zoom, "figure_count": figures}
 
 
 def _classify_cleartext_jser(data: bytes, ext: str) -> str:
@@ -135,18 +153,19 @@ def detect_bytes(data: bytes, *, path: str = "") -> DetectionResult:
 
     if body.startswith(MAGIC_ENCRYPTED_LSC):
         version = _extract_version_from_header(body)
-        diag = make_oa004(
-            "Encrypted extended LOGO!Soft Comfort archive (0x77 0x71) detected; "
-            f"bytes past offset {ENCRYPTED_HEADER_OFFSET} are not decrypted offline.",
-            location=path,
-        )
+        ext_hdr = extract_extended_header(body)
+        diag = make_oa004(OA004_PROTECTED_MESSAGE, location=path)
         return DetectionResult(
             path=path,
             format_id="lsc",
             metadata_only=True,
             version=version,
             diagnostics=[diag],
-            metadata={"encrypted": True, "header_prefix_bytes": min(len(data), ENCRYPTED_HEADER_OFFSET)},
+            metadata={
+                "encrypted": True,
+                "header_prefix_bytes": min(len(data), ENCRYPTED_HEADER_OFFSET),
+                **(ext_hdr or {}),
+            },
         )
 
     if data.startswith(MAGIC_ZIP):

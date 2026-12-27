@@ -176,7 +176,8 @@ html[data-embedded="true"] .brand { font-size: 13.5px; }
 }
 .svg-wrap { padding: 8px 10px; overflow-x: auto; background: var(--bg-elevated); }
 .svg-wrap svg { width: 100%; max-width: 100%; height: auto; display: block; }
-.svg-wrap svg.wide-svg { width: auto; max-width: none; }
+.card.zoom-100 .svg-wrap svg { width: auto; max-width: none; }
+.seg button:disabled { opacity: 0.45; cursor: not-allowed; }
 .svg-wrap svg.lad-svg { width: 100%; }
 table { width: 100%; border-collapse: collapse; }
 th {
@@ -321,6 +322,7 @@ _JS = r"""
       tab_hardware: 'Hardware', tab_export: 'Export',
       theme: 'Toggle Theme', classic: 'Classic', compact: 'Compact',
       download_svg: 'Download SVG', save_png: 'Save PNG', copy_png: 'Copy PNG',
+      fit: 'Fit', zoom100: '100%', lad_not_conv: 'Native FBD only \u2014 not faithfully convertible to LAD',
       copied_png: 'Copied!', copy_blocked: 'Clipboard blocked',
       download_csv: 'Download hardware.csv', download_json: 'Download JSON',
       kpi_format: 'Format', kpi_version: 'Version', kpi_blocks: 'Blocks',
@@ -344,7 +346,8 @@ _JS = r"""
       tab_xref: 'Referencias Cruzadas', tab_lint: 'Lint',
       tab_hardware: 'Hardware', tab_export: 'Exportar',
       theme: 'Cambiar Tema', classic: 'Clásico', compact: 'Compacto',
-      download_svg: 'Descargar SVG', save_png: 'Guardar PNG', copy_png: 'Copiar PNG',
+      download_svg: 'Descargar SVG', fit: 'Ajustar', zoom100: '100%',
+      lad_not_conv: 'Solo FBD nativo \u2014 no convertible fielmente a LAD', save_png: 'Guardar PNG', copy_png: 'Copiar PNG',
       copied_png: '¡Copiado!', copy_blocked: 'Portapapeles bloqueado',
       download_csv: 'Descargar hardware.csv', download_json: 'Descargar JSON',
       kpi_format: 'Formato', kpi_version: 'Versión', kpi_blocks: 'Bloques',
@@ -375,6 +378,10 @@ _JS = r"""
       document.querySelectorAll('[data-i18n]').forEach(function (el) {
         var key = el.getAttribute('data-i18n');
         if (dict[key]) el.textContent = dict[key];
+      });
+      document.querySelectorAll('[data-i18n-title]').forEach(function (el) {
+        var key = el.getAttribute('data-i18n-title');
+        if (dict[key]) el.setAttribute('title', dict[key]);
       });
       document.querySelectorAll('[data-i18n-placeholder]').forEach(function (el) {
         var key = el.getAttribute('data-i18n-placeholder');
@@ -420,6 +427,18 @@ _JS = r"""
       card.classList.toggle('show-alt', mode === 'alt');
       card.querySelectorAll('[data-toggle-view]').forEach(function (x) {
         x.classList.toggle('active', x.getAttribute('data-toggle-view') === mode);
+      });
+    });
+  });
+  // Fit | 100% zoom toggle per diagram card (default Fit)
+  document.querySelectorAll('[data-zoom]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var card = btn.closest('.card');
+      if (!card) return;
+      var z = btn.getAttribute('data-zoom');
+      card.classList.toggle('zoom-100', z === '100');
+      card.querySelectorAll('[data-zoom]').forEach(function (x) {
+        x.classList.toggle('active', x.getAttribute('data-zoom') === z);
       });
     });
   });
@@ -534,6 +553,15 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
         card_id = f"diag-card-{idx}"
         toggle_html = ""
         alt_wrap_html = ""
+        if view.get("alt_hint") == "lad_not_convertible":
+            toggle_html = (
+                '<div class="seg">'
+                f'<button type="button" class="active" data-toggle-view="native">{_esc(vkind)}</button>'
+                '<button type="button" disabled data-toggle-view="alt" data-lad-disabled="1" '
+                'title="Native FBD only \u2014 not faithfully convertible to LAD" '
+                'data-i18n-title="lad_not_conv">LAD</button>'
+                '</div>'
+            )
         if alt_kind and alt_svg:
             toggle_html = (
                 '<div class="seg">'
@@ -547,6 +575,8 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
             f'<div class="card-head"><span class="mono">{_esc(vtitle)}</span>'
             '<div class="card-actions">'
             f'{toggle_html}'
+            '<div class="seg"><button type="button" class="active" data-zoom="fit" data-i18n="fit">Fit</button>'
+            '<button type="button" data-zoom="100" data-i18n="zoom100">100%</button></div>'
             f'<button type="button" class="btn" data-copy-png="1" data-i18n="copy_png">Copy PNG</button>'
             f'<button type="button" class="btn" data-save-png="{_esc(png_name)}" data-i18n="save_png">Save PNG</button>'
             f'<a class="btn" download="{_esc(fname)}" data-i18n="download_svg" '

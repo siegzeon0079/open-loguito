@@ -8,7 +8,7 @@
 
 ## Formatos Soportados
 
-| Formato | Extensión | Descripción | Estado `v0.5.6` |
+| Formato | Extensión | Descripción | Estado `v0.5.7` |
 | :--- | :--- | :--- | :--- |
 | Diagrama FBD LOGO! | `.lsc` | JavaSer v5 en texto claro (`0x77 0x10`) | Parser completo + HTML/SVG ISA-101.01 |
 | Diagrama LAD LOGO! | `.lld` | JavaSer v5 en texto claro (`0x77 0x10`, `LogoDrawingKOP`) | Parser completo + HTML/SVG ISA-101.01 |
@@ -39,6 +39,7 @@ open-zba report project.lsc -o report.html --svg-dir svgs/
 ## Formatos Soportados y Archivos Protegidos
 
 - **`.lsc` y `.lld` en texto claro (`0x77 0x10`, prefijo opcional `0xAC 0xED 0x00 0x05` — LOGO!Soft Comfort v5.0–v8.3):** Inspeccionados completamente offline (diagramas, bloques, cableado, temporizadores/contadores/PID, textos de mensaje, mapeos VM, nombres simbólicos, comentarios, hardware/ajustes con credenciales redactadas).
+- **Límite exacto de hardware:** un proyecto cuyo hardware de destino es **`LOGO! 8.2` o anterior** se guarda en texto claro `0x77 0x10` (incluso desde LOGO!Soft Comfort v9.0); los destinos **`LOGO! 8.3` / `8.4` / `9.0`+** se guardan protegidos (`0x77 0x71`). **Consejo:** si tienes un archivo protegido, ábrelo en LOGO!Soft Comfort, cambia el perfil de hardware de destino a `LOGO! 8.2` o anterior y guarda una copia para inspeccionarlo offline — sin descifrar ni eludir nada. Los archivos protegidos también exponen `zoom_percent` y `figure_count` del encabezado.
 - **`.lsc` y `.lld` protegidos (`0x77 0x71`, precedidos por `0xAC 0xED 0x00 0x05` — LOGO!Soft Comfort v8.4 / v9.0+):** **Solo metadatos** — extrae la tupla de versión `(major, minor)` y emite el diagnóstico **`OA004`** con una tarjeta explicativa. Las versiones más recientes de LOGO!Soft Comfort (v8.4 y v9.0, especialmente diagramas escalera `.lld`) aplican protección extendida después del byte 119; `open-loguito` intencionalmente **no** intenta descifrar ni eludir la protección del fabricante.
 - **`.lma` (XML UDF) y `.lnp`/`.mnp` (ZIP de Proyecto de Red):** Inspeccionados completamente offline. Si un archivo `.lnp`/`.mnp` incluye un diagrama `.lsc` protegido v8.4+/v9.0, el XML `<Project>` y la topología IP de dispositivos se siguen extrayendo mientras el diagrama embebido reporta `OA004`.
 - **Archivos ZIP mixtos (p. ej., paquetes del fabricante con `.pdf`):** Desempaquetados de forma segura respetando `MAX_ZIP_DEPTH = 3`; los archivos adjuntos que no son de LOGO! (`.pdf`, imágenes, documentos de oficina, etc.) se omiten limpiamente.

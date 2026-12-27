@@ -4,6 +4,19 @@ All notable changes to `open-loguito` (`open-zba`) are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.5.7] - 2026-12-27
+
+### Added
+- **`Fit | 100%` viewer toggle (`render_html.py`):** Diagram SVGs now fit the pane width by default (wide schematics are never clipped on the right); `100%` shows native size. `Save PNG` / `Copy PNG` still rasterize from the full `viewBox` at `2×`.
+- **`OA004` header detail (`detector.py`, `parser_lsc.py`):** Protected `0x77 0x71` files now surface `zoom_percent` and `figure_count` (`body[2:18]` as `>4i`) when available; the header is the only part ever read.
+- **Exact hardware cutoff in `OA004` message and READMEs:** target `LOGO! 8.2` or earlier writes cleartext `0x77 0x10`; `LOGO! 8.3` / `8.4` / `9.0`+ writes protected `0x77 0x71`.
+
+### Changed
+- **Honest derived `LAD` (`render_svg.py`):** Rungs are now built strictly from real connections (inputs as NO/NC contacts, `AND` as series, `OR` as parallel, `Q`/`M`/timers as coils/boxes). Diagrams with cut connectors, feedback, analog or other unsupported blocks show a disabled `LAD` button with an EN/ES tooltip instead of dummy rungs.
+
+### Fixed
+- Wide FBD SVGs (`> 1600px`) no longer force horizontal overflow in the viewer.
+
 ## [0.5.6] - 2026-12-27
 
 ### Added

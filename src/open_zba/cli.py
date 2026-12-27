@@ -128,7 +128,12 @@ def inspect_bytes(data: bytes, *, path: str = "", _depth: int = 0) -> ProjectDos
         path=path,
         format_id=det.format_id,
         metadata_only=det.metadata_only,
-        version=VersionInfo(major=major, minor=minor),
+        version=VersionInfo(
+            major=major,
+            minor=minor,
+            zoom_percent=det.metadata.get("zoom_percent"),
+            figure_count=det.metadata.get("figure_count"),
+        ),
         diagnostics=det.diagnostics,
         settings=dict(det.metadata),
     )

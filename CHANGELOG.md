@@ -4,6 +4,13 @@ All notable changes to `open-loguito` (`open-zba`) are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] - 2026-12-27
+### Milestone Summary (`0.5.x` -> `0.6.0`)
+- **In-Browser Pyodide Drop Zone:** 100% client-side parsing & ISA-101.01 dossier rendering in browser RAM (zero server uploads).
+- **1:1 Sibling UI & `.compact-shell` Parity:** Exact `open-awl` / `open-zap` outer shell, 6-tab bar (`Blocks & Diagrams`, `Symbol Table`, `Cross-Reference`, `Lint`, `Hardware`, `Export`), Block Explorer, Light/Dark + `EN | ES` + `Classic | Compact` with `localStorage` persistence, `Fit | 100%`, and `2x` HiDPI PNG export.
+- **IEC 61131-3 LAD & Compact Split FBD Networks:** Clean-room FBD -> IEC LAD translator, native KOP (`.lld`) -> IEC LAD lowering, and `FBD | Networks | LAD` mode for `>= 40`-block sheets with topological column packing (`0` overlaps across `1,102` split network cards).
+- **Parser & Safety Hardening:** `TimeUnit` / `Reference` timer presets, `0` `JSerObject(` leaks, `0` FBD overlaps across `127` corpus diagrams, `limits.py` bounded decompression, mandatory credential redaction (`<set>` / `<none>`), and `LOGO! 8.2` vs `8.3+` (`OA004`) metadata-only handling.
+
 ## [0.5.16] - 2026-12-27
 ### Changed
 - **Compact per-card layout for split FBD Networks mode (`L5.36`):** `render_fbd_networks_svg()` now repacks each partitioned network card compactly from left to right by topological depth (preserving relative `y` ordering, `row_pitch = block_h + 24px`, `col_gap = 64px` or `96px` across cut-connectors), eliminating sparse mega-sheet vertical/horizontal gaps while keeping `0` block overlaps across all `1,102` split network cards.

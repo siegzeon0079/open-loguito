@@ -4,6 +4,14 @@ All notable changes to `open-loguito` (`open-zba`) are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.5.1] - 2026-12-27
+
+### Added
+- **2-pane Block Explorer (`render_html.py`):** Exact `docs/design_guidelines.md` Section 2 Block Explorer sidebar (`260px` Classic / `220px` Compact) inside `#tab-diagrams` with live search/filter (`Filter blocks...` / `Filtrar bloques...`), grouped Diagrams/Blocks/UDFs/Network Devices rows, active `#2563EB` left accent border, inline detail strip, and clean `OA004` metadata-only empty state.
+- Bilingual `EN`/`ES` labels for Block Explorer (`BLOCK EXPLORER` / `EXPLORADOR DE BLOQUES`, groups, placeholder, empty state).
+- Exact Section 2 & 3e active tab colors (`#1D4ED8` Light / `#93C5FD` Dark), neutral slate badges, and `#333C48` dark table row hover.
+- Strengthened `scripts/visual_verify.py` with Block Explorer presence and live filter assertions (`PressureLoop` → 1 match).
+
 ## [0.5.0] - 2026-12-27
 
 ### Added

@@ -125,11 +125,12 @@ body {
   background: var(--bg-surface); border-bottom: 1px solid var(--border); overflow-x: auto;
 }
 .tab-btn {
-  font-family: inherit; font-size: 13px; font-weight: 600;
+  font-family: inherit; font-size: 13px; font-weight: 600; line-height: 1.3;
   padding: 8px 12px; background: transparent; border: 0;
   border-bottom: 2px solid transparent; color: var(--ink-secondary); cursor: pointer;
 }
-.tab-btn.active { color: var(--accent-active); border-bottom-color: var(--accent-active); }
+.tab-btn.active { color: #1D4ED8; border-bottom-color: #2563EB; }
+[data-theme="dark"] .tab-btn.active { color: #93C5FD; border-bottom-color: #2563EB; }
 .kpi-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .kpi {
   display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px;
@@ -184,7 +185,84 @@ th {
   color: var(--ink-secondary); border-bottom: 1px solid var(--border);
 }
 td { font-size: 13px; padding: 7px 10px; border-bottom: 1px solid var(--border); }
-tbody tr:hover td { background: var(--bg-surface); }
+.be-layout {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+html[data-layout="compact"] .be-layout {
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 8px;
+}
+.block-explorer {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.be-title {
+  font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+  padding: 8px 12px; background: var(--bg-surface); color: var(--ink-secondary);
+  border-bottom: 1px solid var(--border);
+}
+.be-filter-wrap { padding: 8px 10px; border-bottom: 1px solid var(--border); }
+.be-filter {
+  width: 100%; height: 28px; padding: 0 8px;
+  font-family: inherit; font-size: 12px;
+  color: var(--ink-primary); background: var(--bg-elevated);
+  border: 1px solid var(--border); border-radius: 4px;
+}
+.be-filter:focus-visible { outline: 2px solid #2563EB; outline-offset: 1px; }
+.be-group-lbl {
+  font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+  padding: 8px 10px 4px; color: var(--ink-secondary);
+}
+.be-item {
+  width: 100%; display: flex; align-items: center; gap: 8px;
+  text-align: left; font-family: inherit; font-size: 13px; font-weight: 400;
+  padding: 7px 10px; background: transparent; color: var(--ink-primary);
+  border: 0; border-left: 3px solid transparent; cursor: pointer;
+}
+.be-item:hover { background: #F7F8FA; }
+[data-theme="dark"] .be-item:hover { background: #333C48; }
+.be-item.active {
+  border-left-color: #2563EB; font-weight: 600;
+  color: #1D4ED8; background: #DBEAFE;
+}
+[data-theme="dark"] .be-item.active {
+  color: #E2E6EC; background: rgba(37, 99, 235, 0.24);
+}
+.be-item.active:hover { background: #DBEAFE; }
+[data-theme="dark"] .be-item.active:hover { background: rgba(37, 99, 235, 0.24); }
+.be-badge {
+  font-family: inherit; font-size: 11px; font-weight: 600; letter-spacing: 0.03em;
+  text-transform: uppercase; padding: 2px 6px; border-radius: 4px;
+  border: 1px solid #CFD5DE; background: #F7F8FA; color: #525D6B;
+  white-space: nowrap; flex-shrink: 0;
+}
+[data-theme="dark"] .be-badge {
+  border-color: #38414D; background: #252B33; color: #CBD5E1;
+}
+.be-item.active .be-badge {
+  color: #1D4ED8; background: #FFFFFF; border-color: #93C5FD;
+}
+[data-theme="dark"] .be-item.active .be-badge {
+  color: #E2E6EC; background: rgba(37, 99, 235, 0.18); border-color: #3B82F6;
+}
+.be-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.be-empty {
+  padding: 10px 12px; font-size: 12px; color: var(--ink-secondary);
+}
+.viewer-pane { min-width: 0; width: 100%; }
+.be-detail {
+  display: none; padding: 8px 14px; font-size: 12px;
+  background: var(--bg-surface); border: 1px solid var(--border);
+  border-radius: 6px; margin-bottom: 10px; color: var(--ink-primary);
+}
+.be-detail.visible { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+tbody tr:hover td { background: #F7F8FA; }
+[data-theme="dark"] tbody tr:hover td { background: #333C48; }
 pre.code-well {
   margin: 0; padding: 12px 14px; overflow-x: auto;
   font-family: var(--font-mono); font-size: 13px; line-height: 1.5;
@@ -240,7 +318,12 @@ _JS = """
       lbl_metadata_only: 'Metadata Only', lbl_diagrams: 'Diagrams', lbl_vm_mappings: 'VM Mappings',
       card_blocks: 'Blocks', card_messages: 'Message Texts (Plain)',
       card_vm: 'VM Mappings', card_settings: 'Settings (Redacted)',
-      card_hw: 'DEVICES & MODULES', card_diagnostics: 'Diagnostics'
+      card_hw: 'DEVICES & MODULES', card_diagnostics: 'Diagnostics',
+      be_title: 'BLOCK EXPLORER', be_filter: 'Filter blocks...',
+      be_diagrams: 'Diagrams', be_blocks: 'Blocks', be_udfs: 'UDFs',
+      be_devices: 'Network Devices',
+      be_empty_oa004: 'No blocks (OA004 metadata-only)',
+      be_empty: 'No blocks extracted'
     },
     es: {
       overview: 'Resumen', diagrams: 'Diagramas', tables: 'Tablas',
@@ -254,7 +337,12 @@ _JS = """
       lbl_metadata_only: 'Solo Metadatos', lbl_diagrams: 'Diagramas', lbl_vm_mappings: 'Mapeos VM',
       card_blocks: 'Bloques', card_messages: 'Textos de Mensaje (Plano)',
       card_vm: 'Mapeos VM', card_settings: 'Configuración (Redactada)',
-      card_hw: 'DISPOSITIVOS Y MÓDULOS', card_diagnostics: 'Diagnóstico'
+      card_hw: 'DISPOSITIVOS Y MÓDULOS', card_diagnostics: 'Diagnóstico',
+      be_title: 'EXPLORADOR DE BLOQUES', be_filter: 'Filtrar bloques...',
+      be_diagrams: 'Diagramas', be_blocks: 'Bloques', be_udfs: 'UDFs',
+      be_devices: 'Dispositivos de Red',
+      be_empty_oa004: 'Sin bloques (solo metadatos OA004)',
+      be_empty: 'Sin bloques extraídos'
     }
   };
   document.querySelectorAll('[data-set-lang]').forEach(function (b) {
@@ -269,6 +357,39 @@ _JS = """
         var key = el.getAttribute('data-i18n');
         if (dict[key]) el.textContent = dict[key];
       });
+      document.querySelectorAll('[data-i18n-placeholder]').forEach(function (el) {
+        var key = el.getAttribute('data-i18n-placeholder');
+        if (dict[key]) el.setAttribute('placeholder', dict[key]);
+      });
+    });
+  });
+  var beFilter = document.getElementById('be-filter');
+  if (beFilter) {
+    beFilter.addEventListener('input', function () {
+      var q = beFilter.value.trim().toLowerCase();
+      document.querySelectorAll('.be-item').forEach(function (item) {
+        var text = (item.getAttribute('data-search') || item.textContent || '').toLowerCase();
+        item.style.display = (!q || text.indexOf(q) !== -1) ? 'flex' : 'none';
+      });
+    });
+  }
+  var beDetail = document.getElementById('be-detail');
+  document.querySelectorAll('.be-item').forEach(function (item) {
+    item.addEventListener('click', function () {
+      document.querySelectorAll('.be-item').forEach(function (x) { x.classList.remove('active'); });
+      item.classList.add('active');
+      var targetId = item.getAttribute('data-target-card');
+      if (targetId) {
+        var card = document.getElementById(targetId);
+        if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+      var info = item.getAttribute('data-detail');
+      if (beDetail && info) {
+        beDetail.textContent = info;
+        beDetail.classList.add('visible');
+      } else if (beDetail) {
+        beDetail.classList.remove('visible');
+      }
     });
   });
 })();
@@ -294,15 +415,83 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
 
     # Build Diagram cards
     svg_cards: list[str] = []
-    for fname, svg_xml in svgs:
+    for idx, (fname, svg_xml) in enumerate(svgs, start=1):
         svg_b64 = base64.b64encode(svg_xml.encode("utf-8")).decode("ascii")
+        card_id = f"diag-card-{idx}"
         svg_cards.append(
-            '<div class="card">'
+            f'<div class="card" id="{card_id}">'
             f'<div class="card-head"><span class="mono">{_esc(fname)}</span>'
             f'<a class="btn" download="{_esc(fname)}" data-i18n="download_svg" '
             f'href="data:image/svg+xml;base64,{svg_b64}">Download SVG</a></div>'
             f'<div class="svg-wrap">{svg_xml}</div></div>'
         )
+
+    # Build Block Explorer sidebar items (Section 2 canonical layout)
+    be_items: list[str] = []
+    if svgs:
+        be_items.append('<div class="be-group-lbl" data-i18n="be_diagrams">Diagrams</div>')
+        for idx, (fname, _) in enumerate(svgs, start=1):
+            badge_lbl = (
+                "OA004"
+                if "oa004" in fname
+                else "NET"
+                if "network" in fname
+                else "UDF"
+                if fname.startswith("udf_")
+                else "LAD"
+                if fname.startswith("kop_")
+                else "FBD"
+            )
+            active_cls = " active" if idx == 1 else ""
+            search_key = f"{badge_lbl} {fname}".lower()
+            be_items.append(
+                f'<button type="button" class="be-item{active_cls}" '
+                f'data-target-card="diag-card-{idx}" data-search="{_esc(search_key)}">'
+                f'<span class="be-badge">{_esc(badge_lbl)}</span>'
+                f'<span class="be-name">{_esc(fname)}</span></button>'
+            )
+    block_be: list[str] = []
+    for diag in dossier.diagrams:
+        for blk in diag.blocks:
+            bname = blk.name or blk.id
+            detail = f"{blk.opcode or 'BLK'} {blk.id} — {bname}" + (f" ({blk.comment})" if blk.comment else "")
+            search_key = f"{blk.opcode} {blk.id} {bname} {blk.comment}".lower()
+            block_be.append(
+                f'<button type="button" class="be-item" data-search="{_esc(search_key)}" '
+                f'data-detail="{_esc(detail)}">'
+                f'<span class="be-badge">{_esc(blk.opcode or "BLK")}</span>'
+                f'<span class="be-name">{_esc(bname)}</span></button>'
+            )
+    if block_be:
+        be_items.append('<div class="be-group-lbl" data-i18n="be_blocks">Blocks</div>')
+        be_items.extend(block_be)
+    if dossier.udfs:
+        be_items.append('<div class="be-group-lbl" data-i18n="be_udfs">UDFs</div>')
+        for u in dossier.udfs:
+            uname = u.identifier or u.guid_value
+            detail = f"UDF {uname} (v{u.version or '-'}, IN:{u.in_counter or 0}, OUT:{u.out_counter or 0})"
+            be_items.append(
+                f'<button type="button" class="be-item" data-search="{_esc(uname.lower())}" '
+                f'data-detail="{_esc(detail)}">'
+                '<span class="be-badge">UDF</span>'
+                f'<span class="be-name">{_esc(uname)}</span></button>'
+            )
+    if dossier.network_devices:
+        be_items.append('<div class="be-group-lbl" data-i18n="be_devices">Network Devices</div>')
+        for dev in dossier.network_devices:
+            dname = dev.name or dev.id
+            detail = f"{dname} · {dev.type or 'LOGO'} · IP {dev.ip or '-'}"
+            be_items.append(
+                f'<button type="button" class="be-item" data-search="{_esc((dname + " " + dev.ip).lower())}" '
+                f'data-detail="{_esc(detail)}">'
+                '<span class="be-badge">NET</span>'
+                f'<span class="be-name">{_esc(dname)}</span></button>'
+            )
+    if not block_be and not dossier.udfs and not dossier.network_devices:
+        if dossier.metadata_only and any(d.code == "OA004" for d in dossier.diagnostics):
+            be_items.append('<div class="be-empty" data-i18n="be_empty_oa004">No blocks (OA004 metadata-only)</div>')
+        else:
+            be_items.append('<div class="be-empty" data-i18n="be_empty">No blocks extracted</div>')
 
     # Blocks table
     block_rows: list[str] = []
@@ -419,9 +608,20 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
         f'<tr><th data-i18n="lbl_diagrams">Diagrams</th><td class="num">{counts["diagrams"]}</td></tr>',
         f'<tr><th data-i18n="lbl_vm_mappings">VM Mappings</th><td class="num">{counts["vm_mappings"]}</td></tr>',
         '</tbody></table></div></section>',
-        # Diagrams tab
+        # Diagrams tab (2-pane Block Explorer + Viewer Pane)
         '<section id="tab-diagrams" class="panel">',
+        '<div class="be-layout">',
+        '<aside class="block-explorer" aria-label="Block Explorer">',
+        '<div class="be-title" data-i18n="be_title">BLOCK EXPLORER</div>',
+        ('<div class="be-filter-wrap">'
+        '<input type="search" id="be-filter" class="be-filter" '
+        'placeholder="Filter blocks..." data-i18n-placeholder="be_filter"/></div>'),
+        "".join(be_items),
+        '</aside>',
+        '<div class="viewer-pane">',
+        '<div id="be-detail" class="be-detail" role="status"></div>',
         "".join(svg_cards),
+        '</div></div>',
         '</section>',
         # Data Tables tab
         '<section id="tab-tables" class="panel">',

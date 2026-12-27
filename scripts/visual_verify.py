@@ -115,6 +115,28 @@ _CHECK_SCRIPT = """
     if (innerControls && getComputedStyle(innerControls).display !== "none") {
       errors.push("inner header controls not hidden when embedded");
     }
+    const be = idoc.querySelector(".block-explorer");
+    if (!be) {
+      errors.push("Block Explorer sidebar missing in Diagrams tab");
+    } else {
+      const beItems = be.querySelectorAll(".be-item");
+      if (beItems.length === 0) {
+        errors.push("Block Explorer has 0 items");
+      }
+      if (demoId === "pump_control_fbd" && mode.name === "Light") {
+        const filterInput = idoc.getElementById("be-filter");
+        if (filterInput) {
+          filterInput.value = "PressureLoop";
+          filterInput.dispatchEvent(new Event("input", { bubbles: true }));
+          const visible = Array.from(beItems).filter(el => el.style.display !== "none").length;
+          if (visible !== 1) {
+            errors.push(`Block Explorer filter expected 1 match for PressureLoop, got ${visible}`);
+          }
+          filterInput.value = "";
+          filterInput.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+      }
+    }
     if (mode.layout === "compact") {
       const ws = idoc.querySelector(".workspace");
       const iw = iframe.clientWidth || 1368;

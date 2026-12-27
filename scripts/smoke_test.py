@@ -22,7 +22,7 @@ class _QuietHandler(http.server.SimpleHTTPRequestHandler):
 
 
 def _fetch_status(url: str) -> tuple[int, bytes]:
-    req = urllib.request.Request(url, headers={"User-Agent": "open-loguito-smoke/0.5.0"})
+    req = urllib.request.Request(url, headers={"User-Agent": "open-loguito-smoke/0.5.1"})
     with urllib.request.urlopen(req, timeout=15) as resp:
         return resp.status, resp.read()
 
@@ -48,7 +48,7 @@ def main(argv: list[str] | None = None) -> int:
     cli_bin = REPO_ROOT / ".venv" / "bin" / "open-zba"
     exe = str(cli_bin) if cli_bin.is_file() else "open-zba"
     ver = subprocess.run([exe, "--version"], capture_output=True, text=True, check=False)
-    check("CLI --version", ver.returncode == 0 and "0.5.0" in ver.stdout, ver.stdout + ver.stderr)
+    check("CLI --version", ver.returncode == 0 and "0.5.1" in ver.stdout, ver.stdout + ver.stderr)
 
     server = None
     if args.live:

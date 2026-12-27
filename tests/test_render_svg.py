@@ -447,3 +447,40 @@ def test_render_fbd_networks_svg_splits_shared_input_components() -> None:
         for j in range(i + 1, len(rects)):
             x2, y2, w2, h2 = rects[j]
             assert not (x1 < x2 + w2 and x2 < x1 + w1 and y1 < y2 + h2 and y2 < y1 + h1)
+
+
+def test_render_fbd_networks_svg_packs_sparse_mega_sheet_compactly() -> None:
+    """Sparse mega-sheet coordinates (y=50 to y=2400) must pack compactly per network card."""
+    import re
+
+    from open_zba.render_svg import render_fbd_networks_svg
+
+    diag = Diagram(
+        kind="fbd",
+        name="SparseMegaSheet",
+        blocks=[
+            BlockNode(id="I1", opcode="I", name="Start", position=Position(x=20, y=50)),
+            BlockNode(id="B001", opcode="AND", name="B001", position=Position(x=600, y=1200)),
+            BlockNode(id="Q1", opcode="Q", name="Motor1", position=Position(x=1400, y=2400)),
+            BlockNode(id="B002", opcode="OR", name="B002", position=Position(x=600, y=1600)),
+            BlockNode(id="Q2", opcode="Q", name="Motor2", position=Position(x=1400, y=2200)),
+        ],
+        connections=[
+            ConnectionEdge(source_block="I1", target_block="B001"),
+            ConnectionEdge(source_block="B001", target_block="Q1"),
+            ConnectionEdge(source_block="I1", target_block="B002"),
+            ConnectionEdge(source_block="B002", target_block="Q2"),
+        ],
+    )
+    svg = render_fbd_networks_svg(diag, title="SparseMegaSheet")
+    _assert_valid_svg(svg)
+    m = re.search(r'viewBox="0 0 (\d+) (\d+)"', svg)
+    assert m is not None
+    total_h = int(m.group(2))
+    assert total_h < 600
+    rects = _extract_outer_block_rects(svg)
+    for i in range(len(rects)):
+        x1, y1, w1, h1 = rects[i]
+        for j in range(i + 1, len(rects)):
+            x2, y2, w2, h2 = rects[j]
+            assert not (x1 < x2 + w2 and x2 < x1 + w1 and y1 < y2 + h2 and y2 < y1 + h1)

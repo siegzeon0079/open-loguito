@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import html
 import re
+from collections import defaultdict, deque
+from dataclasses import replace
 
 from open_zba.fbd_to_lad import LadExpr, LadNetwork, translate_fbd_to_lad
 from open_zba.model import (
@@ -959,6 +961,88 @@ def partition_fbd_networks(diagram: Diagram, *, max_component_blocks: int = 24) 
     return networks
 
 
+def _pack_network_diagram_compact(net_diag: Diagram) -> Diagram:
+    """Repack a partitioned FBD network compactly by topological column and relative y."""
+    if not net_diag.blocks:
+        return net_diag
+
+    by_id = {b.id: b for b in net_diag.blocks}
+    adj: dict[str, list[str]] = {b.id: [] for b in net_diag.blocks}
+    rev_adj: dict[str, list[str]] = {b.id: [] for b in net_diag.blocks}
+    in_deg: dict[str, int] = {b.id: 0 for b in net_diag.blocks}
+    cut_pairs: set[tuple[str, str]] = {
+        (cc.source_block, cc.target_block) for cc in net_diag.cut_connectors
+    }
+    for c in net_diag.connections:
+        if c.is_cut:
+            cut_pairs.add((c.source_block, c.target_block))
+        if c.source_block in by_id and c.target_block in by_id and c.source_block != c.target_block:
+            adj[c.source_block].append(c.target_block)
+            rev_adj[c.target_block].append(c.source_block)
+            in_deg[c.target_block] += 1
+
+    in_deg_orig = dict(in_deg)
+    depth: dict[str, int] = {b.id: 0 for b in net_diag.blocks}
+    q = deque(bid for bid, deg in in_deg.items() if deg == 0)
+    while q:
+        u = q.popleft()
+        for v in adj[u]:
+            depth[v] = max(depth[v], depth[u] + 1)
+            in_deg[v] -= 1
+            if in_deg[v] == 0:
+                q.append(v)
+
+    for bid, deg in in_deg.items():
+        if deg > 0:
+            depth[bid] = max((depth[u] + 1 for u in rev_adj[bid] if in_deg[u] == 0), default=1)
+
+    max_col = max(depth.values(), default=0)
+    if max_col > 0:
+        for bid in by_id:
+            if not adj[bid] and in_deg_orig[bid] > 0:
+                depth[bid] = max_col
+
+    cols: dict[int, list[BlockNode]] = defaultdict(list)
+    for b in net_diag.blocks:
+        cols[depth[b.id]].append(b)
+    for col_blocks in cols.values():
+        col_blocks.sort(
+            key=lambda b: (
+                b.position.y if b.position else 0,
+                b.position.x if b.position else 0,
+                b.id,
+            )
+        )
+
+    sorted_cols = sorted(cols)
+    col_max_w = {
+        c: max((_block_box_width(b, (b.opcode or "BLK").upper()) for b in cols[c]), default=124)
+        for c in sorted_cols
+    }
+    col_x: dict[int, int] = {}
+    cur_x = 20
+    for idx, c in enumerate(sorted_cols):
+        col_x[c] = cur_x
+        if idx + 1 < len(sorted_cols):
+            next_c = sorted_cols[idx + 1]
+            has_cut = any(
+                depth.get(s) == c and depth.get(t) == next_c
+                for s, t in cut_pairs
+            )
+            cur_x += col_max_w[c] + (96 if has_cut else 64)
+
+    new_blocks: list[BlockNode] = []
+    for c in sorted_cols:
+        cur_y = 20
+        for b in cols[c]:
+            bw = _block_box_width(b, (b.opcode or "BLK").upper())
+            bh = _block_box_height(bw, 74, b.comment or b.name or "")
+            new_blocks.append(replace(b, position=Position(x=col_x[c], y=cur_y)))
+            cur_y += bh + 24
+
+    return replace(net_diag, blocks=new_blocks)
+
+
 def render_fbd_networks_svg(diagram: Diagram, *, title: str = "") -> str:
     """Render an FBD diagram split into numbered, banner-headed FBD Network cards."""
     label = title or diagram.name or "FBD Networks"
@@ -977,8 +1061,9 @@ def render_fbd_networks_svg(diagram: Diagram, *, title: str = "") -> str:
     max_w = 760
     card_parts: list[str] = []
     for net_title, net_diag in nets:
+        packed_diag = _pack_network_diagram_compact(net_diag)
         frag, frag_w, frag_bottom = _layout_and_draw_fbd_fragment(
-            net_diag,
+            packed_diag,
             offset_y=cur_y + banner_h + 24,
             pad_x=36,
             pad_y_bottom=26,

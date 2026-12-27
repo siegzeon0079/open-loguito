@@ -4,6 +4,10 @@ All notable changes to `open-loguito` (`open-zba`) are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.5.16] - 2026-12-27
+### Changed
+- **Compact per-card layout for split FBD Networks mode (`L5.36`):** `render_fbd_networks_svg()` now repacks each partitioned network card compactly from left to right by topological depth (preserving relative `y` ordering, `row_pitch = block_h + 24px`, `col_gap = 64px` or `96px` across cut-connectors), eliminating sparse mega-sheet vertical/horizontal gaps while keeping `0` block overlaps across all `1,102` split network cards.
+
 ## [0.5.15] - 2026-12-27
 
 ### Added

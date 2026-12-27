@@ -53,3 +53,9 @@ All tasks use the `L*` roadmap prefix.
 - [x] `L5.19` Block Explorer row order parity (name left, badge right, scrollable list)
 - [x] `L5.20` FBD SVG tidiness (self-loop suppression, gutters, snapping, bus lanes, junction dots, word wrap)
 - [x] `L5.21` 151-file corpus sweep, tests, rebuild, `v0.5.8` release
+
+## Phase 5 (`v0.5.9`) — FBD → IEC 61131-3 LAD Translator & Wire Routing
+- [x] `L5.22` Clean-room `fbd_to_lad.py` IEC 61131-3 LAD translation layer + `render_lad_networks_svg`
+- [x] `L5.23` FBD wire deduplication, staggered input pin slots & shared source trunks
+- [x] `L5.24` 151-file corpus sweep & regression tests (`test_fbd_to_lad.py`)
+- [x] `L5.25` Rebuild, bump `v0.5.9`, verify, tag & push

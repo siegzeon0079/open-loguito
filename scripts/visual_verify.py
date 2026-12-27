@@ -227,8 +227,18 @@ _CHECK_SCRIPT = """
       const nativeBtn = idoc.querySelector('[data-toggle-view="native"]');
       if (!altBtn || !nativeBtn) {
         errors.push("FBD/LAD toggle missing on pump_control_fbd");
-      } else if (!altBtn.disabled || !(altBtn.getAttribute("title") || "").length) {
-        errors.push("LAD must be disabled with a tooltip on non-convertible pump_control_fbd");
+      } else if (altBtn.disabled) {
+        errors.push("FBD/LAD toggle should be enabled on pump_control_fbd");
+      } else {
+        altBtn.click();
+        const card = altBtn.closest(".card");
+        const altSvg = card && card.querySelector(".svg-view-alt svg");
+        if (!card || !card.classList.contains("show-alt") || !altSvg) {
+          errors.push("FBD/LAD toggle failed to switch to IEC LAD networks");
+        } else if (!(altSvg.textContent || "").includes("Network 1:")) {
+          errors.push("IEC LAD networks missing 'Network 1:' banner on pump_control_fbd");
+        }
+        nativeBtn.click();
       }
       const wrapEl = idoc.querySelector(".svg-view-native");
       const svgEl = wrapEl && wrapEl.querySelector("svg");

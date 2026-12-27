@@ -4,6 +4,15 @@ All notable changes to `open-loguito` (`open-zba`) are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.5.9] - 2026-12-27
+
+### Added
+- **Clean-room FBD → IEC 61131-3 LAD translation layer (`src/open_zba/fbd_to_lad.py`):** Lowers cleartext LOGO! FBD diagrams into numbered `LadNetwork` rungs with topological ordering (Kahn's algorithm), safe feedback cycle breaking, cut-connector tolerance, single-fanout pure gate inlining (`AND` series, `OR` parallel, `NOT`/`negated` NC contacts, De Morgan `NOR`/`NAND`), intermediate coils for multi-fanout gates/`XOR`, and IEC function block boxes with named pins (`EN`/`IN`/`S`/`R`/`Trg`) and parameter badges. Never emits source-only blocks (`I`, `AI`, `CLOCK`, `HI`, `LO`) as coils.
+- **Numbered IEC LAD renderer (`render_lad_networks_svg`):** Renders network banners, power rails, NO/NC contacts, parallel branches, coils, and IEC FB boxes cleanly, enabling the `FBD | LAD` toggle across convertible `.lsc` diagrams (including `pump_control_fbd`).
+
+### Fixed
+- **FBD wire & pin routing optimization (`parser_lsc.py`, `render_svg.py`):** Eliminated doubled parallel wires caused by mismatched `fInConnectors` vs. `FixedElbowConnection` pin keys, suppressed bogus self-loops, staggered left-edge input pin Y slots across target block bodies, and routed fan-out outputs via a single shared vertical trunk per source block with junction dots (`r=2.5`).
+
 ## [0.5.8] - 2026-12-27
 
 ### Added

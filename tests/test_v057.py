@@ -75,17 +75,21 @@ def test_derived_lad_never_draws_input_as_coil() -> None:
     assert svg.count("<path") == 2  # exactly one coil (two arcs)
 
 
-def test_complex_diagram_hides_lad() -> None:
+def test_complex_diagram_translates_via_iec_lad() -> None:
     diag = _diagram()
     diag.blocks.append(BlockNode(id="B002", opcode="PI"))
     diag.connections[2] = ConnectionEdge(source_block="B002", target_block="Q1")
     diag.connections.append(ConnectionEdge(source_block="B001", target_block="B002"))
+    # Strict single-rung derive_lad_rungs still rejects PI
     assert derive_lad_rungs(diag) is None
+    # Full IEC 61131-3 LAD translator lowers it cleanly into numbered networks
     dossier = ProjectDossier(path="x.lsc", format_id="lsc", diagrams=[diag])
     view = render_dossier_views(dossier)[0]
-    assert view["alt_kind"] is None and view["alt_hint"] == "lad_not_convertible"
+    assert view["alt_kind"] == "LAD" and view["alt_svg"] is not None
+    ET.fromstring(view["alt_svg"])
+    assert "Network 1:" in view["alt_svg"]
     doc = render_html_dossier(dossier)
-    assert "disabled" in doc and "not faithfully convertible to LAD" in doc
+    assert 'data-toggle-view="alt"' in doc
 
 
 def test_cut_connectors_disable_lad() -> None:

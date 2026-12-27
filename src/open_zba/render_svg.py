@@ -5,6 +5,7 @@ from __future__ import annotations
 import html
 import re
 
+from open_zba.fbd_to_lad import LadExpr, LadNetwork, translate_fbd_to_lad
 from open_zba.model import BlockNode, Diagram, ProjectDossier, UdfBlock, rtf_to_plain_text
 
 MIN_LAD_WIDTH = 960
@@ -330,57 +331,103 @@ def render_fbd_svg(diagram: Diagram, *, title: str = "") -> str:
 
     parts = [_svg_open(w, h, css_class=css_cls), _svg_header(w, label, "FBD")]
 
-    # Orthogonal wiring layer (behind boxes) with staggered bus lanes & junction dots
-    out_counts: dict[str, int] = {}
+    # Orthogonal wiring layer (behind boxes): deduped, staggered input pins & shared source trunks
+    seen_wires: set[tuple[str, str, str, bool]] = set()
+    active_wires = []
     for conn in diagram.connections:
         if conn.source_block == conn.target_block:
             continue
-        if conn.source_block in positions and conn.target_block in positions:
-            out_counts[conn.source_block] = out_counts.get(conn.source_block, 0) + 1
+        if conn.source_block not in positions or conn.target_block not in positions:
+            continue
+        wkey = (conn.source_block, conn.target_block, conn.target_pin, bool(conn.negate))
+        if wkey in seen_wires:
+            continue
+        seen_wires.add(wkey)
+        active_wires.append(conn)
 
+    # Assign staggered input pin Y slots on each target block's left edge (below 20px header)
+    in_by_target: dict[str, list] = {}
+    out_by_source: dict[str, list] = {}
+    for conn in active_wires:
+        in_by_target.setdefault(conn.target_block, []).append(conn)
+        out_by_source.setdefault(conn.source_block, []).append(conn)
+
+    pin_y_map: dict[int, int] = {}
+    for conns in in_by_target.values():
+        n = len(conns)
+        for idx, conn in enumerate(conns):
+            if n == 1:
+                pin_y_map[id(conn)] = 46
+            else:
+                # Evenly space pins across block body (y + 28 .. y + 66)
+                pin_y_map[id(conn)] = int(28 + (38 * idx) / max(1, n - 1))
+
+    # Assign one shared vertical trunk X per source block inside its right gutter
+    trunk_x_map: dict[str, int] = {}
+    gutter_lane: dict[int, int] = {}
+    for src_id, conns in out_by_source.items():
+        sx = positions[src_id][0] + bw
+        bucket = sx // 48
+        lane = gutter_lane.get(bucket, 0)
+        gutter_lane[bucket] = lane + 1
+        trunk_x_map[src_id] = min(MAX_CANVAS_WIDTH - 12, sx + 14 + (lane % 5) * 6)
+
+    drawn_trunks: set[str] = set()
     lane_index: dict[int, int] = {}
-    drawn_junctions: set[str] = set()
-    for conn in diagram.connections:
-        # Suppress redundant self-loops that would cut across a block's own header bar
-        if conn.source_block == conn.target_block:
-            continue
-        src = positions.get(conn.source_block)
-        dst = positions.get(conn.target_block)
-        if src is None or dst is None:
-            continue
-        sx, sy = src[0] + bw, src[1] + 40
-        tx, ty = dst[0], dst[1] + 40
+    for conn in active_wires:
+        src = positions[conn.source_block]
+        dst = positions[conn.target_block]
+        sx, sy = src[0] + bw, src[1] + 46
+        tx, ty = dst[0], dst[1] + pin_y_map[id(conn)]
+        trunk_x = trunk_x_map[conn.source_block]
+        conns_from_src = out_by_source[conn.source_block]
         if tx > sx + 8:
-            bucket = ((sx + tx) // 2) // 48
-            lane = lane_index.get(bucket, 0)
-            lane_index[bucket] = lane + 1
-            offset = ((lane % 5) - 2) * 5
-            mx = max(sx + 6, min(tx - 6, (sx + tx) // 2 + offset))
-            d = f"M {sx} {sy} L {mx} {sy} L {mx} {ty} L {tx} {ty}"
-            junc_pt = (mx, sy)
+            # Shared trunk X for forward fan-out; taps branch horizontally to each target pin
+            mx = min(tx - 10, trunk_x) if len(conns_from_src) >= 2 else max(sx + 8, min(tx - 8, (sx + tx) // 2))
+            if len(conns_from_src) >= 2 and conn.source_block not in drawn_trunks:
+                drawn_trunks.add(conn.source_block)
+                parts.append(
+                    f'<line x1="{sx}" y1="{sy}" x2="{mx}" y2="{sy}" '
+                    'stroke="var(--svg-wire, #525D6B)" stroke-width="1.6"/>'
+                )
+                parts.append(
+                    f'<circle cx="{mx}" cy="{sy}" r="2.5" fill="var(--svg-wire, #525D6B)"/>'
+                )
+            d = (
+                f"M {mx} {sy} L {mx} {ty} L {tx} {ty}"
+                if len(conns_from_src) >= 2
+                else f"M {sx} {sy} L {mx} {sy} L {mx} {ty} L {tx} {ty}"
+            )
         else:
-            # Back-edge or wrap to next row: route cleanly around block exterior below header
+            # Back-edge or wrap: route cleanly through open inter-row channel below block body
             bucket = max(src[1], dst[1]) // 48
             lane = lane_index.get(bucket, 0)
             lane_index[bucket] = lane + 1
             offset = (lane % 4) * 5
-            exit_x = min(MAX_CANVAS_WIDTH - 10, sx + 14 + offset)
+            exit_x = trunk_x if len(conns_from_src) >= 2 else min(MAX_CANVAS_WIDTH - 10, sx + 14 + offset)
             entry_x = max(12, tx - 14 - offset)
             if dst[1] > src[1] + bh // 2:
                 ch_y = (src[1] + bh + dst[1]) // 2 + offset
             else:
-                ch_y = min(MAX_CANVAS_HEIGHT - 20, max(src[1], dst[1]) + bh + 18 + offset)
-            d = f"M {sx} {sy} L {exit_x} {sy} L {exit_x} {ch_y} L {entry_x} {ch_y} L {entry_x} {ty} L {tx} {ty}"
-            junc_pt = (exit_x, sy)
+                ch_y = min(MAX_CANVAS_HEIGHT - 20, max(src[1], dst[1]) + bh + 22 + offset)
+            if len(conns_from_src) >= 2 and conn.source_block not in drawn_trunks:
+                drawn_trunks.add(conn.source_block)
+                parts.append(
+                    f'<line x1="{sx}" y1="{sy}" x2="{exit_x}" y2="{sy}" '
+                    'stroke="var(--svg-wire, #525D6B)" stroke-width="1.6"/>'
+                )
+                parts.append(
+                    f'<circle cx="{exit_x}" cy="{sy}" r="2.5" fill="var(--svg-wire, #525D6B)"/>'
+                )
+            d = (
+                f"M {exit_x} {sy} L {exit_x} {ch_y} L {entry_x} {ch_y} L {entry_x} {ty} L {tx} {ty}"
+                if len(conns_from_src) >= 2
+                else f"M {sx} {sy} L {exit_x} {sy} L {exit_x} {ch_y} L {entry_x} {ch_y} L {entry_x} {ty} L {tx} {ty}"
+            )
         parts.append(
             f'<path d="{d}" fill="none" stroke="var(--svg-wire, #525D6B)" stroke-width="1.6"/>'
         )
-        if out_counts.get(conn.source_block, 0) >= 2 and conn.source_block not in drawn_junctions:
-            drawn_junctions.add(conn.source_block)
-            parts.append(
-                f'<circle cx="{junc_pt[0]}" cy="{junc_pt[1]}" r="2.5" '
-                'fill="var(--svg-wire, #525D6B)"/>'
-            )
+        # Input pin stub & negation circle aligned to staggered pin Y
         if conn.negate:
             parts.append(
                 f'<circle cx="{tx - 4}" cy="{ty}" r="3.5" '
@@ -669,6 +716,238 @@ def render_kop_svg(diagram: Diagram, *, title: str = "", native: bool = False) -
     return "".join(parts)
 
 
+def _lad_expr_measure(expr: LadExpr | None) -> tuple[int, int]:
+    if expr is None or expr.kind == "true":
+        return 64, 1
+    if expr.kind == "contact":
+        return 84, 1
+    kids = [_lad_expr_measure(c) for c in expr.children]
+    if not kids:
+        return 64, 1
+    if expr.kind == "series":
+        return sum(k[0] for k in kids), max(k[1] for k in kids)
+    return max(k[0] for k in kids) + 28, sum(k[1] for k in kids)
+
+
+def _lad_expr_draw(expr: LadExpr | None, x: int, y: int, row_h: int, width: int | None = None) -> tuple[str, int]:
+    wire = "var(--svg-wire, #525D6B)"
+    ink = "var(--svg-sym, #1E242B)"
+    if expr is None or expr.kind == "true":
+        want = width or 64
+        return (
+            f'<line x1="{x}" y1="{y}" x2="{x + want}" y2="{y}" stroke="{wire}" stroke-width="1.6"/>',
+            want,
+        )
+    if expr.kind == "contact" and expr.contact is not None:
+        c = expr.contact
+        want = width or 84
+        cx = x + want // 2
+        out = (
+            f'<line x1="{x}" y1="{y}" x2="{cx - 12}" y2="{y}" stroke="{wire}" stroke-width="1.6"/>'
+            f'<line x1="{cx + 12}" y1="{y}" x2="{x + want}" y2="{y}" stroke="{wire}" stroke-width="1.6"/>'
+            f'<rect x="{cx - 12}" y="{y - 12}" width="24" height="24" fill="var(--svg-bg, #FFFFFF)"/>'
+            f'<line x1="{cx - 10}" y1="{y - 12}" x2="{cx - 10}" y2="{y + 12}" stroke="{ink}" stroke-width="2"/>'
+            f'<line x1="{cx + 10}" y1="{y - 12}" x2="{cx + 10}" y2="{y + 12}" stroke="{ink}" stroke-width="2"/>'
+        )
+        if c.negated:
+            out += f'<line x1="{cx - 8}" y1="{y + 10}" x2="{cx + 8}" y2="{y - 10}" stroke="{ink}" stroke-width="1.6"/>'
+        lbl = _short(c.label or c.block_id, 13)
+        out += (
+            f'<text x="{cx}" y="{y - 16}" text-anchor="middle" font-family="{_esc(_MONO)}" '
+            f'font-size="10" font-weight="600" fill="var(--svg-var-lbl, #1E242B)">'
+            f'<title>{_esc(c.block_id)} ({_esc(c.opcode)}) {_esc(c.label)}</title>{_esc(lbl)}</text>'
+        )
+        if c.label and c.label != c.block_id:
+            out += (
+                f'<text x="{cx}" y="{y + 23}" text-anchor="middle" font-family="{_esc(_MONO)}" '
+                f'font-size="9" fill="var(--svg-pin-lbl, #525D6B)">{_esc(_short(c.block_id, 12))}</text>'
+            )
+        return out, want
+    nat_w, _ = _lad_expr_measure(expr)
+    total_w = width or nat_w
+    out = ""
+    if expr.kind == "series":
+        cx = x
+        for idx, sub in enumerate(expr.children):
+            sw, _ = _lad_expr_measure(sub)
+            svg, used = _lad_expr_draw(sub, cx, y, row_h, sw)
+            out += svg
+            cx += used
+            if idx == len(expr.children) - 1 and cx - x < total_w:
+                out += f'<line x1="{cx}" y1="{y}" x2="{x + total_w}" y2="{y}" stroke="{wire}" stroke-width="1.6"/>'
+                cx = x + total_w
+        return out, max(total_w, cx - x)
+    # parallel
+    inner_w = total_w - 28
+    ry = y
+    first_y = last_y = y
+    for i, sub in enumerate(expr.children):
+        svg, _ = _lad_expr_draw(sub, x + 14, ry, row_h, inner_w)
+        out += svg
+        if i == 0:
+            first_y = ry
+        last_y = ry
+        ry += _lad_expr_measure(sub)[1] * row_h
+    out += (
+        f'<line x1="{x}" y1="{y}" x2="{x + 14}" y2="{y}" stroke="{wire}" stroke-width="1.6"/>'
+        f'<line x1="{x + 14}" y1="{first_y}" x2="{x + 14}" y2="{last_y}" stroke="{wire}" stroke-width="1.6"/>'
+        f'<line x1="{x + total_w - 14}" y1="{first_y}" x2="{x + total_w - 14}" y2="{last_y}" '
+        f'stroke="{wire}" stroke-width="1.6"/>'
+        f'<line x1="{x + total_w - 14}" y1="{y}" x2="{x + total_w}" y2="{y}" stroke="{wire}" stroke-width="1.6"/>'
+    )
+    return out, total_w
+
+
+def render_lad_networks_svg(
+    diagram: Diagram,
+    *,
+    title: str = "",
+    networks: list[LadNetwork] | None = None,
+) -> str:
+    """Render numbered IEC 61131-3 LAD networks lowered from a LOGO! FBD diagram."""
+    label = title or diagram.name or "IEC 61131-3 LAD"
+    nets = networks if networks is not None else translate_fbd_to_lad(diagram)
+    if not nets:
+        return _fallback_card(
+            title=label,
+            badge="LAD",
+            heading="No Convertible LAD Networks",
+            detail="Diagram contains 0 output coils or function block targets.",
+        )
+
+    nets = nets[:32]
+    row_h = 54
+    banner_h = 26
+    left_rail = 24
+    max_logic_w = 180
+    net_layouts: list[tuple[LadNetwork, int, int]] = []
+    total_h = HEADER_HEIGHT + 16
+    for net in nets:
+        pw, pr = _lad_expr_measure(net.expr)
+        pin_rows = pr
+        max_w = pw
+        for _, pexpr in net.extra_pins[:4]:
+            ew, er = _lad_expr_measure(pexpr)
+            max_w = max(max_w, ew)
+            pin_rows += er
+        max_logic_w = max(max_logic_w, max_w)
+        body_h = max(72, pin_rows * row_h + 24)
+        net_layouts.append((net, body_h, pin_rows))
+        total_h += banner_h + body_h + 14
+
+    right_target_w = 176
+    w = max(MIN_LAD_WIDTH, min(MAX_CANVAS_WIDTH, left_rail + 24 + max_logic_w + right_target_w + 56))
+    right_rail = w - 24
+    h = min(MAX_CANVAS_HEIGHT, max(200, total_h + 16))
+    wire = "var(--svg-wire, #525D6B)"
+    ink = "var(--svg-sym, #1E242B)"
+
+    parts = [
+        _svg_open(w, h, css_class="logic-svg lad-svg"),
+        _svg_header(w, label, "LAD"),
+    ]
+    cur_y = HEADER_HEIGHT + 14
+    for net, body_h, _ in net_layouts:
+        if cur_y + banner_h + body_h > MAX_CANVAS_HEIGHT - 12:
+            break
+        # Numbered network banner
+        parts.append(
+            f'<g class="lad-net">'
+            f'<rect x="12" y="{cur_y}" width="{w - 24}" height="{banner_h}" '
+            'fill="var(--svg-box-hdr, #E8EDF3)" stroke="var(--svg-box-stroke, #CBD5E1)" stroke-width="1"/>'
+            f'<text x="22" y="{cur_y + 17}" font-family="{_esc(_SANS)}" font-size="11.5" '
+            f'font-weight="700" fill="var(--svg-var-lbl, #1E242B)">{_esc(_short(net.title, 88))}</text>'
+        )
+        net_top = cur_y + banner_h
+        net_bot = net_top + body_h
+        # Per-network power rails
+        parts.append(
+            f'<line x1="{left_rail}" y1="{net_top + 4}" x2="{left_rail}" y2="{net_bot - 4}" '
+            'stroke="var(--svg-rail, #1E242B)" stroke-width="2.5"/>'
+            f'<line x1="{right_rail}" y1="{net_top + 4}" x2="{right_rail}" y2="{net_bot - 4}" '
+            'stroke="var(--svg-rail, #1E242B)" stroke-width="2.5"/>'
+        )
+        primary_y = net_top + 36
+        if net.target_kind == "coil":
+            coil_x = right_rail - 76
+            svg, used = _lad_expr_draw(net.expr, left_rail, primary_y, row_h, None)
+            parts.append(svg)
+            parts.append(
+                f'<line x1="{left_rail + used}" y1="{primary_y}" x2="{coil_x - 16}" y2="{primary_y}" '
+                f'stroke="{wire}" stroke-width="1.6"/>'
+                f'<line x1="{coil_x + 16}" y1="{primary_y}" x2="{right_rail}" y2="{primary_y}" '
+                f'stroke="{wire}" stroke-width="1.6"/>'
+                f'<path d="M {coil_x - 8} {primary_y - 13} Q {coil_x - 20} {primary_y} {coil_x - 8} {primary_y + 13}" '
+                f'fill="none" stroke="{ink}" stroke-width="2"/>'
+                f'<path d="M {coil_x + 8} {primary_y - 13} Q {coil_x + 20} {primary_y} {coil_x + 8} {primary_y + 13}" '
+                f'fill="none" stroke="{ink}" stroke-width="2"/>'
+                f'<text x="{coil_x}" y="{primary_y - 18}" text-anchor="middle" font-family="{_esc(_MONO)}" '
+                f'font-size="10.5" font-weight="700" fill="var(--svg-var-lbl, #1E242B)">'
+                f'{_esc(_short(net.target_id, 14))}</text>'
+            )
+            if net.target_name and net.target_name != net.target_id:
+                parts.append(
+                    f'<text x="{coil_x}" y="{primary_y + 26}" text-anchor="middle" font-family="{_esc(_MONO)}" '
+                    f'font-size="9.5" fill="var(--svg-pin-lbl, #525D6B)">'
+                    f'{_esc(_short(net.target_name, 18))}</text>'
+                )
+        else:
+            # IEC 61131-3 function block box on the right with named input pins
+            fb_w = 136
+            fb_x = right_rail - fb_w - 28
+            pins = [("EN", net.expr), *list(net.extra_pins[:4])]
+            fb_h = max(48, len(pins) * 28 + 26)
+            fb_y = net_top + 14
+            # Draw box header + body
+            parts.append(
+                f'<rect x="{fb_x}" y="{fb_y}" width="{fb_w}" height="{fb_h}" '
+                f'fill="var(--svg-box, #FFFFFF)" stroke="{ink}" stroke-width="1.6"/>'
+                f'<rect x="{fb_x}" y="{fb_y}" width="{fb_w}" height="20" '
+                'fill="var(--svg-box-hdr, #E2E8F0)" stroke="var(--svg-box-stroke, #525D6B)" stroke-width="1"/>'
+                f'<text x="{fb_x + fb_w // 2}" y="{fb_y + 14}" text-anchor="middle" font-family="{_esc(_MONO)}" '
+                f'font-size="10.5" font-weight="700" fill="var(--svg-var-lbl, #1E242B)">'
+                f'{_esc(_short(net.target_opcode, 12))} {_esc(_short(net.target_id, 10))}</text>'
+            )
+            if net.param_badge:
+                parts.append(
+                    f'<text x="{fb_x + fb_w // 2}" y="{fb_y + fb_h - 8}" text-anchor="middle" '
+                    f'font-family="{_esc(_MONO)}" font-size="9.5" fill="var(--svg-pin-lbl, #525D6B)">'
+                    f'{_esc(_short(net.param_badge, 18))}</text>'
+                )
+            # Connect right rail from first pin level
+            pin_y = primary_y
+            parts.append(
+                f'<line x1="{fb_x + fb_w}" y1="{fb_y + 34}" x2="{right_rail}" y2="{fb_y + 34}" '
+                f'stroke="{wire}" stroke-width="1.6"/>'
+            )
+            for idx, (pname, pexpr) in enumerate(pins):
+                svg, used = _lad_expr_draw(pexpr, left_rail, pin_y, row_h, None)
+                parts.append(svg)
+                box_pin_y = fb_y + 34 + idx * 26
+                if abs(pin_y - box_pin_y) <= 2:
+                    parts.append(
+                        f'<line x1="{left_rail + used}" y1="{pin_y}" x2="{fb_x}" y2="{box_pin_y}" '
+                        f'stroke="{wire}" stroke-width="1.6"/>'
+                    )
+                else:
+                    mx = max(left_rail + used + 8, fb_x - 16 - (idx % 3) * 6)
+                    parts.append(
+                        f'<path d="M {left_rail + used} {pin_y} L {mx} {pin_y} L {mx} {box_pin_y} L {fb_x} {box_pin_y}" '
+                        f'fill="none" stroke="{wire}" stroke-width="1.6"/>'
+                    )
+                parts.append(
+                    f'<text x="{fb_x + 8}" y="{box_pin_y + 4}" font-family="{_esc(_MONO)}" '
+                    f'font-size="9.5" font-weight="600" fill="var(--svg-var-lbl, #1E242B)">{_esc(pname)}</text>'
+                )
+                pin_y += _lad_expr_measure(pexpr)[1] * row_h
+
+        parts.append("</g>")
+        cur_y = net_bot + 12
+
+    parts.append("</svg>")
+    return "".join(parts)
+
+
 def render_udf_svg(udf: UdfBlock) -> str:
     """Render a LOGO! ``.lma`` UDF interface and internal block wiring SVG."""
     label = udf.identifier or udf.guid_value or "UDF Block"
@@ -841,7 +1120,6 @@ def render_dossier_views(dossier: ProjectDossier) -> list[dict[str, str | None]]
         used_names.add(fname)
         title = diagram.name or fallback
         has_blocks = bool(diagram.blocks)
-        lad_ok = has_blocks and derive_lad_rungs(diagram) is not None
         if diagram.kind == "kop":
             views.append(
                 {
@@ -854,6 +1132,8 @@ def render_dossier_views(dossier: ProjectDossier) -> list[dict[str, str | None]]
                 }
             )
         else:
+            lad_nets = translate_fbd_to_lad(diagram) if has_blocks else []
+            lad_ok = bool(lad_nets)
             views.append(
                 {
                     "fname": fname,
@@ -861,7 +1141,11 @@ def render_dossier_views(dossier: ProjectDossier) -> list[dict[str, str | None]]
                     "kind": "FBD",
                     "svg": render_fbd_svg(diagram, title=title),
                     "alt_kind": "LAD" if lad_ok else None,
-                    "alt_svg": render_kop_svg(diagram, title=f"{title} (derived LAD)") if lad_ok else None,
+                    "alt_svg": (
+                        render_lad_networks_svg(diagram, title=f"{title} (IEC LAD)", networks=lad_nets)
+                        if lad_ok
+                        else None
+                    ),
                     "alt_hint": None if lad_ok else "lad_not_convertible",
                 }
             )

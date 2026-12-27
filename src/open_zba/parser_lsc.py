@@ -442,7 +442,8 @@ def parse_lsc_bytes(data: bytes, *, path: str = "") -> ProjectDossier:
         )
 
     # Third pass: extract logical wires directly from fBlock.fInConnectors
-    seen_edges: set[tuple[str, str, str, str, bool]] = set()
+    seen_edges: set[tuple[str, str, str, bool]] = set()
+    seen_pairs: set[tuple[str, str]] = set()
     for dst_id, fblock in block_objs:
         in_conns = fblock.fields.get("fInConnectors")
         if not isinstance(in_conns, list):
@@ -476,10 +477,11 @@ def parse_lsc_bytes(data: bytes, *, path: str = "") -> ProjectDossier:
                     else ""
                 )
                 src_pin = _as_str(pconn.fields.get("fConnectorName"))
-                if src_id and dst_id:
-                    edge_key = (src_id, src_pin, dst_id, dst_pin, negate)
+                if src_id and dst_id and src_id != dst_id:
+                    edge_key = (src_id, dst_id, dst_pin, negate)
                     if edge_key not in seen_edges:
                         seen_edges.add(edge_key)
+                        seen_pairs.add((src_id, dst_id))
                         diagram.connections.append(
                             ConnectionEdge(
                                 source_block=src_id,
@@ -502,10 +504,11 @@ def parse_lsc_bytes(data: bytes, *, path: str = "") -> ProjectDossier:
             src_pin = _as_str(src.fields.get("fIndex") if isinstance(src, JSerObject) else "")
             dst_pin = _as_str(dst.fields.get("fIndex") if isinstance(dst, JSerObject) else "")
             negate = bool(obj.fields.get("fNegate", False))
-            if src_id and dst_id:
-                edge_key = (src_id, src_pin, dst_id, dst_pin, negate)
+            if src_id and dst_id and src_id != dst_id and (src_id, dst_id) not in seen_pairs:
+                edge_key = (src_id, dst_id, dst_pin, negate)
                 if edge_key not in seen_edges:
                     seen_edges.add(edge_key)
+                    seen_pairs.add((src_id, dst_id))
                     diagram.connections.append(
                         ConnectionEdge(
                             source_block=src_id,

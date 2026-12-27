@@ -126,8 +126,9 @@ def test_fbd_tidiness_self_loop_junction_and_word_wrap() -> None:
     )
     svg = render_fbd_svg(diag)
     _assert_valid_svg(svg)
-    # Exactly 2 wires (self-loop suppressed)
-    assert svg.count('stroke="var(--svg-wire, #525D6B)" stroke-width="1.6"') == 2
+    # Exactly 2 wire taps (self-loop suppressed) + 1 shared trunk segment
+    assert svg.count("<path ") == 2
+    assert svg.count("<line ") == 2  # header divider + 1 shared source trunk
     # Solid junction dot on fan-out
     assert 'r="2.5"' in svg
     # Word-boundary wrap: never splits Acknowledgement mid-word

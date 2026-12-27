@@ -1,0 +1,132 @@
+"""Synthetic clean-room tests for open_zba.render_svg."""
+
+from __future__ import annotations
+
+import xml.etree.ElementTree as ET
+
+from open_zba.diagnostics import make_oa004
+from open_zba.model import (
+    BlockNode,
+    CommentNote,
+    ConnectionEdge,
+    CounterParam,
+    Diagram,
+    MessageText,
+    NetworkDevice,
+    PidParam,
+    ProjectDossier,
+    TimerParam,
+    UdfBlock,
+    VersionInfo,
+    rtf_to_plain_text,
+)
+from open_zba.render_svg import (
+    render_dossier_svgs,
+    render_fbd_svg,
+    render_kop_svg,
+    render_network_svg,
+    render_oa004_svg,
+    render_udf_svg,
+)
+
+
+def _assert_valid_svg(svg_xml: str) -> None:
+    root = ET.fromstring(svg_xml)
+    assert root.tag.endswith("svg")
+    assert "viewBox" in root.attrib
+    assert "width" in root.attrib
+    assert "height" in root.attrib
+
+
+def test_fbd_pump_timer_counter_pid_message_svg() -> None:
+    diag = Diagram(
+        kind="fbd",
+        name="PumpControl",
+        blocks=[
+            BlockNode(id="1", opcode="TON", name="StartDelay"),
+            BlockNode(id="2", opcode="CTU", name="CycleCount"),
+            BlockNode(id="3", opcode="PI", name="FlowPid"),
+            BlockNode(id="4", opcode="MSG", name="AlarmText"),
+        ],
+        connections=[
+            ConnectionEdge(source_block="1", target_block="2", negate=False),
+            ConnectionEdge(source_block="2", target_block="3", negate=True),
+        ],
+        comments=[CommentNote(text="<script>alert(1)</script> safe note")],
+        timers=[TimerParam(block_id="1", param_time="5s")],
+        counters=[CounterParam(block_id="2", count=10)],
+        pids=[PidParam(block_id="3", setpoint=50)],
+        messages=[MessageText(block_id="4", text_id=1, message_line_rtf=r"{\rtf1\ansi Pump OK\par}")],
+    )
+    svg = render_fbd_svg(diag)
+    _assert_valid_svg(svg)
+    assert "<script>" not in svg
+    assert "&lt;script&gt;" in svg
+    assert "Pump OK" in svg
+
+
+def test_kop_motor_starter_svg() -> None:
+    diag = Diagram(
+        kind="kop",
+        name="MotorStarter",
+        blocks=[
+            BlockNode(id="1", opcode="Q1", name="StartBtn"),
+            BlockNode(id="2", opcode="Q2", name="StopBtn"),
+        ],
+        power_rails=[{"kind": "LeftPowerRailFigure"}],
+    )
+    svg = render_kop_svg(diag)
+    _assert_valid_svg(svg)
+    assert "LAD" in svg
+
+
+def test_udf_block_svg() -> None:
+    udf = UdfBlock(
+        identifier="ValveUdf",
+        version="1.0",
+        in_counter="2",
+        out_counter="1",
+        blocks=[BlockNode(id="1", opcode="AND", name="EnableGate")],
+    )
+    svg = render_udf_svg(udf)
+    _assert_valid_svg(svg)
+    assert "ValveUdf" in svg
+
+
+def test_network_project_svg() -> None:
+    dossier = ProjectDossier(
+        path="plant_net.lnp",
+        format_id="lnp",
+        network_devices=[
+            NetworkDevice(id="1", name="NodeA", type="LOGO8", ip="192.168.0.10", subnet="255.255.255.0"),
+            NetworkDevice(id="2", name="NodeB", type="LOGO8", ip="192.168.0.11", subnet="255.255.255.0"),
+        ],
+        network_connectors=[{"src": "1", "dst": "2"}],
+    )
+    svg = render_network_svg(dossier)
+    _assert_valid_svg(svg)
+    assert "192.168.0.10" in svg
+    assert "192.168.0.11" in svg
+
+
+def test_oa004_fallback_svg() -> None:
+    dossier = ProjectDossier(
+        path="protected.lsc",
+        format_id="lsc",
+        metadata_only=True,
+        version=VersionInfo(major=8, minor=4),
+        diagnostics=[make_oa004("Encrypted 0x77 0x71 archive", location="protected.lsc")],
+    )
+    svg = render_oa004_svg(dossier)
+    _assert_valid_svg(svg)
+    assert "OA004" in svg
+    pairs = render_dossier_svgs(dossier)
+    assert pairs[0][0] == "oa004_metadata.svg"
+    _assert_valid_svg(pairs[0][1])
+
+
+def test_rtf_to_plain_text_helper() -> None:
+    assert rtf_to_plain_text(r"{\rtf1\ansi {\fonttbl{\f0 Arial;}} Line1\par Line2}") == "Line1\nLine2"
+    assert rtf_to_plain_text("plain text") == "plain text"
+    assert rtf_to_plain_text(None) == ""
+    assert rtf_to_plain_text(r"{\rtf1\broken {{{") == ""

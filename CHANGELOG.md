@@ -4,6 +4,15 @@ All notable changes to `open-loguito` (`open-zba`) are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-27
+
+### Added
+- `open_zba.model.rtf_to_plain_text()`: pure-stdlib RTF-to-plain-text helper for `MessageParameter$MessageText.fMessageLineRTF`, exposed as `plain_text` in `MessageText.to_dict()`.
+- `open_zba.render_svg`: ISA-101.01 / IEC 61131-3 SVG renderers for FBD (`.lsc`), KOP/LAD (`.lld`), UDF (`.lma`), network topology (`.lnp`/`.mnp`), and `OA004` metadata-only fallback cards.
+- `open_zba.render_html`: self-contained single-file ISA-101.01 HTML dossier generator with zero external CDN requests, Light/Dark, Classic/Compact, and EN/ES toggles, `hardware.csv` and `dossier.json` downloads, strict `html.escape()`, and mandatory credential redaction.
+- `open-zba report <path> -o <out.html> [--svg-dir <dir>]` CLI subcommand.
+- Synthetic clean-room tests (`tests/test_render_svg.py`, `tests/test_render_html.py`).
+
 ## [0.2.1] - 2026-12-27
 
 ### Fixed

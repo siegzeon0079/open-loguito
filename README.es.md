@@ -8,13 +8,13 @@
 
 ## Formatos Soportados
 
-| Formato | Extensión | Descripción | Estado `v0.2.1` |
+| Formato | Extensión | Descripción | Estado `v0.3.0` |
 | :--- | :--- | :--- | :--- |
-| Diagrama FBD LOGO! | `.lsc` | JavaSer v5 en texto claro (`0x77 0x10`) | Parser completo + IR unificado |
-| Diagrama LAD LOGO! | `.lld` | JavaSer v5 en texto claro (`0x77 0x10`, `LogoDrawingKOP`) | Parser completo + IR unificado |
-| LOGO! v8.4 / v9.0 Extendido | `.lsc` | Encabezado cifrado (`0x77 0x71`) | Solo metadatos `(major, minor)` + aviso `OA004` (nunca se descifra) |
-| XML UDF LOGO! | `.lma` | XML plano (`<LOGO ...>`) | Parser completo de bloques y conectores UDF |
-| Proyecto de Red LOGO! | `.lnp` / `.mnp` | ZIP con `.lsc` + `<Project lscVersion="...">` | Parser completo de red y `.lsc` embebidos |
+| Diagrama FBD LOGO! | `.lsc` | JavaSer v5 en texto claro (`0x77 0x10`) | Parser completo + HTML/SVG ISA-101.01 |
+| Diagrama LAD LOGO! | `.lld` | JavaSer v5 en texto claro (`0x77 0x10`, `LogoDrawingKOP`) | Parser completo + HTML/SVG ISA-101.01 |
+| LOGO! v8.4 / v9.0 Extendido | `.lsc` | Encabezado cifrado (`0x77 0x71`) | Solo metadatos `(major, minor)` + tarjeta `OA004` (nunca se descifra) |
+| XML UDF LOGO! | `.lma` | XML plano (`<LOGO ...>`) | Parser completo UDF + reporte SVG/HTML |
+| Proyecto de Red LOGO! | `.lnp` / `.mnp` | ZIP con `.lsc` + `<Project lscVersion="...">` | Parser de red + topología SVG/HTML |
 | Archivo Mixto | `.zip` | Paquete con archivos LOGO! + documentos (p. ej. `.pdf`) | Detectado como `wrapper_zip` (omite adjuntos) |
 
 ---
@@ -31,6 +31,7 @@ pip install -e ".[dev]"
 open-zba --version
 open-zba inspect project.lsc
 open-zba inspect project.lsc --json
+open-zba report project.lsc -o report.html --svg-dir svgs/
 ```
 
 ---

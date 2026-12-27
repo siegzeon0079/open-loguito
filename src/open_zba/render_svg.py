@@ -1,0 +1,474 @@
+"""Pure-stdlib ISA-101.01 / IEC 61131-3 SVG diagram renderers for open-zba."""
+
+from __future__ import annotations
+
+import html
+import re
+
+from open_zba.model import BlockNode, Diagram, ProjectDossier, UdfBlock, rtf_to_plain_text
+
+MIN_LAD_WIDTH = 960
+MAX_CANVAS_WIDTH = 4096
+MAX_CANVAS_HEIGHT = 4096
+HEADER_HEIGHT = 44
+
+_MONO = 'ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace'
+_SANS = '"Segoe UI", system-ui, -apple-system, Arial, sans-serif'
+_CTRL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
+
+
+def _esc(value: object) -> str:
+    """XML/HTML-escape text and strip illegal XML 1.0 control characters."""
+    text = _CTRL_CHARS_RE.sub("", str(value if value is not None else ""))
+    return html.escape(text, quote=True)
+
+
+def _short(text: str, limit: int = 24) -> str:
+    clean = _CTRL_CHARS_RE.sub("", text).strip()
+    if len(clean) <= limit:
+        return clean
+    return clean[: max(1, limit - 1)] + "\u2026"
+
+
+def _svg_open(width: int, height: int, *, css_class: str = "logic-svg") -> str:
+    w = max(320, min(MAX_CANVAS_WIDTH, int(width)))
+    h = max(120, min(MAX_CANVAS_HEIGHT, int(height)))
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" class="{_esc(css_class)}" '
+        f'width="{w}" height="{h}" viewBox="0 0 {w} {h}" '
+        f'data-orig-viewbox="0 0 {w} {h}" data-orig-height="{h}">'
+        f'<rect x="0" y="0" width="{w}" height="{h}" fill="var(--svg-bg, #FFFFFF)"/>'
+    )
+
+
+def _svg_header(width: int, title: str, badge: str) -> str:
+    w = max(320, min(MAX_CANVAS_WIDTH, int(width)))
+    safe_title = _esc(_short(title, 72))
+    safe_badge = _esc(_short(badge, 16).upper())
+    bw = max(44, len(safe_badge) * 8 + 18)
+    bx = w - bw - 14
+    return (
+        '<g class="svg-hdr">'
+        f'<rect x="0" y="0" width="{w}" height="{HEADER_HEIGHT}" '
+        'fill="var(--svg-box-hdr, #E8EDF3)"/>'
+        f'<line x1="0" y1="{HEADER_HEIGHT}" x2="{w}" y2="{HEADER_HEIGHT}" '
+        'stroke="var(--svg-box-stroke, #CBD5E1)" stroke-width="1"/>'
+        f'<text x="14" y="27" font-family="{_esc(_SANS)}" font-size="13" '
+        f'font-weight="600" fill="var(--svg-var-lbl, #1E242B)">{safe_title}</text>'
+        f'<rect x="{bx}" y="11" width="{bw}" height="22" rx="4" fill="#2563EB"/>'
+        f'<text x="{bx + bw // 2}" y="26" text-anchor="middle" '
+        f'font-family="{_esc(_SANS)}" font-size="11" font-weight="700" '
+        f'fill="#FFFFFF">{safe_badge}</text>'
+        '</g>'
+    )
+
+
+def _fallback_card(title: str, badge: str, heading: str, detail: str, *, accent: str = "#525D6B") -> str:
+    w, h = 760, 176
+    parts = [
+        _svg_open(w, h, css_class="logic-svg fbd-svg"),
+        _svg_header(w, title, badge),
+        (f'<rect x="24" y="{HEADER_HEIGHT + 22}" width="{w - 48}" height="86" '
+        f'rx="0" fill="var(--svg-box, #FFFFFF)" stroke="{_esc(accent)}" stroke-width="1.5"/>'),
+        f'<rect x="24" y="{HEADER_HEIGHT + 22}" width="6" height="86" fill="{_esc(accent)}"/>',
+        (f'<text x="46" y="{HEADER_HEIGHT + 56}" font-family="{_esc(_SANS)}" '
+        f'font-size="14" font-weight="700" fill="var(--svg-var-lbl, #1E242B)">{_esc(_short(heading, 78))}</text>'),
+        (f'<text x="46" y="{HEADER_HEIGHT + 80}" font-family="{_esc(_MONO)}" '
+        f'font-size="11.5" fill="var(--svg-pin-lbl, #525D6B)">{_esc(_short(detail, 92))}</text>'),
+        "</svg>",
+    ]
+    return "".join(parts)
+
+
+def render_oa004_svg(dossier: ProjectDossier) -> str:
+    """Render an ISA-101.01 metadata-only fallback card for encrypted ``0x77 0x71`` files."""
+    ver = (
+        f"v{dossier.version.major}.{dossier.version.minor}"
+        if dossier.version.major is not None and dossier.version.minor is not None
+        else "unknown version"
+    )
+    name = dossier.path.rsplit("/", 1)[-1] or "encrypted.lsc"
+    return _fallback_card(
+        title=f"{name} ({ver})",
+        badge="OA004",
+        heading="Encrypted LOGO!Soft Comfort Archive (Metadata-Only)",
+        detail="Header 0x77 0x71 detected. Payload past offset 119 is not decrypted offline.",
+        accent="#D97706",
+    )
+
+
+def _block_badge(diagram: Diagram, blk: BlockNode) -> str:
+    for t in diagram.timers:
+        if t.block_id and t.block_id == blk.id:
+            return f"T={_short(str(t.param_time or ''), 10)}"
+    for c in diagram.counters:
+        if c.block_id and c.block_id == blk.id:
+            return f"C={_short(str(c.count or ''), 10)}"
+    for p in diagram.pids:
+        if p.block_id and p.block_id == blk.id:
+            return f"SP={_short(str(p.setpoint or ''), 10)}"
+    for m in diagram.messages:
+        if m.block_id and m.block_id == blk.id:
+            plain = rtf_to_plain_text(m.message_line_rtf)
+            return _short(plain or f"MSG#{m.text_id}", 14)
+    return ""
+
+
+def _draw_block_box(
+    x: int,
+    y: int,
+    w: int,
+    h: int,
+    title: str,
+    body_label: str,
+    sub_label: str = "",
+) -> str:
+    safe_t = _esc(_short(title or "BLK", 18))
+    safe_b = _esc(_short(body_label, 18))
+    safe_s = _esc(_short(sub_label, 18))
+    parts = [
+        (f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="0" '
+        'fill="var(--svg-box, #FFFFFF)" stroke="var(--svg-box-stroke, #525D6B)" stroke-width="1.5"/>'),
+        (f'<rect x="{x}" y="{y}" width="{w}" height="20" rx="0" '
+        'fill="var(--svg-box-hdr, #E2E8F0)" stroke="var(--svg-box-stroke, #525D6B)" stroke-width="1"/>'),
+        (f'<text x="{x + w // 2}" y="{y + 14}" text-anchor="middle" '
+        f'font-family="{_esc(_MONO)}" font-size="11" font-weight="700" '
+        f'fill="var(--svg-var-lbl, #1E242B)">{safe_t}</text>'),
+    ]
+    if safe_b:
+        parts.append(
+            f'<text x="{x + w // 2}" y="{y + 37}" text-anchor="middle" '
+            f'font-family="{_esc(_MONO)}" font-size="11" font-weight="600" '
+            f'fill="var(--svg-var-lbl, #1E242B)">{safe_b}</text>'
+        )
+    if safe_s:
+        parts.append(
+            f'<text x="{x + w // 2}" y="{y + 52}" text-anchor="middle" '
+            f'font-family="{_esc(_MONO)}" font-size="10" '
+            f'fill="var(--svg-pin-lbl, #525D6B)">{safe_s}</text>'
+        )
+    return "".join(parts)
+
+
+def render_fbd_svg(diagram: Diagram, *, title: str = "") -> str:
+    """Render a LOGO! FBD (``.lsc``) diagram as an ISA-101.01 SVG."""
+    label = title or diagram.name or "FBD Diagram"
+    if not diagram.blocks and not diagram.comments and not diagram.cut_connectors:
+        return _fallback_card(
+            title=label,
+            badge="FBD",
+            heading="No Graphical Block Figures Extracted",
+            detail="Cleartext stream parsed to EOF with 0 BlockFigure entries.",
+        )
+
+    bw, bh = 136, 60
+    cols = max(1, min(6, max(3, int(len(diagram.blocks) ** 0.5 + 0.99))))
+    gap_x, gap_y = 56, 36
+    pad_x, pad_y = 32, HEADER_HEIGHT + 28
+
+    positions: dict[str, tuple[int, int]] = {}
+    max_x = 760
+    max_y = HEADER_HEIGHT + 140
+    for idx, blk in enumerate(diagram.blocks):
+        if blk.position is not None and (blk.position.x > 0 or blk.position.y > 0):
+            # Clamp raw canvas coordinates into readable grid space when reasonable
+            col = idx % cols
+            row = idx // cols
+            gx = pad_x + col * (bw + gap_x)
+            gy = pad_y + row * (bh + gap_y)
+        else:
+            col = idx % cols
+            row = idx // cols
+            gx = pad_x + col * (bw + gap_x)
+            gy = pad_y + row * (bh + gap_y)
+        positions[blk.id] = (gx, gy)
+        max_x = max(max_x, gx + bw + pad_x)
+        max_y = max(max_y, gy + bh + 44)
+
+    # Extra room for comment notes if present
+    comment_y = max_y
+    if diagram.comments:
+        max_y += min(6, len(diagram.comments)) * 22 + 16
+
+    # Cut connectors footer line
+    if diagram.cut_connectors:
+        max_y += 28
+
+    w = min(MAX_CANVAS_WIDTH, max_x)
+    h = min(MAX_CANVAS_HEIGHT, max_y)
+    css_cls = "logic-svg fbd-svg wide-svg" if w > 1600 else "logic-svg fbd-svg"
+
+    parts = [_svg_open(w, h, css_class=css_cls), _svg_header(w, label, "FBD")]
+
+    # Orthogonal wiring layer (behind boxes)
+    for conn in diagram.connections:
+        src = positions.get(conn.source_block)
+        dst = positions.get(conn.target_block)
+        if src is None or dst is None:
+            continue
+        sx, sy = src[0] + bw, src[1] + 32
+        tx, ty = dst[0], dst[1] + 32
+        mx = (sx + tx) // 2
+        d = f"M {sx} {sy} L {mx} {sy} L {mx} {ty} L {tx} {ty}"
+        parts.append(
+            f'<path d="{d}" fill="none" stroke="var(--svg-wire, #525D6B)" stroke-width="1.6"/>'
+        )
+        if conn.negate:
+            parts.append(
+                f'<circle cx="{tx - 4}" cy="{ty}" r="3.5" '
+                'fill="var(--svg-bg, #FFFFFF)" stroke="var(--svg-wire, #525D6B)" stroke-width="1.5"/>'
+            )
+
+    # Block layer
+    for blk in diagram.blocks:
+        bx, by = positions[blk.id]
+        if by + bh > MAX_CANVAS_HEIGHT:
+            break
+        badge = _block_badge(diagram, blk)
+        parts.append(
+            _draw_block_box(
+                bx,
+                by,
+                bw,
+                bh,
+                title=blk.opcode or blk.id,
+                body_label=blk.name or blk.id,
+                sub_label=badge or blk.comment,
+            )
+        )
+
+    # Comments strip
+    if diagram.comments:
+        for idx, note in enumerate(diagram.comments[:6]):
+            ny = comment_y + idx * 20
+            if ny > MAX_CANVAS_HEIGHT - 12:
+                break
+            parts.append(
+                f'<text x="32" y="{ny}" font-family="{_esc(_MONO)}" font-size="10.5" '
+                f'fill="var(--svg-pin-lbl, #525D6B)">// {_esc(_short(note.text, 90))}</text>'
+            )
+
+    if diagram.cut_connectors:
+        cy = min(MAX_CANVAS_HEIGHT - 14, h - 14)
+        parts.append(
+            f'<text x="32" y="{cy}" font-family="{_esc(_MONO)}" font-size="10.5" '
+            f'fill="var(--svg-pin-lbl, #525D6B)">'
+            f'Cut connectors: {len(diagram.cut_connectors)}</text>'
+        )
+
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+def render_kop_svg(diagram: Diagram, *, title: str = "") -> str:
+    """Render a LOGO! KOP / Ladder (``.lld``) diagram as an ISA-101.01 SVG."""
+    label = title or diagram.name or "KOP / LAD Diagram"
+    if not diagram.blocks and not diagram.power_rails:
+        return _fallback_card(
+            title=label,
+            badge="LAD",
+            heading="No Ladder Contacts or Power Rails Extracted",
+            detail="Cleartext KOP stream parsed to EOF with 0 BlockFigure entries.",
+        )
+
+    rows = max(1, min(40, len(diagram.blocks) or 1))
+    row_h = 56
+    pad_top = HEADER_HEIGHT + 24
+    w = MIN_LAD_WIDTH
+    h = min(MAX_CANVAS_HEIGHT, pad_top + rows * row_h + 28)
+    left_rail = 24
+    right_rail = w - 24
+
+    parts = [
+        _svg_open(w, h, css_class="logic-svg lad-svg"),
+        _svg_header(w, label, "LAD"),
+        # Left & right vertical power rails
+        (f'<line x1="{left_rail}" y1="{pad_top - 8}" x2="{left_rail}" y2="{h - 18}" '
+        'stroke="var(--svg-rail, #1E242B)" stroke-width="2.5"/>'),
+        (f'<line x1="{right_rail}" y1="{pad_top - 8}" x2="{right_rail}" y2="{h - 18}" '
+        'stroke="var(--svg-rail, #1E242B)" stroke-width="2.5"/>'),
+    ]
+
+    for idx, blk in enumerate(diagram.blocks[:40]):
+        ry = pad_top + idx * row_h + 24
+        # Horizontal power bus
+        parts.append(
+            f'<line x1="{left_rail}" y1="{ry}" x2="{right_rail}" y2="{ry}" '
+            'stroke="var(--svg-wire, #525D6B)" stroke-width="1.6"/>'
+        )
+        # Contact symbol at x=160
+        cx = 160
+        parts.append(
+            f'<rect x="{cx - 10}" y="{ry - 12}" width="20" height="24" '
+            'fill="var(--svg-bg, #FFFFFF)" stroke="none"/>'
+            f'<line x1="{cx - 10}" y1="{ry - 12}" x2="{cx - 10}" y2="{ry + 12}" '
+            'stroke="var(--svg-sym, #1E242B)" stroke-width="2"/>'
+            f'<line x1="{cx + 10}" y1="{ry - 12}" x2="{cx + 10}" y2="{ry + 12}" '
+            'stroke="var(--svg-sym, #1E242B)" stroke-width="2"/>'
+            f'<text x="{cx}" y="{ry - 16}" text-anchor="middle" '
+            f'font-family="{_esc(_MONO)}" font-size="11" font-weight="600" '
+            f'fill="var(--svg-var-lbl, #1E242B)">{_esc(_short(blk.name or blk.id, 18))}</text>'
+        )
+        # Coil arc symbol near right rail
+        ox = right_rail - 80
+        parts.append(
+            f'<rect x="{ox - 12}" y="{ry - 12}" width="24" height="24" '
+            'fill="var(--svg-bg, #FFFFFF)" stroke="none"/>'
+            f'<path d="M {ox - 8} {ry - 12} Q {ox - 18} {ry} {ox - 8} {ry + 12}" '
+            'fill="none" stroke="var(--svg-sym, #1E242B)" stroke-width="2"/>'
+            f'<path d="M {ox + 8} {ry - 12} Q {ox + 18} {ry} {ox + 8} {ry + 12}" '
+            'fill="none" stroke="var(--svg-sym, #1E242B)" stroke-width="2"/>'
+            f'<text x="{ox}" y="{ry - 16}" text-anchor="middle" '
+            f'font-family="{_esc(_MONO)}" font-size="11" font-weight="600" '
+            f'fill="var(--svg-var-lbl, #1E242B)">{_esc(_short(blk.opcode or "Q", 12))}</text>'
+        )
+
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+def render_udf_svg(udf: UdfBlock) -> str:
+    """Render a LOGO! ``.lma`` UDF interface and internal block wiring SVG."""
+    label = udf.identifier or udf.guid_value or "UDF Block"
+    blocks = udf.blocks[:24]
+    bw, bh = 132, 54
+    cols = max(1, min(4, len(blocks) or 1))
+    gap_x, gap_y = 48, 32
+    pad_x = 180
+    pad_y = HEADER_HEIGHT + 30
+    rows = max(1, (len(blocks) + cols - 1) // cols)
+    w = min(MAX_CANVAS_WIDTH, max(760, pad_x + cols * (bw + gap_x) + 40))
+    h = min(MAX_CANVAS_HEIGHT, max(200, pad_y + rows * (bh + gap_y) + 36))
+
+    parts = [_svg_open(w, h, css_class="logic-svg fbd-svg"), _svg_header(w, label, "UDF")]
+
+    # Left interface pin summary box
+    in_c = udf.in_counter or "0"
+    out_c = udf.out_counter or "0"
+    parts.append(
+        _draw_block_box(
+            24,
+            pad_y,
+            128,
+            64,
+            title=udf.identifier or "UDF",
+            body_label=f"IN:{in_c} OUT:{out_c}",
+            sub_label=f"v{udf.version}" if udf.version else "",
+        )
+    )
+
+    for idx, blk in enumerate(blocks):
+        col = idx % cols
+        row = idx // cols
+        bx = pad_x + col * (bw + gap_x)
+        by = pad_y + row * (bh + gap_y)
+        parts.append(
+            _draw_block_box(
+                bx,
+                by,
+                bw,
+                bh,
+                title=blk.opcode or "BLK",
+                body_label=blk.name or blk.id,
+                sub_label=f"#{blk.id}",
+            )
+        )
+
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+def render_network_svg(dossier: ProjectDossier) -> str:
+    """Render a ``.lnp`` / ``.mnp`` network topology SVG."""
+    label = dossier.path.rsplit("/", 1)[-1] or "Network Project"
+    devices = dossier.network_devices
+    if not devices:
+        return _fallback_card(
+            title=label,
+            badge=dossier.format_id.upper(),
+            heading="No Network Devices Declared",
+            detail="Manifest XML parsed cleanly with 0 <Device> entries.",
+        )
+
+    dw, dh = 188, 72
+    cols = max(1, min(4, len(devices)))
+    gap_x, gap_y = 56, 40
+    pad_x, pad_y = 32, HEADER_HEIGHT + 30
+    rows = (len(devices) + cols - 1) // cols
+    w = min(MAX_CANVAS_WIDTH, max(760, pad_x * 2 + cols * dw + (cols - 1) * gap_x))
+    h = min(MAX_CANVAS_HEIGHT, max(200, pad_y + rows * dh + (rows - 1) * gap_y + 40))
+
+    parts = [_svg_open(w, h, css_class="logic-svg fbd-svg"), _svg_header(w, label, "NET")]
+    dev_pos: dict[str, tuple[int, int]] = {}
+    for idx, dev in enumerate(devices):
+        col = idx % cols
+        row = idx // cols
+        dx = pad_x + col * (dw + gap_x)
+        dy = pad_y + row * (dh + gap_y)
+        dev_pos[dev.id] = (dx, dy)
+
+    # Connector links
+    for conn in dossier.network_connectors:
+        src_id = str(conn.get("src") or conn.get("from") or conn.get("source") or "")
+        dst_id = str(conn.get("dst") or conn.get("to") or conn.get("target") or "")
+        spos = dev_pos.get(src_id)
+        dpos = dev_pos.get(dst_id)
+        if spos and dpos:
+            parts.append(
+                f'<line x1="{spos[0] + dw // 2}" y1="{spos[1] + dh // 2}" '
+                f'x2="{dpos[0] + dw // 2}" y2="{dpos[1] + dh // 2}" '
+                'stroke="var(--svg-wire, #525D6B)" stroke-width="1.6"/>'
+            )
+
+    for dev in devices:
+        dx, dy = dev_pos[dev.id]
+        ip_line = dev.ip or "No IP"
+        sub_line = f"SN:{dev.subnet}" if dev.subnet else dev.type
+        parts.append(
+            _draw_block_box(
+                dx,
+                dy,
+                dw,
+                dh,
+                title=dev.name or dev.id or "DEVICE",
+                body_label=ip_line,
+                sub_label=sub_line,
+            )
+        )
+
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+def render_dossier_svgs(dossier: ProjectDossier) -> list[tuple[str, str]]:
+    """Generate ``(filename, svg_xml)`` pairs for all views in a ``ProjectDossier``."""
+    out: list[tuple[str, str]] = []
+    if dossier.metadata_only and any(d.code == "OA004" for d in dossier.diagnostics):
+        out.append(("oa004_metadata.svg", render_oa004_svg(dossier)))
+        return out
+
+    if dossier.format_id in ("lnp", "mnp") or dossier.network_devices:
+        out.append(("network_topology.svg", render_network_svg(dossier)))
+
+    for idx, udf in enumerate(dossier.udfs, start=1):
+        out.append((f"udf_{idx}.svg", render_udf_svg(udf)))
+
+    for idx, diagram in enumerate(dossier.diagrams, start=1):
+        if diagram.kind == "kop":
+            out.append((f"kop_{idx}.svg", render_kop_svg(diagram)))
+        else:
+            out.append((f"fbd_{idx}.svg", render_fbd_svg(diagram)))
+
+    if not out:
+        out.append(
+            (
+                "overview.svg",
+                _fallback_card(
+                    title=dossier.path.rsplit("/", 1)[-1] or "Project",
+                    badge=dossier.format_id.upper(),
+                    heading="No Diagram Content",
+                    detail="Project parsed cleanly with 0 diagrams and 0 UDFs.",
+                ),
+            )
+        )
+    return out

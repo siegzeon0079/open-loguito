@@ -14,6 +14,8 @@ from open_zba.model import ProjectDossier, VersionInfo
 from open_zba.parser_lma import parse_lma_bytes
 from open_zba.parser_lsc import parse_lsc_bytes
 from open_zba.parser_network import parse_network_bytes
+from open_zba.render_html import render_html_dossier
+from open_zba.render_svg import render_dossier_svgs
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -38,6 +40,25 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         dest="as_json",
         help="Emit machine-readable JSON output.",
+    )
+
+    report_parser = sub.add_parser(
+        "report",
+        help="Generate a self-contained ISA-101.01 HTML dossier (and optional SVG files).",
+    )
+    report_parser.add_argument("path", type=Path, help="Path to LOGO!Soft Comfort file.")
+    report_parser.add_argument(
+        "-o",
+        "--output",
+        type=Path,
+        required=True,
+        help="Output HTML dossier path.",
+    )
+    report_parser.add_argument(
+        "--svg-dir",
+        type=Path,
+        default=None,
+        help="Optional directory to write standalone SVG diagrams.",
     )
     return parser
 
@@ -67,7 +88,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = _build_parser()
     args = parser.parse_args(argv)
 
-    if args.command != "inspect":
+    if args.command not in ("inspect", "report"):
         parser.print_help()
         return 0
 
@@ -80,6 +101,17 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError, TypeError, zipfile.BadZipFile) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
+
+    if args.command == "report":
+        html_doc = render_html_dossier(dossier)
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(html_doc, encoding="utf-8")
+        if args.svg_dir is not None:
+            args.svg_dir.mkdir(parents=True, exist_ok=True)
+            for fname, svg_xml in render_dossier_svgs(dossier):
+                (args.svg_dir / fname).write_text(svg_xml, encoding="utf-8")
+        print(f"wrote report: {args.output}")
+        return 0
 
     if args.as_json:
         print(json.dumps(dossier.to_dict(), indent=2))

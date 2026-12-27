@@ -8,13 +8,13 @@
 
 ## Supported Formats
 
-| Format | Extension | Description | `v0.2.1` Status |
+| Format | Extension | Description | `v0.3.0` Status |
 | :--- | :--- | :--- | :--- |
-| LOGO! FBD Diagram | `.lsc` | Cleartext JavaSer v5 (`0x77 0x10`) | Full stream parser + unified IR |
-| LOGO! LAD Diagram | `.lld` | Cleartext JavaSer v5 (`0x77 0x10`, `LogoDrawingKOP`) | Full stream parser + unified IR |
-| LOGO! v8.4 / v9.0 Extended | `.lsc` | Encrypted header (`0x77 0x71`) | Metadata-only `(major, minor)` + `OA004` warning (never decrypted) |
-| LOGO! UDF XML | `.lma` | Plain XML (`<LOGO ...>`) | Full UDF block/connector parser |
-| LOGO! Network Project | `.lnp` / `.mnp` | ZIP containing `.lsc` + `<Project lscVersion="...">` | Full network device + embedded `.lsc` parser |
+| LOGO! FBD Diagram | `.lsc` | Cleartext JavaSer v5 (`0x77 0x10`) | Full parser + ISA-101.01 HTML/SVG |
+| LOGO! LAD Diagram | `.lld` | Cleartext JavaSer v5 (`0x77 0x10`, `LogoDrawingKOP`) | Full parser + ISA-101.01 HTML/SVG |
+| LOGO! v8.4 / v9.0 Extended | `.lsc` | Encrypted header (`0x77 0x71`) | Metadata-only `(major, minor)` + `OA004` card (never decrypted) |
+| LOGO! UDF XML | `.lma` | Plain XML (`<LOGO ...>`) | Full UDF parser + SVG/HTML report |
+| LOGO! Network Project | `.lnp` / `.mnp` | ZIP containing `.lsc` + `<Project lscVersion="...">` | Full network parser + topology SVG/HTML |
 | Mixed Sample Archive | `.zip` | Bundle with LOGO! files + companion docs (e.g. `.pdf`) | Detected as `wrapper_zip` (companions skipped) |
 
 ---
@@ -31,6 +31,7 @@ pip install -e ".[dev]"
 open-zba --version
 open-zba inspect project.lsc
 open-zba inspect project.lsc --json
+open-zba report project.lsc -o report.html --svg-dir svgs/
 ```
 
 ---

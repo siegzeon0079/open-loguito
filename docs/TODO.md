@@ -18,13 +18,19 @@ All tasks use the `L*` roadmap prefix.
 - [x] `L1.7` Eliminate `RecursionError` via stackless JavaSer heap trampoline & cycle-safe `_json_safe()`
 - [x] `L1.8` Bump `v0.2.1`, re-verify 0-error corpus sweep, and commit locally on `main`
 
-## Phase 2 — `.lma` / `.lnp` / `.mnp` Wiring
-- [ ] `L2.1` Parse `.lma` UDF XML definitions, I/O terminals, and internal blocks
-- [ ] `L2.2` Parse `.lnp` / `.mnp` multi-node network projects and cross-device connections
+## Phase 2 (`v0.3.0`) — ISA-101.01 HTML Report & SVG Visualizers
+- [x] `L2.1` Pre-render data hygiene audit (`0` clipped fields) + pure-stdlib `rtf_to_plain_text()`
+- [x] `L2.2` SVG diagram renderers (`render_svg.py`: FBD, KOP/LAD, UDF, Network, `OA004` card)
+- [x] `L2.3` Self-contained ISA-101.01 HTML dossier (`render_html.py`: Light/Dark/Classic/Compact/EN/ES, `hardware.csv`)
+- [x] `L2.4` CLI `open-zba report` command and version bump to `0.3.0`
+- [x] `L2.5` Synthetic clean-room demo tests (`test_render_svg.py`, `test_render_html.py`)
+- [x] `L2.6` Full read-only corpus HTML/SVG sweep (`0` HTML errors, `0` SVG XML errors, `0` redaction leaks)
+- [x] `L2.7` Docs sync and local commit on `main`
 
-## Phase 3 — ISA-101.01 HTML Report & SVG Diagrams
-- [ ] `L3.1` Self-contained ISA-101.01 HTML inspection dossier following `docs/design_guidelines.md`
-- [ ] `L3.2` Clean-room SVG rendering for FBD (`.lsc`) and LAD (`.lld`) diagrams
+## Phase 3 — Web Shell & Visual Verification
+- [ ] `L3.1` GitHub Pages shell (`scripts/build_pages.py`) + instant synthetic demos
+- [ ] `L3.2` Headless Chromium visual verification gate (`scripts/visual_verify.py`)
+- [ ] `L3.3` Pyodide live offline browser runner
 
 ## Phase 4 — Verification & Corpus Sweep
 - [ ] `L4.1` Automated visual verification script for rendered HTML/SVG dossiers

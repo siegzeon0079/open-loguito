@@ -14,4 +14,6 @@
 - **`parser_lsc.py`**: Full `.lsc`/`.lld` extractor and metadata-only `0x77 0x71` handler.
 - **`parser_lma.py`**: `.lma` UDF XML extractor.
 - **`parser_network.py`**: Bounded `.lnp`/`.mnp` network ZIP extractor skipping non-LOGO! companion entries cleanly.
-- **`cli.py`**: `open-zba` command-line entrypoint (`--version`, `inspect <path> [--json]`).
+- **`render_svg.py`**: ISA-101.01 / IEC 61131-3 SVG renderers for FBD (`.lsc`), KOP/LAD (`.lld`), UDF (`.lma`), network topology (`.lnp`/`.mnp`), and `OA004` metadata-only fallback cards.
+- **`render_html.py`**: Self-contained single-file ISA-101.01 HTML dossier generator (offline-safe, Light/Dark, Classic/Compact, EN/ES, `hardware.csv` + `dossier.json` exports).
+- **`cli.py`**: `open-zba` command-line entrypoint (`--version`, `inspect <path> [--json]`, `report <path> -o <out.html> [--svg-dir <dir>]`).

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -9,6 +10,42 @@ from open_zba.diagnostics import Diagnostic
 from open_zba.redact import REDACTED_NONE, REDACTED_SET, redact_mapping, redact_secret
 
 _MAX_JSON_SAFE_DEPTH = 32
+_RTF_DEST_RE = re.compile(r"\{\\\*(?:[^{}]|\{[^{}]*\})*\}")
+_RTF_HEX_RE = re.compile(r"\\'([0-9a-fA-F]{2})")
+_RTF_CTRL_RE = re.compile(r"\\[a-zA-Z]+-?\d* ?")
+
+
+def rtf_to_plain_text(value: Any) -> str:
+    """Safely convert an RTF string (or fallback value) into readable plain text.
+
+    Pure stdlib, never raises on malformed RTF, and preserves ASCII/Latin text.
+    """
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        text = str(_json_safe(value))
+    else:
+        text = value
+    if not text:
+        return ""
+    if not text.lstrip().startswith("{\\rtf"):
+        return text.replace("\x00", "").strip()
+    # Iteratively drop destination groups {\*\...}
+    cleaned = text
+    for _ in range(4):
+        updated = _RTF_DEST_RE.sub("", cleaned)
+        if updated == cleaned:
+            break
+        cleaned = updated
+    # Drop font/color/stylesheet headers when well-formed
+    cleaned = re.sub(r"\{\\(?:fonttbl|colortbl|stylesheet|info)(?:[^{}]|\{[^{}]*\})*\}", "", cleaned)
+    # Convert line breaks & common escapes before stripping generic control words
+    cleaned = cleaned.replace("\\par", "\n").replace("\\line", "\n").replace("\\tab", "\t")
+    cleaned = cleaned.replace("\\{", "{").replace("\\}", "}").replace("\\\\", "\\")
+    cleaned = _RTF_HEX_RE.sub(lambda m: bytes.fromhex(m.group(1)).decode("cp1252", errors="replace"), cleaned)
+    cleaned = _RTF_CTRL_RE.sub("", cleaned)
+    cleaned = cleaned.replace("{", "").replace("}", "").replace("\x00", "")
+    return "\n".join(line.strip() for line in cleaned.splitlines() if line.strip())
 
 
 def _json_safe(val: Any, *, _depth: int = 0, _seen: set[int] | None = None) -> Any:
@@ -175,6 +212,7 @@ class MessageText:
             "show_on_web_server": _json_safe(self.show_on_web_server),
             "ticker_type": _json_safe(self.ticker_type),
             "message_line_rtf": _json_safe(self.message_line_rtf),
+            "plain_text": rtf_to_plain_text(self.message_line_rtf),
         }
 
 

@@ -47,3 +47,9 @@ All tasks use the `L*` roadmap prefix.
 - [x] `L5.15` `OA004` zoom/figure count + exact `LOGO! 8.2` vs `8.3+` cutoff
 - [x] `L5.16` Honest derived `LAD` (hidden when not faithfully convertible)
 - [x] `L5.17` Tests, rebuild, `v0.5.7` release
+
+## Phase 5 (`v0.5.8`) — `open-awl` Inner Header, Block Explorer & FBD Tidiness
+- [x] `L5.18` Exact 1:1 `open-awl` two-line inner header + `.kpis` severity pills
+- [x] `L5.19` Block Explorer row order parity (name left, badge right, scrollable list)
+- [x] `L5.20` FBD SVG tidiness (self-loop suppression, gutters, snapping, bus lanes, junction dots, word wrap)
+- [x] `L5.21` 151-file corpus sweep, tests, rebuild, `v0.5.8` release

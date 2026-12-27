@@ -80,6 +80,24 @@ def test_render_html_dossier_controls_escaping_and_redaction() -> None:
     assert "Bloques y Diagramas" in doc
     assert "Tabla de Símbolos" in doc
     assert "Referencias Cruzadas" in doc
+    # Exact open-awl 2-line inner header + severity KPI pills
+    assert "<h1>demo_plant</h1>" in doc
+    assert "open-zba ISA-101 Dossier" in doc
+    assert 'class="kpis" id="kpi-bar"' in doc
+    assert "kpi sev-error" in doc
+    assert "kpi sev-warn" in doc
+    assert "kpi sev-info" in doc
+    assert "&#9650; 1 " in doc
+    # ES KPI translations
+    assert "kpi_blocks_lbl: 'Bloques'" in doc
+    assert "kpi_symbols_lbl: 'Símbolos'" in doc
+    assert "kpi_wires_lbl: 'Conexiones'" in doc
+    assert "kpi_errors_lbl: 'Errores'" in doc
+    assert "kpi_warnings_lbl: 'Advertencias'" in doc
+    # Block Explorer row parity: name LEFT, badge RIGHT, justify-content: space-between
+    assert "justify-content: space-between" in doc
+    assert 'class="be-list"' in doc
+    assert '<span class="be-name">Main</span><span class="be-badge">FBD</span>' in doc
     # Save PNG / Copy PNG & FBD|LAD toggle present on convertible diagrams
     assert "data-save-png=" in doc
     assert "data-copy-png=" in doc

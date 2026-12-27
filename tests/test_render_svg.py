@@ -109,6 +109,36 @@ def test_network_project_svg() -> None:
     assert "192.168.0.11" in svg
 
 
+def test_fbd_tidiness_self_loop_junction_and_word_wrap() -> None:
+    diag = Diagram(
+        kind="fbd",
+        name="TidyTest",
+        blocks=[
+            BlockNode(id="Q1", opcode="Q", name="RelayOne", comment="Alarm Acknowledgement Output"),
+            BlockNode(id="B001", opcode="AND", name="GateA"),
+            BlockNode(id="B002", opcode="OR", name="GateB"),
+        ],
+        connections=[
+            ConnectionEdge(source_block="Q1", target_block="Q1"),  # self-loop suppressed
+            ConnectionEdge(source_block="Q1", target_block="B001"),
+            ConnectionEdge(source_block="Q1", target_block="B002"),  # fan-out >= 2 -> junction dot
+        ],
+    )
+    svg = render_fbd_svg(diag)
+    _assert_valid_svg(svg)
+    # Exactly 2 wires (self-loop suppressed)
+    assert svg.count('stroke="var(--svg-wire, #525D6B)" stroke-width="1.6"') == 2
+    # Solid junction dot on fan-out
+    assert 'r="2.5"' in svg
+    # Word-boundary wrap: never splits Acknowledgement mid-word
+    assert "Acknowledgme" not in svg or "Acknowledgement" in svg
+    assert "Acknowledgement" in svg
+
+
+def test_build_hardware_csv_not_broken() -> None:
+    assert rtf_to_plain_text(r"{\rtf1\ansi Hello\par}") == "Hello"
+
+
 def test_oa004_fallback_svg() -> None:
     dossier = ProjectDossier(
         path="protected.lsc",

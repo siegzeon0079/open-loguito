@@ -4,6 +4,16 @@ All notable changes to `open-loguito` (`open-zba`) are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.5.8] - 2026-12-27
+
+### Added
+- **Exact 1:1 `open-awl` inner dossier header (`render_html.py`):** Two-line `.brand` stack (`20px` `h1` project stem + `open-zba ISA-101 Dossier` `.meta` line) and `.kpis` severity pill bar (`! Errors`, `▲ Warnings`, `◆ Info`, plus `Blocks`/`Symbols`/`Wires`) visible in both standalone and embedded modes while keeping `.header-controls` hidden when embedded.
+- **Full ES KPI & Fit translations (`render_html.py`):** Added `Bloques`, `Símbolos`, `Conexiones`, `Errores`, `Advertencias`, and `Dossier ISA-101 open-zba`.
+- **FBD SVG tidiness (`render_svg.py`):** Suppressed redundant identical-block self-loops, widened gutters (`+16px`), added `18px` X/Y coordinate snapping for parallel stage alignment, staggered wire bus lanes (`5px` pitch), solid junction dots (`r=2.5`) on fan-out (`>= 2`), and word-boundary two-line comment wrapping.
+
+### Changed
+- **Block Explorer row order parity (`render_html.py`):** Set `.be-item` to `justify-content: space-between` with `.be-name` on the left and `.be-badge` on the right inside a scrollable `.be-list` (`max-height: 600px`).
+
 ## [0.5.7] - 2026-12-27
 
 ### Added

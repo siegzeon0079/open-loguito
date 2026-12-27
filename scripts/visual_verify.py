@@ -122,6 +122,23 @@ _CHECK_SCRIPT = """
     if (innerControls && getComputedStyle(innerControls).display !== "none") {
       errors.push("inner header controls not hidden when embedded");
     }
+    const innerH1 = idoc.querySelector(".top-header .brand h1");
+    const innerMeta = idoc.querySelector(".top-header .brand .meta");
+    const kpiBar = idoc.getElementById("kpi-bar");
+    if (!innerH1 || parseFloat(getComputedStyle(innerH1).fontSize) !== 20) {
+      errors.push(`inner header h1 expected 20px, got ${innerH1 ? getComputedStyle(innerH1).fontSize : "missing"}`);
+    }
+    if (!innerMeta || !(innerMeta.textContent || "").includes("ISA-101")) {
+      errors.push("inner header .meta missing ISA-101 dossier line");
+    }
+    if (!kpiBar || getComputedStyle(kpiBar).display === "none") {
+      errors.push("inner .kpis bar missing or hidden when embedded");
+    } else {
+      const kText = kpiBar.textContent || "";
+      if (!kText.includes("!") || !kText.includes("▲") || !kText.includes("◆")) {
+        errors.push(`inner .kpis missing severity icons: ${kText}`);
+      }
+    }
     const be = idoc.querySelector(".block-explorer");
     if (!be) {
       errors.push("Block Explorer sidebar missing in Diagrams tab");
@@ -129,6 +146,15 @@ _CHECK_SCRIPT = """
       const beItems = be.querySelectorAll(".be-item");
       if (beItems.length === 0) {
         errors.push("Block Explorer has 0 items");
+      } else {
+        const firstRow = beItems[0];
+        const children = firstRow.children;
+        if (children.length < 2 || !children[0].classList.contains("be-name") || !children[1].classList.contains("be-badge")) {
+          errors.push("Block Explorer row order expected .be-name left, .be-badge right");
+        }
+        if (getComputedStyle(firstRow).justifyContent !== "space-between") {
+          errors.push(`Block Explorer row expected space-between, got ${getComputedStyle(firstRow).justifyContent}`);
+        }
       }
       if (demoId === "pump_control_fbd" && mode.name === "Light") {
         const filterInput = idoc.getElementById("be-filter");
@@ -176,6 +202,16 @@ _CHECK_SCRIPT = """
       }
       if (bodyText.includes("Save PNG") || bodyText.includes("Copy PNG")) {
         errors.push("untranslated Save/Copy PNG in ES mode");
+      }
+      const kpiEsText = (idoc.getElementById("kpi-bar")?.textContent || "");
+      for (const reqEs of ["Bloques", "Símbolos", "Conexiones", "Errores", "Advertencias"]) {
+        if (!kpiEsText.includes(reqEs)) {
+          errors.push(`missing ES KPI label '${reqEs}' in '${kpiEsText}'`);
+        }
+      }
+      const fitBtn = idoc.querySelector('[data-zoom="fit"]');
+      if (fitBtn && (fitBtn.textContent || "").trim() !== "Ajustar") {
+        errors.push(`Fit button not translated to 'Ajustar' in ES: '${fitBtn.textContent}'`);
       }
       const ovBtn = idoc.querySelector('[data-tab="tab-lint"]');
       if (ovBtn) ovBtn.click();

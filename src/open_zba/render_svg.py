@@ -131,6 +131,48 @@ def _block_badge(diagram: Diagram, blk: BlockNode) -> str:
     return ""
 
 
+def _wrap_two_lines(text: str, max_chars: int) -> tuple[str, str]:
+    """Wrap ``text`` into at most two lines on word boundaries (space or hyphen)."""
+    if len(text) <= max_chars:
+        return (text, "")
+    split_at = -1
+    for sep in (" ", "-"):
+        idx = text.rfind(sep, 0, max_chars + 1)
+        split_at = max(split_at, idx)
+    if split_at > 0:
+        end = split_at + 1 if text[split_at] == "-" else split_at
+        line1 = text[:end].strip()
+        rest = text[end:].strip()
+    else:
+        next_sp = -1
+        for sep in (" ", "-"):
+            idx = text.find(sep, max_chars)
+            if idx != -1 and (next_sp == -1 or idx < next_sp):
+                next_sp = idx
+        if next_sp != -1:
+            end = next_sp + 1 if text[next_sp] == "-" else next_sp
+            line1 = text[:end].strip()
+            rest = text[end:].strip()
+        else:
+            line1 = text
+            rest = ""
+    return (line1, rest)
+
+
+def _snap_coords(values: list[int], tolerance: int = 18) -> dict[int, int]:
+    """Cluster nearby coordinate values within ``tolerance`` pixels to align stages."""
+    mapping: dict[int, int] = {}
+    anchors: list[int] = []
+    for val in sorted(set(values)):
+        matched = next((a for a in anchors if abs(val - a) <= tolerance), None)
+        if matched is None:
+            anchors.append(val)
+            mapping[val] = val
+        else:
+            mapping[val] = matched
+    return mapping
+
+
 def _draw_block_box(
     x: int,
     y: int,
@@ -168,21 +210,20 @@ def _draw_block_box(
         )
     if clean_sub:
         if wrapped:
-            split_at = clean_sub.rfind(" ", 0, sub_max)
-            if split_at <= 0:
-                split_at = sub_max
-            line1 = _esc(clean_sub[:split_at].strip())
-            line2 = _esc(_short(clean_sub[split_at:].strip(), sub_max))
+            raw_l1, raw_l2 = _wrap_two_lines(clean_sub, sub_max)
+            line1 = _esc(_short(raw_l1, sub_max + 4))
             parts.append(
                 f'<text x="{x + w // 2}" y="{y + 54}" text-anchor="middle" '
                 f'font-family="{_esc(_MONO)}" font-size="10" '
                 f'fill="var(--svg-pin-lbl, #525D6B)">{line1}</text>'
             )
-            parts.append(
-                f'<text x="{x + w // 2}" y="{y + 69}" text-anchor="middle" '
-                f'font-family="{_esc(_MONO)}" font-size="10" '
-                f'fill="var(--svg-pin-lbl, #525D6B)">{line2}</text>'
-            )
+            if raw_l2:
+                line2 = _esc(_short(raw_l2, sub_max))
+                parts.append(
+                    f'<text x="{x + w // 2}" y="{y + 69}" text-anchor="middle" '
+                    f'font-family="{_esc(_MONO)}" font-size="10" '
+                    f'fill="var(--svg-pin-lbl, #525D6B)">{line2}</text>'
+                )
         else:
             parts.append(
                 f'<text x="{x + w // 2}" y="{y + 56}" text-anchor="middle" '
@@ -206,8 +247,8 @@ def render_fbd_svg(diagram: Diagram, *, title: str = "") -> str:
 
     bw, bh = 180, 74
     cols = max(1, min(6, max(3, int(len(diagram.blocks) ** 0.5 + 0.99))))
-    gap_x, gap_y = 60, 44
-    pad_x, pad_y = 44, HEADER_HEIGHT + 28
+    gap_x, gap_y = 76, 60
+    pad_x, pad_y = 48, HEADER_HEIGHT + 32
 
     positions: dict[str, tuple[int, int]] = {}
     real_pts = [
@@ -234,6 +275,7 @@ def render_fbd_svg(diagram: Diagram, *, title: str = "") -> str:
         scale_y = min(1.4, target_h / max(1, max_ry - min_y)) if max_ry > min_y else 1.0
         # Ensure minimum separation so boxes don't overlap heavily
         placed: list[tuple[int, int]] = []
+        raw_coords: list[tuple[str, int, int]] = []
         for idx, blk in enumerate(diagram.blocks):
             if blk.position is not None:
                 gx = int(pad_x + (blk.position.x - min_x) * scale_x)
@@ -243,16 +285,22 @@ def render_fbd_svg(diagram: Diagram, *, title: str = "") -> str:
                 row = idx // cols
                 gx = pad_x + col * (bw + gap_x)
                 gy = pad_y + row * (bh + gap_y)
+            raw_coords.append((blk.id, gx, gy))
+        snap_x = _snap_coords([c[1] for c in raw_coords], tolerance=18)
+        snap_y = _snap_coords([c[2] for c in raw_coords], tolerance=18)
+        for bid, gx, gy in raw_coords:
+            gx = snap_x[gx]
+            gy = snap_y[gy]
             # Nudge downward if overlapping an already placed box
             for _ in range(12):
-                hit = any(abs(gx - px) < bw + 12 and abs(gy - py) < bh + 16 for px, py in placed)
+                hit = any(abs(gx - px) < bw + 20 and abs(gy - py) < bh + 24 for px, py in placed)
                 if not hit:
                     break
-                gy += bh + 20
+                gy += bh + 26
             gx = min(MAX_CANVAS_WIDTH - bw - 16, max(16, gx))
             gy = min(MAX_CANVAS_HEIGHT - bh - 48, max(pad_y, gy))
             placed.append((gx, gy))
-            positions[blk.id] = (gx, gy)
+            positions[bid] = (gx, gy)
     else:
         for idx, blk in enumerate(diagram.blocks):
             col = idx % cols
@@ -282,26 +330,57 @@ def render_fbd_svg(diagram: Diagram, *, title: str = "") -> str:
 
     parts = [_svg_open(w, h, css_class=css_cls), _svg_header(w, label, "FBD")]
 
-    # Orthogonal wiring layer (behind boxes)
+    # Orthogonal wiring layer (behind boxes) with staggered bus lanes & junction dots
+    out_counts: dict[str, int] = {}
     for conn in diagram.connections:
+        if conn.source_block == conn.target_block:
+            continue
+        if conn.source_block in positions and conn.target_block in positions:
+            out_counts[conn.source_block] = out_counts.get(conn.source_block, 0) + 1
+
+    lane_index: dict[int, int] = {}
+    drawn_junctions: set[str] = set()
+    for conn in diagram.connections:
+        # Suppress redundant self-loops that would cut across a block's own header bar
+        if conn.source_block == conn.target_block:
+            continue
         src = positions.get(conn.source_block)
         dst = positions.get(conn.target_block)
         if src is None or dst is None:
             continue
-        sx, sy = src[0] + bw, src[1] + 36
-        tx, ty = dst[0], dst[1] + 36
+        sx, sy = src[0] + bw, src[1] + 40
+        tx, ty = dst[0], dst[1] + 40
         if tx > sx + 8:
-            mx = (sx + tx) // 2
+            bucket = ((sx + tx) // 2) // 48
+            lane = lane_index.get(bucket, 0)
+            lane_index[bucket] = lane + 1
+            offset = ((lane % 5) - 2) * 5
+            mx = max(sx + 6, min(tx - 6, (sx + tx) // 2 + offset))
             d = f"M {sx} {sy} L {mx} {sy} L {mx} {ty} L {tx} {ty}"
+            junc_pt = (mx, sy)
         else:
-            # Back-edge or wrap to next row: route cleanly in the inter-row channel
-            exit_x = sx + 18
-            entry_x = max(14, tx - 20)
-            ch_y = (src[1] + bh + dst[1]) // 2 if dst[1] > src[1] else max(HEADER_HEIGHT + 12, min(src[1], dst[1]) - 18)
+            # Back-edge or wrap to next row: route cleanly around block exterior below header
+            bucket = max(src[1], dst[1]) // 48
+            lane = lane_index.get(bucket, 0)
+            lane_index[bucket] = lane + 1
+            offset = (lane % 4) * 5
+            exit_x = min(MAX_CANVAS_WIDTH - 10, sx + 14 + offset)
+            entry_x = max(12, tx - 14 - offset)
+            if dst[1] > src[1] + bh // 2:
+                ch_y = (src[1] + bh + dst[1]) // 2 + offset
+            else:
+                ch_y = min(MAX_CANVAS_HEIGHT - 20, max(src[1], dst[1]) + bh + 18 + offset)
             d = f"M {sx} {sy} L {exit_x} {sy} L {exit_x} {ch_y} L {entry_x} {ch_y} L {entry_x} {ty} L {tx} {ty}"
+            junc_pt = (exit_x, sy)
         parts.append(
             f'<path d="{d}" fill="none" stroke="var(--svg-wire, #525D6B)" stroke-width="1.6"/>'
         )
+        if out_counts.get(conn.source_block, 0) >= 2 and conn.source_block not in drawn_junctions:
+            drawn_junctions.add(conn.source_block)
+            parts.append(
+                f'<circle cx="{junc_pt[0]}" cy="{junc_pt[1]}" r="2.5" '
+                'fill="var(--svg-wire, #525D6B)"/>'
+            )
         if conn.negate:
             parts.append(
                 f'<circle cx="{tx - 4}" cy="{ty}" r="3.5" '

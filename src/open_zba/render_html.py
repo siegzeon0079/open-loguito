@@ -100,11 +100,14 @@ body {
 .mono { font-family: var(--font-mono); }
 .num { font-variant-numeric: tabular-nums; }
 .top-header {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: 8px 18px; min-height: 49px;
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+  padding: 8px 18px;
   background: var(--bg-surface); border-bottom: 1px solid var(--border);
 }
-.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; }
+.brand { display: flex; flex-direction: column; gap: 2px; }
+.brand h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: 0.01em; line-height: 1.2; }
+.brand .meta { font-size: 12px; color: var(--ink-secondary); font-weight: 400; }
+.header-right { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .header-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
 .seg button {
@@ -131,29 +134,32 @@ body {
 }
 .tab-btn.active { color: #1D4ED8; border-bottom-color: #2563EB; }
 [data-theme="dark"] .tab-btn.active { color: #93C5FD; border-bottom-color: #2563EB; }
+.kpis {
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+}
 .kpi-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .kpi {
   display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px;
-  font-size: 12px; font-weight: 600; border-radius: 4px; border: 1px solid var(--border);
-  background: var(--bg-elevated); color: var(--ink-primary); font-variant-numeric: tabular-nums;
+  font-size: 12px; font-weight: 600; border-radius: 4px; border: 1px solid #CFD5DE;
+  background: #FFFFFF; color: #1E242B; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+[data-theme="dark"] .kpi {
+  background: #2D3540; border-color: #38414D; color: #E2E6EC;
 }
 .badge {
   display: inline-flex; align-items: center; font-size: 11px; font-weight: 600;
   padding: 2px 7px; border-radius: 4px; border: 1px solid var(--border);
   background: var(--bg-surface); color: var(--ink-secondary); white-space: nowrap;
 }
-.sev-warning { background: #FEF3C7; border-color: #D97706; color: #B45309; }
-.sev-error { background: #FEE2E2; border-color: #DC2626; color: #B91C1C; }
-.sev-info { background: #E0F2FE; border-color: #0369A1; color: #0369A1; }
-[data-theme="dark"] .sev-warning { background: rgba(217, 119, 6, 0.22); border-color: #F59E0B; color: #FCD34D; }
-[data-theme="dark"] .sev-error { background: rgba(220, 38, 38, 0.22); border-color: #EF4444; color: #FCA5A5; }
-[data-theme="dark"] .sev-info { background: rgba(3, 105, 161, 0.24); border-color: #38BDF8; color: #93C5FD; }
+.sev-warning, .kpi.sev-warn { background: #FEF3C7; border-color: #D97706; color: #B45309; }
+.sev-error, .kpi.sev-error { background: #FEE2E2; border-color: #DC2626; color: #B91C1C; }
+.sev-info, .kpi.sev-info { background: #E0F2FE; border-color: #0369A1; color: #0369A1; }
+[data-theme="dark"] .sev-warning, [data-theme="dark"] .kpi.sev-warn { background: rgba(217, 119, 6, 0.22); border-color: #F59E0B; color: #FCD34D; }
+[data-theme="dark"] .sev-error, [data-theme="dark"] .kpi.sev-error { background: rgba(220, 38, 38, 0.22); border-color: #EF4444; color: #FCA5A5; }
+[data-theme="dark"] .sev-info, [data-theme="dark"] .kpi.sev-info { background: rgba(3, 105, 161, 0.24); border-color: #38BDF8; color: #93C5FD; }
 .workspace { padding: 12px; width: 100%; max-width: none; }
-html[data-layout="compact"] .top-header { min-height: 30px; padding: 3px 10px; }
-html[data-layout="compact"] .brand { font-size: 13px; }
 html[data-layout="compact"] .workspace { padding: 6px 8px; width: 100%; max-width: none; }
 html[data-layout="compact"] .kpi-row { gap: 4px; margin-bottom: 6px; }
-html[data-layout="compact"] .kpi { height: 20px; padding: 0 6px; font-size: 11px; }
 html[data-layout="compact"] .card { margin-bottom: 6px; border-radius: 4px; }
 html[data-layout="compact"] .card-head { padding: 4px 8px; font-size: 11.5px; }
 html[data-layout="compact"] th, html[data-layout="compact"] td { padding: 3px 6px; font-size: 11.5px; line-height: 1.25; }
@@ -161,8 +167,6 @@ html[data-layout="compact"] .tab-btn { padding: 4px 8px; font-size: 11.5px; }
 html[data-layout="compact"] .svg-wrap { padding: 4px 6px; }
 html[data-embedded="true"] .header-controls { display: none !important; }
 html[data-embedded="true"] .footer { display: none !important; }
-html[data-embedded="true"] .top-header { min-height: 34px; padding: 4px 12px; }
-html[data-embedded="true"] .brand { font-size: 13.5px; }
 .panel { display: none; }
 .panel.active { display: block; width: 100%; }
 .card {
@@ -219,8 +223,9 @@ html[data-layout="compact"] .be-layout {
   font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
   padding: 8px 10px 4px; color: var(--ink-secondary);
 }
+.be-list { overflow-y: auto; max-height: 600px; }
 .be-item {
-  width: 100%; display: flex; align-items: center; gap: 8px;
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
   text-align: left; font-family: inherit; font-size: 13px; font-weight: 400;
   padding: 7px 10px; background: transparent; color: var(--ink-primary);
   border: 0; border-left: 3px solid transparent; cursor: pointer;
@@ -328,6 +333,9 @@ _JS = r"""
       kpi_format: 'Format', kpi_version: 'Version', kpi_blocks: 'Blocks',
       kpi_connections: 'Connections', kpi_comments: 'Comments', kpi_udfs: 'UDFs',
       kpi_devices: 'Devices', kpi_diagnostics: 'Diagnostics',
+      dossier_meta: 'open-zba ISA-101 Dossier',
+      kpi_blocks_lbl: 'Blocks', kpi_symbols_lbl: 'Symbols', kpi_wires_lbl: 'Wires',
+      kpi_errors_lbl: 'Errors', kpi_warnings_lbl: 'Warnings', kpi_info_lbl: 'Info',
       project_summary: 'Project Summary', lbl_hardware: 'Hardware',
       lbl_metadata_only: 'Metadata Only', lbl_diagrams: 'Diagrams', lbl_vm_mappings: 'VM Mappings',
       card_blocks: 'Blocks', card_messages: 'Message Texts (Plain)',
@@ -353,6 +361,9 @@ _JS = r"""
       kpi_format: 'Formato', kpi_version: 'Versión', kpi_blocks: 'Bloques',
       kpi_connections: 'Conexiones', kpi_comments: 'Comentarios', kpi_udfs: 'UDFs',
       kpi_devices: 'Dispositivos', kpi_diagnostics: 'Diagnóstico',
+      dossier_meta: 'Dossier ISA-101 open-zba',
+      kpi_blocks_lbl: 'Bloques', kpi_symbols_lbl: 'Símbolos', kpi_wires_lbl: 'Conexiones',
+      kpi_errors_lbl: 'Errores', kpi_warnings_lbl: 'Advertencias', kpi_info_lbl: 'Info',
       project_summary: 'Resumen del Proyecto', lbl_hardware: 'Hardware',
       lbl_metadata_only: 'Solo Metadatos', lbl_diagrams: 'Diagramas', lbl_vm_mappings: 'Mapeos VM',
       card_blocks: 'Bloques', card_messages: 'Textos de Mensaje (Plano)',
@@ -599,8 +610,8 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
             be_items.append(
                 f'<button type="button" class="be-item{active_cls}" '
                 f'data-target-card="diag-card-{idx}" data-search="{_esc(search_key)}">'
-                f'<span class="be-badge">{_esc(badge_lbl)}</span>'
-                f'<span class="be-name">{_esc(vtitle)}</span></button>'
+                f'<span class="be-name">{_esc(vtitle)}</span>'
+                f'<span class="be-badge">{_esc(badge_lbl)}</span></button>'
             )
     block_be: list[str] = []
     for diag in dossier.diagrams:
@@ -611,8 +622,8 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
             block_be.append(
                 f'<button type="button" class="be-item" data-search="{_esc(search_key)}" '
                 f'data-detail="{_esc(detail)}">'
-                f'<span class="be-badge">{_esc(blk.opcode or "BLK")}</span>'
-                f'<span class="be-name">{_esc(bname)}</span></button>'
+                f'<span class="be-name">{_esc(bname)}</span>'
+                f'<span class="be-badge">{_esc(blk.opcode or "BLK")}</span></button>'
             )
     if block_be:
         be_items.append('<div class="be-group-lbl" data-i18n="be_blocks">Blocks</div>')
@@ -625,8 +636,8 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
             be_items.append(
                 f'<button type="button" class="be-item" data-search="{_esc(uname.lower())}" '
                 f'data-detail="{_esc(detail)}">'
-                '<span class="be-badge">UDF</span>'
-                f'<span class="be-name">{_esc(uname)}</span></button>'
+                f'<span class="be-name">{_esc(uname)}</span>'
+                '<span class="be-badge">UDF</span></button>'
             )
     if dossier.network_devices:
         be_items.append('<div class="be-group-lbl" data-i18n="be_devices">Network Devices</div>')
@@ -636,8 +647,8 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
             be_items.append(
                 f'<button type="button" class="be-item" data-search="{_esc((dname + " " + dev.ip).lower())}" '
                 f'data-detail="{_esc(detail)}">'
-                '<span class="be-badge">NET</span>'
-                f'<span class="be-name">{_esc(dname)}</span></button>'
+                f'<span class="be-name">{_esc(dname)}</span>'
+                '<span class="be-badge">NET</span></button>'
             )
     if not block_be and not dossier.udfs and not dossier.network_devices:
         if dossier.metadata_only and any(d.code == "OA004" for d in dossier.diagnostics):
@@ -743,6 +754,11 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
     n_xref_tab = len(xref_rows)
     n_lint_tab = len(diag_rows)
     n_hw_tab = len(hw_rows)
+    n_err = sum(1 for d in dossier.diagnostics if d.severity.lower() == "error")
+    n_warn = sum(1 for d in dossier.diagnostics if d.severity.lower() in ("warning", "warn"))
+    n_info = len(dossier.diagnostics) - n_err - n_warn
+    project_stem = title_name.rsplit(".", 1)[0] if "." in title_name else title_name
+    meta_extra = f" &middot; {_esc(dossier.hardware)}" if dossier.hardware else f" &middot; {_esc(dossier.format_id.upper())}"
 
     parts = [
         '<!DOCTYPE html><html lang="en" data-theme="light" data-layout="classic"><head>',
@@ -751,15 +767,30 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
         f'<title>open-zba — {_esc(title_name)}</title>',
         f'<style>{_CSS}</style></head><body>',
         '<header class="top-header">',
-        (f'<div class="brand"><span>open-zba</span><span class="badge">{_esc(dossier.format_id.upper())}</span>'
-        f'<span>{_esc(title_name)}</span></div>'),
-        '<div class="header-controls">',
+        (
+            '<div class="brand">'
+            f'<h1>{_esc(project_stem)}</h1>'
+            f'<div class="meta"><span data-i18n="dossier_meta">open-zba ISA-101 Dossier</span>'
+            f' &middot; LOGO!Soft Comfort v{_esc(ver)}{meta_extra}</div>'
+            '</div>'
+        ),
+        (
+            '<div class="kpis" id="kpi-bar">'
+            f'<span class="kpi">{counts["blocks"]} <span data-i18n="kpi_blocks_lbl">Blocks</span></span>'
+            f'<span class="kpi">{n_symbols_tab} <span data-i18n="kpi_symbols_lbl">Symbols</span></span>'
+            f'<span class="kpi">{counts["connections"]} <span data-i18n="kpi_wires_lbl">Wires</span></span>'
+            f'<span class="kpi sev-error">! {n_err} <span data-i18n="kpi_errors_lbl">Errors</span></span>'
+            f'<span class="kpi sev-warn">&#9650; {n_warn} <span data-i18n="kpi_warnings_lbl">Warnings</span></span>'
+            f'<span class="kpi sev-info">&#9670; {n_info} <span data-i18n="kpi_info_lbl">Info</span></span>'
+            '</div>'
+        ),
+        '<div class="header-right"><div class="header-controls">',
         ('<div class="seg"><button type="button" class="active" data-set-layout="classic" data-i18n="classic">Classic</button>'
         '<button type="button" data-set-layout="compact" data-i18n="compact">Compact</button></div>'),
         ('<div class="seg"><button type="button" class="active" data-set-lang="en">EN</button>'
         '<button type="button" data-set-lang="es">ES</button></div>'),
         '<button type="button" id="theme-toggle" class="btn" data-i18n="theme">Toggle Theme</button>',
-        '</div></header>',
+        '</div></div></header>',
         '<nav class="tab-bar">',
         f'<button type="button" class="tab-btn active" data-tab="tab-blocks"><span data-i18n="tab_blocks">Blocks &amp; Diagrams</span> ({n_blocks_tab})</button>',
         f'<button type="button" class="tab-btn" data-tab="tab-symbols"><span data-i18n="tab_symbols">Symbol Table</span> ({n_symbols_tab})</button>',
@@ -776,7 +807,9 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
         ('<div class="be-filter-wrap">'
         '<input type="search" id="be-filter" class="be-filter" '
         'placeholder="Filter blocks..." data-i18n-placeholder="be_filter"/></div>'),
+        '<div class="be-list">',
         "".join(be_items),
+        '</div>',
         '</aside>',
         '<div class="viewer-pane">',
         '<div id="be-detail" class="be-detail" role="status"></div>',

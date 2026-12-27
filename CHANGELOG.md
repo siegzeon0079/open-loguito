@@ -4,6 +4,13 @@ All notable changes to `open-loguito` (`open-zba`) are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.2.1] - 2026-12-27
+
+### Fixed
+- Eliminated `RecursionError` on deeply nested JavaSer v5 object graphs by converting `JavaSerReader.read_object()` to an explicit heap-stack generator trampoline (O(1) Python stack frames) while strictly enforcing `MAX_JSER_DEPTH = 512` via `LimitExceededError`.
+- Made `model._json_safe()` depth-bounded and cycle-safe (`_MAX_JSON_SAFE_DEPTH = 32`, explicit `id()` cycle guard).
+- Added synthetic deep-nesting regression tests (`depth = 450` parses cleanly; `depth = 600` raises `LimitExceededError`).
+
 ## [0.2.0] - 2026-12-27
 
 ### Added

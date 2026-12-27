@@ -8,7 +8,7 @@
 
 ## Supported Formats
 
-| Format | Extension | Description | `v0.2.0` Status |
+| Format | Extension | Description | `v0.2.1` Status |
 | :--- | :--- | :--- | :--- |
 | LOGO! FBD Diagram | `.lsc` | Cleartext JavaSer v5 (`0x77 0x10`) | Full stream parser + unified IR |
 | LOGO! LAD Diagram | `.lld` | Cleartext JavaSer v5 (`0x77 0x10`, `LogoDrawingKOP`) | Full stream parser + unified IR |

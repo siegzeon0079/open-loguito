@@ -4,15 +4,20 @@ from __future__ import annotations
 
 import struct
 
+import pytest
+
 from open_zba.javaser import (
+    BASE_WIRE_HANDLE,
     SC_SERIALIZABLE,
     TC_BLOCKDATA,
     TC_CLASSDESC,
     TC_ENDBLOCKDATA,
     TC_NULL,
     TC_OBJECT,
+    TC_REFERENCE,
     TC_STRING,
 )
+from open_zba.limits import LimitExceededError
 from open_zba.parser_lsc import parse_lsc_bytes
 
 
@@ -92,3 +97,30 @@ def test_parse_synthetic_cleartext_lsc_with_redaction() -> None:
     assert out["settings"]["EmailSetting.password"] == "<set>"
     assert out["settings"]["DrawingProperties.fPassword"] == "<none>"
     assert "TopSecretPass" not in str(out)
+
+
+def _build_nested_chain_lsc(depth: int) -> bytes:
+    """Build a synthetic cleartext .lsc with a linked-list object chain of ``depth`` nodes."""
+    out = bytearray(_blockdata16(8, 3, 100, 0))
+    # First object defines class Node(next: Object) -> handle 0 = classdesc, handle 1 = field type, handle 2 = obj0
+    out.append(TC_OBJECT)
+    out.extend(_classdesc("Node", [("L", "next")]))
+    classdesc_ref = bytes([TC_REFERENCE]) + struct.pack(">i", BASE_WIRE_HANDLE)
+    for _ in range(depth - 1):
+        out.append(TC_OBJECT)
+        out.extend(classdesc_ref)
+    out.append(TC_NULL)
+    return bytes(out)
+
+
+def test_deeply_nested_graph_parses_without_recursion_error() -> None:
+    stream = _build_nested_chain_lsc(450)
+    dossier = parse_lsc_bytes(stream, path="deep.lsc")
+    assert dossier.format_id == "lsc"
+    assert dossier.to_dict()["format_id"] == "lsc"
+
+
+def test_deeply_nested_graph_exceeding_bound_raises_limit_error() -> None:
+    stream = _build_nested_chain_lsc(600)
+    with pytest.raises(LimitExceededError, match="recursion depth"):
+        parse_lsc_bytes(stream, path="too_deep.lsc")

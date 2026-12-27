@@ -8,7 +8,7 @@
 
 ## Formatos Soportados
 
-| Formato | Extensión | Descripción | Estado `v0.2.0` |
+| Formato | Extensión | Descripción | Estado `v0.2.1` |
 | :--- | :--- | :--- | :--- |
 | Diagrama FBD LOGO! | `.lsc` | JavaSer v5 en texto claro (`0x77 0x10`) | Parser completo + IR unificado |
 | Diagrama LAD LOGO! | `.lld` | JavaSer v5 en texto claro (`0x77 0x10`, `LogoDrawingKOP`) | Parser completo + IR unificado |

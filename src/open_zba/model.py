@@ -8,23 +8,42 @@ from typing import Any
 from open_zba.diagnostics import Diagnostic
 from open_zba.redact import REDACTED_NONE, REDACTED_SET, redact_mapping, redact_secret
 
+_MAX_JSON_SAFE_DEPTH = 32
 
-def _json_safe(val: Any) -> Any:
-    """Convert non-JSON-native values (e.g. JSerObject, bytes, enums) to safe primitives."""
+
+def _json_safe(val: Any, *, _depth: int = 0, _seen: set[int] | None = None) -> Any:
+    """Convert non-JSON-native values to depth-bounded, cycle-safe JSON primitives."""
     if val is None or isinstance(val, (str, int, float, bool)):
         return val
     if isinstance(val, (bytes, bytearray)):
         return val.hex()
-    if isinstance(val, dict):
-        return {str(k): _json_safe(v) for k, v in val.items()}
-    if isinstance(val, (list, tuple)):
-        return [_json_safe(v) for v in val]
     cname = getattr(val, "class_name", None)
     if cname:
         name = getattr(val, "name", None)
         if isinstance(name, str) and name:
             return f"<{cname}.{name}>"
         return f"<{cname}>"
+    if _depth >= _MAX_JSON_SAFE_DEPTH:
+        return "<max-depth>"
+    seen = set() if _seen is None else _seen
+    oid = id(val)
+    if oid in seen:
+        return "<cycle>"
+    if isinstance(val, dict):
+        seen.add(oid)
+        try:
+            return {
+                str(k): _json_safe(v, _depth=_depth + 1, _seen=seen)
+                for k, v in val.items()
+            }
+        finally:
+            seen.discard(oid)
+    if isinstance(val, (list, tuple)):
+        seen.add(oid)
+        try:
+            return [_json_safe(v, _depth=_depth + 1, _seen=seen) for v in val]
+        finally:
+            seen.discard(oid)
     return str(val)
 
 

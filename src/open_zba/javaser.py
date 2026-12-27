@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import struct
+from collections.abc import Generator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -43,6 +44,8 @@ SC_BLOCK_DATA = 0x08
 BASE_WIRE_HANDLE = 0x007E0000
 
 _END_BLOCK_SENTINEL = object()
+
+_StepGen = Generator[Any, Any, Any]
 
 
 @dataclass(slots=True)
@@ -99,7 +102,7 @@ def parse_lsc_header_block(payload: bytes) -> JSerHeader | None:
 
 
 class JavaSerReader:
-    """Bounded JavaSer v5 stream reader supporting full cleartext ``.lsc``/``.lld`` streams."""
+    """Bounded stackless JavaSer v5 stream reader supporting full ``.lsc``/``.lld`` streams."""
 
     def __init__(
         self,
@@ -119,7 +122,6 @@ class JavaSerReader:
         self._max_string_bytes = max_string_bytes
         self._handles: list[Any] = []
         self._object_count = 0
-        self._depth = 0
         self.header: JSerHeader | None = None
 
     @property
@@ -197,18 +199,25 @@ class JavaSerReader:
         return roots
 
     def read_object(self) -> Any:
-        """Read the next object or block from the JavaSer stream."""
-        self._depth += 1
-        if self._depth > self._max_depth:
-            raise LimitExceededError(
-                f"JavaSer recursion depth ({self._depth}) exceeds maximum ({self._max_depth})"
-            )
-        try:
-            return self._read_content()
-        finally:
-            self._depth -= 1
+        """Read the next object or block using an explicit heap stack (O(1) Python stack)."""
+        stack: list[_StepGen] = [self._read_content_gen()]
+        send_val: Any = None
+        while stack:
+            if len(stack) > self._max_depth:
+                raise LimitExceededError(
+                    f"JavaSer recursion depth ({len(stack)}) exceeds maximum ({self._max_depth})"
+                )
+            try:
+                child = stack[-1].send(send_val)
+            except StopIteration as stop:
+                stack.pop()
+                send_val = stop.value
+            else:
+                stack.append(child)
+                send_val = None
+        return send_val
 
-    def _read_content(self) -> Any:
+    def _read_content_gen(self) -> _StepGen:
         tc = self._read_u8()
         if tc == TC_NULL:
             return None
@@ -241,21 +250,21 @@ class JavaSerReader:
             self._handles.clear()
             return None
         if tc == TC_CLASSDESC:
-            return self._read_class_desc()
+            return (yield from self._read_class_desc_gen())
         if tc == TC_PROXYCLASSDESC:
-            return self._read_proxy_class_desc()
+            return (yield from self._read_proxy_class_desc_gen())
         if tc == TC_CLASS:
-            desc = self.read_object()
+            desc = yield self._read_content_gen()
             return self._new_handle(desc)
         if tc == TC_ENUM:
-            return self._read_enum()
+            return (yield from self._read_enum_gen())
         if tc == TC_ARRAY:
-            return self._read_array()
+            return (yield from self._read_array_gen())
         if tc == TC_OBJECT:
-            return self._read_ordinary_object()
+            return (yield from self._read_ordinary_object_gen())
         raise ValueError(f"Unsupported JavaSer typecode: 0x{tc:02X} at offset {self._pos - 1}")
 
-    def _read_proxy_class_desc(self) -> JSerClassDesc:
+    def _read_proxy_class_desc_gen(self) -> _StepGen:
         iface_count = self._read_i32()
         if iface_count < 0 or iface_count > self._max_array_len:
             raise LimitExceededError(
@@ -265,13 +274,13 @@ class JavaSerReader:
         self._new_handle(desc)
         for _ in range(iface_count):
             desc.interfaces.append(self._read_utf())
-        self._skip_annotations()
-        super_desc = self.read_object()
+        yield from self._skip_annotations_gen()
+        super_desc = yield self._read_content_gen()
         if isinstance(super_desc, JSerClassDesc):
             desc.super_desc = super_desc
         return desc
 
-    def _read_class_desc(self) -> JSerClassDesc:
+    def _read_class_desc_gen(self) -> _StepGen:
         name = self._read_utf()
         uid = self._read_i64()
         flags = self._read_u8()
@@ -287,37 +296,37 @@ class JavaSerReader:
             fname = self._read_utf()
             desc.fields.append((tc, fname))
             if tc in ("L", "["):
-                _ = self.read_object()
-        self._skip_annotations()
-        super_desc = self.read_object()
+                _ = yield self._read_content_gen()
+        yield from self._skip_annotations_gen()
+        super_desc = yield self._read_content_gen()
         if isinstance(super_desc, JSerClassDesc):
             desc.super_desc = super_desc
         return desc
 
-    def _skip_annotations(self) -> list[Any]:
+    def _skip_annotations_gen(self) -> _StepGen:
         out: list[Any] = []
         while not self.eof:
             if self._data[self._pos] == TC_ENDBLOCKDATA:
                 self._pos += 1
                 break
-            item = self.read_object()
+            item = yield self._read_content_gen()
             if item is _END_BLOCK_SENTINEL:
                 break
             out.append(item)
         return out
 
-    def _read_enum(self) -> JSerEnum:
-        desc = self.read_object()
+    def _read_enum_gen(self) -> _StepGen:
+        desc = yield self._read_content_gen()
         cname = desc.name if isinstance(desc, JSerClassDesc) else "java.lang.Enum"
         enum_obj = JSerEnum(class_name=cname, name="")
         self._new_handle(enum_obj)
-        const_name = self.read_object()
+        const_name = yield self._read_content_gen()
         if isinstance(const_name, str):
             enum_obj.name = const_name
         return enum_obj
 
-    def _read_array(self) -> list[Any]:
-        desc = self.read_object()
+    def _read_array_gen(self) -> _StepGen:
+        desc = yield self._read_content_gen()
         length = self._read_i32()
         if length < 0 or length > self._max_array_len:
             raise LimitExceededError(
@@ -356,18 +365,18 @@ class JavaSerReader:
                 items.extend(struct.unpack(f">{length}d", raw))
         else:
             for _ in range(length):
-                items.append(self.read_object())
+                items.append((yield self._read_content_gen()))
         return items
 
-    def _read_ordinary_object(self) -> Any:
-        desc = self.read_object()
+    def _read_ordinary_object_gen(self) -> _StepGen:
+        desc = yield self._read_content_gen()
         if not isinstance(desc, JSerClassDesc):
             raise TypeError("Expected class descriptor for TC_OBJECT")
         cname = desc.name
 
         if cname == "java.util.Date":
             obj = self._new_handle(JSerObject(class_name=cname))
-            anns = self._skip_annotations()
+            anns = yield from self._skip_annotations_gen()
             for ann in anns:
                 if isinstance(ann, bytes) and len(ann) >= 8:
                     epoch_ms = struct.unpack_from(">q", ann, 0)[0]
@@ -385,8 +394,8 @@ class JavaSerReader:
             table: dict[Any, Any] = {}
             self._new_handle(table)
             fields: dict[str, Any] = {}
-            self._read_fields_into(desc, fields)
-            block = self.read_object()
+            yield from self._read_fields_into_gen(desc, fields)
+            block = yield self._read_content_gen()
             if isinstance(block, bytes) and len(block) >= 8:
                 _buckets, count = struct.unpack_from(">2i", block, 0)
                 if count < 0 or count > self._max_array_len:
@@ -394,8 +403,8 @@ class JavaSerReader:
                         f"Hashtable entry count ({count}) exceeds maximum ({self._max_array_len})"
                     )
                 for _ in range(count):
-                    key = self.read_object()
-                    val = self.read_object()
+                    key = yield self._read_content_gen()
+                    val = yield self._read_content_gen()
                     try:
                         table[key] = val
                     except TypeError:
@@ -407,15 +416,14 @@ class JavaSerReader:
             items: list[Any] = []
             self._new_handle(items)
             fields = {}
-            self._read_fields_into(desc, fields)
+            yield from self._read_fields_into_gen(desc, fields)
             size = fields.get("size", 0)
             if isinstance(size, int) and (size < 0 or size > self._max_array_len):
                 raise LimitExceededError(
                     f"ArrayList size ({size}) exceeds maximum ({self._max_array_len})"
                 )
-            anns = self._skip_annotations()
+            anns = yield from self._skip_annotations_gen()
             for ann in anns:
-                # Skip leading BLOCKDATA(4) capacity header
                 if isinstance(ann, bytes) and len(ann) == 4:
                     continue
                 items.append(ann)
@@ -425,7 +433,7 @@ class JavaSerReader:
             items = []
             self._new_handle(items)
             fields = {}
-            self._read_fields_into(desc, fields)
+            yield from self._read_fields_into_gen(desc, fields)
             elem_data = fields.get("elementData")
             elem_count = fields.get("elementCount")
             if isinstance(elem_data, list):
@@ -434,12 +442,11 @@ class JavaSerReader:
                 else:
                     items.extend(elem_data)
             if desc.flags & SC_WRITE_METHOD:
-                self._skip_annotations()
+                yield from self._skip_annotations_gen()
             return items
 
         obj = JSerObject(class_name=cname)
         self._new_handle(obj)
-        # Walk class hierarchy from base to leaf so each level's annotations align.
         chain: list[JSerClassDesc] = []
         cur: JSerClassDesc | None = desc
         while cur is not None:
@@ -448,18 +455,20 @@ class JavaSerReader:
         for cdesc in reversed(chain):
             if cdesc.flags & SC_SERIALIZABLE:
                 for tc, fname in cdesc.fields:
-                    obj.fields[fname] = self._read_primitive_or_object(tc)
+                    obj.fields[fname] = yield from self._read_primitive_or_object_gen(tc)
                 if cdesc.flags & SC_WRITE_METHOD:
-                    obj.annotations.extend(self._skip_annotations())
+                    anns = yield from self._skip_annotations_gen()
+                    obj.annotations.extend(anns)
             elif cdesc.flags & SC_EXTERNALIZABLE and cdesc.flags & SC_BLOCK_DATA:
-                obj.annotations.extend(self._skip_annotations())
+                anns = yield from self._skip_annotations_gen()
+                obj.annotations.extend(anns)
         return obj
 
     def _consume_end_block(self) -> None:
         if not self.eof and self._data[self._pos] == TC_ENDBLOCKDATA:
             self._pos += 1
 
-    def _read_fields_into(self, desc: JSerClassDesc, target: dict[str, Any]) -> None:
+    def _read_fields_into_gen(self, desc: JSerClassDesc, target: dict[str, Any]) -> _StepGen:
         chain: list[JSerClassDesc] = []
         cur: JSerClassDesc | None = desc
         while cur is not None:
@@ -467,9 +476,9 @@ class JavaSerReader:
             cur = cur.super_desc
         for cdesc in reversed(chain):
             for tc, fname in cdesc.fields:
-                target[fname] = self._read_primitive_or_object(tc)
+                target[fname] = yield from self._read_primitive_or_object_gen(tc)
 
-    def _read_primitive_or_object(self, tc: str) -> Any:
+    def _read_primitive_or_object_gen(self, tc: str) -> _StepGen:
         if tc == "I":
             return self._read_i32()
         if tc == "J":
@@ -487,5 +496,5 @@ class JavaSerReader:
         if tc == "D":
             return struct.unpack(">d", self._read_bytes(8))[0]
         if tc in ("L", "["):
-            return self.read_object()
+            return (yield self._read_content_gen())
         raise ValueError(f"Unknown JavaSer field typecode: {tc!r}")

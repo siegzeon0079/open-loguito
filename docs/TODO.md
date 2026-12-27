@@ -15,6 +15,8 @@ All tasks use the `L*` roadmap prefix.
 - [x] `L1.4` CLI wiring, synthetic parser tests, and bump to `v0.2.0`
 - [x] `L1.5` Read-only anonymized local corpus sweep (nested ZIPs, `wrapper_zip`, 0 redaction leaks)
 - [x] `L1.6` Docs sync and local commit on `main`
+- [x] `L1.7` Eliminate `RecursionError` via stackless JavaSer heap trampoline & cycle-safe `_json_safe()`
+- [x] `L1.8` Bump `v0.2.1`, re-verify 0-error corpus sweep, and commit locally on `main`
 
 ## Phase 2 — `.lma` / `.lnp` / `.mnp` Wiring
 - [ ] `L2.1` Parse `.lma` UDF XML definitions, I/O terminals, and internal blocks

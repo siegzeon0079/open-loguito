@@ -121,6 +121,117 @@ html[data-layout="compact"] .tab-btn { padding: 4px 8px; font-size: 11.5px; }
 html[data-layout="compact"] .svg-wrap { padding: 4px 6px; }
 html[data-embedded="true"] .header-controls { display: none !important; }
 html[data-embedded="true"] .footer { display: none !important; }
+html[data-embedded="true"] .compact-theme-btn { display: none !important; }
+/* Compact Sidebar Layout Mode (1:1 parity with open-awl) */
+.compact-shell { display: none; }
+[data-layout="compact"] header.top-header,
+[data-layout="compact"] nav.tab-bar,
+[data-layout="compact"] main.workspace { display: none !important; }
+[data-layout="compact"] .compact-shell {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  min-height: 100vh;
+  width: 100%;
+  background: var(--bg-canvas);
+}
+.compact-sidebar {
+  background: var(--bg-surface);
+  border-right: 1px solid var(--border);
+  padding: 16px 14px;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.compact-brand-title { font-weight: 700; font-size: 16px; color: var(--ink-primary); word-break: break-word; }
+.compact-brand-sub { font-size: 12px; color: var(--ink-secondary); }
+.compact-nav { display: flex; flex-direction: column; gap: 2px; }
+.compact-nav a {
+  color: var(--ink-primary);
+  text-decoration: none;
+  padding: 6px 10px;
+  border-radius: 5px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.compact-nav a:hover { background: var(--bg-canvas); color: var(--accent-active); }
+.compact-main {
+  padding: 20px 24px 40px;
+  max-width: none;
+  width: 100%;
+  min-width: 0;
+}
+.compact-overview-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.compact-overview-head h1 { margin: 0; font-size: 20px; font-weight: 700; color: var(--ink-primary); }
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.kpi-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 10px 12px;
+}
+.kpi-card-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-secondary);
+}
+.kpi-card-value {
+  font-size: 16px;
+  font-weight: 700;
+  margin-top: 3px;
+  color: var(--ink-primary);
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+.compact-section {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 16px 18px;
+  margin-bottom: 18px;
+}
+.compact-section h2 {
+  margin: 0 0 12px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink-primary);
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 6px;
+}
+.compact-block-card {
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg-surface);
+  padding: 10px 12px;
+  margin-bottom: 12px;
+}
+.compact-block-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.compact-block-card .svg-wrap { padding: 6px; border-radius: 4px; border: 1px solid var(--border); }
 .panel { display: none; }
 .panel.active { display: block; width: 100%; }
 .card {
@@ -242,7 +353,7 @@ pre.code-well {
   font-size: 11px; color: var(--ink-secondary); padding: 8px 14px;
   background: var(--bg-surface); border-top: 1px solid var(--border);
 }
-</style></head><body><header class="top-header"><div class="brand"><h1>motor_starter_kop</h1><div class="meta"><span data-i18n="dossier_meta">open-zba ISA-101 Dossier</span> &middot; LOGO!Soft Comfort v8.2 &middot; LOGO!8.2</div></div><div class="kpis" id="kpi-bar"><span class="kpi">4 <span data-i18n="kpi_blocks_lbl">Blocks</span></span><span class="kpi">4 <span data-i18n="kpi_symbols_lbl">Symbols</span></span><span class="kpi">0 <span data-i18n="kpi_wires_lbl">Wires</span></span><span class="kpi sev-error">! 0 <span data-i18n="kpi_errors_lbl">Errors</span></span><span class="kpi sev-warn">&#9650; 0 <span data-i18n="kpi_warnings_lbl">Warnings</span></span><span class="kpi sev-info">&#9670; 0 <span data-i18n="kpi_info_lbl">Info</span></span></div><div class="header-right"><div class="header-controls"><div class="seg"><button type="button" class="active" data-set-layout="classic" data-i18n="classic">Classic</button><button type="button" data-set-layout="compact" data-i18n="compact">Compact</button></div><div class="seg"><button type="button" class="active" data-set-lang="en">EN</button><button type="button" data-set-lang="es">ES</button></div><button type="button" id="theme-toggle" class="btn" data-i18n="theme">Toggle Theme</button></div></div></header><nav class="tab-bar"><button type="button" class="tab-btn active" data-tab="tab-blocks"><span data-i18n="tab_blocks">Blocks &amp; Diagrams</span> (1)</button><button type="button" class="tab-btn" data-tab="tab-symbols"><span data-i18n="tab_symbols">Symbol Table</span> (4)</button><button type="button" class="tab-btn" data-tab="tab-xref"><span data-i18n="tab_xref">Cross-Reference</span> (0)</button><button type="button" class="tab-btn" data-tab="tab-lint"><span data-i18n="tab_lint">Lint</span> (0)</button><button type="button" class="tab-btn" data-tab="tab-hardware"><span data-i18n="tab_hardware">Hardware</span> (1)</button><button type="button" class="tab-btn" data-tab="tab-export"><span data-i18n="tab_export">Export</span></button></nav><main class="workspace"><section id="tab-blocks" class="panel active"><div class="be-layout"><aside class="block-explorer" aria-label="Block Explorer"><div class="be-title" data-i18n="be_title">BLOCK EXPLORER</div><div class="be-filter-wrap"><input type="search" id="be-filter" class="be-filter" placeholder="Filter blocks..." data-i18n-placeholder="be_filter"/></div><div class="be-list"><div class="be-group-lbl" data-i18n="be_diagrams">Diagrams</div><button type="button" class="be-item active" data-target-card="diag-card-1" data-search="lad motorstarterladder motorstarterladder.svg"><span class="be-name">MotorStarterLadder</span><span class="be-badge">LAD</span></button><div class="be-group-lbl" data-i18n="be_blocks">Blocks</div><button type="button" class="be-item" data-search="q1 i1 startbtn " data-detail="Q1 I1 — StartBtn"><span class="be-name">StartBtn</span><span class="be-badge">Q1</span></button><button type="button" class="be-item" data-search="q1 i2 stopinterlock " data-detail="Q1 I2 — StopInterlock"><span class="be-name">StopInterlock</span><span class="be-badge">Q1</span></button><button type="button" class="be-item" data-search="q2 i3 overloadreset " data-detail="Q2 I3 — OverloadReset"><span class="be-name">OverloadReset</span><span class="be-badge">Q2</span></button><button type="button" class="be-item" data-search="q3 m1 runlatch " data-detail="Q3 M1 — RunLatch"><span class="be-name">RunLatch</span><span class="be-badge">Q3</span></button></div></aside><div class="viewer-pane"><div id="be-detail" class="be-detail" role="status"></div><div class="card" id="diag-card-1"><div class="card-head"><span class="mono">MotorStarterLadder</span><div class="card-actions"><div class="seg"><button type="button" class="active" data-toggle-view="native">LAD</button><button type="button" data-toggle-view="alt">FBD</button></div><div class="seg"><button type="button" class="active" data-zoom="fit" data-i18n="fit">Fit</button><button type="button" data-zoom="100" data-i18n="zoom100">100%</button></div><button type="button" class="btn" data-copy-png="1" data-i18n="copy_png">Copy PNG</button><button type="button" class="btn" data-save-png="MotorStarterLadder.png" data-i18n="save_png">Save PNG</button><a class="btn" download="MotorStarterLadder.svg" data-i18n="download_svg" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGNsYXNzPSJsb2dpYy1zdmcgZmJkLXN2ZyIgd2lkdGg9Ijc2MCIgaGVpZ2h0PSIxNzYiIHZpZXdCb3g9IjAgMCA3NjAgMTc2IiBkYXRhLW9yaWctdmlld2JveD0iMCAwIDc2MCAxNzYiIGRhdGEtb3JpZy1oZWlnaHQ9IjE3NiI+PHJlY3QgeD0iMCIgeT0iMCIgd2lkdGg9Ijc2MCIgaGVpZ2h0PSIxNzYiIGZpbGw9InZhcigtLXN2Zy1iZywgI0ZGRkZGRikiLz48ZyBjbGFzcz0ic3ZnLWhkciI+PHJlY3QgeD0iMCIgeT0iMCIgd2lkdGg9Ijc2MCIgaGVpZ2h0PSI0NCIgZmlsbD0idmFyKC0tc3ZnLWJveC1oZHIsICNFOEVERjMpIi8+PGxpbmUgeDE9IjAiIHkxPSI0NCIgeDI9Ijc2MCIgeTI9IjQ0IiBzdHJva2U9InZhcigtLXN2Zy1ib3gtc3Ryb2tlLCAjQ0JENUUxKSIgc3Ryb2tlLXdpZHRoPSIxIi8+PHRleHQgeD0iMTQiIHk9IjI3IiBmb250LWZhbWlseT0iJnF1b3Q7U2Vnb2UgVUkmcXVvdDssIHN5c3RlbS11aSwgLWFwcGxlLXN5c3RlbSwgQXJpYWwsIHNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iMTMiIGZvbnQtd2VpZ2h0PSI2MDAiIGZpbGw9InZhcigtLXN2Zy12YXItbGJsLCAjMUUyNDJCKSI+TW90b3JTdGFydGVyTGFkZGVyPC90ZXh0PjxyZWN0IHg9IjcwMiIgeT0iMTEiIHdpZHRoPSI0NCIgaGVpZ2h0PSIyMiIgcng9IjQiIGZpbGw9IiMyNTYzRUIiLz48dGV4dCB4PSI3MjQiIHk9IjI2IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBmb250LWZhbWlseT0iJnF1b3Q7U2Vnb2UgVUkmcXVvdDssIHN5c3RlbS11aSwgLWFwcGxlLXN5c3RlbSwgQXJpYWwsIHNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iMTEiIGZvbnQtd2VpZ2h0PSI3MDAiIGZpbGw9IiNGRkZGRkYiPkxBRDwvdGV4dD48L2c+PHJlY3QgeD0iMjQiIHk9IjY2IiB3aWR0aD0iNzEyIiBoZWlnaHQ9Ijg2IiByeD0iMCIgZmlsbD0idmFyKC0tc3ZnLWJveCwgI0ZGRkZGRikiIHN0cm9rZT0iIzUyNUQ2QiIgc3Ryb2tlLXdpZHRoPSIxLjUiLz48cmVjdCB4PSIyNCIgeT0iNjYiIHdpZHRoPSI2IiBoZWlnaHQ9Ijg2IiBmaWxsPSIjNTI1RDZCIi8+PHRleHQgeD0iNDYiIHk9IjEwMCIgZm9udC1mYW1pbHk9IiZxdW90O1NlZ29lIFVJJnF1b3Q7LCBzeXN0ZW0tdWksIC1hcHBsZS1zeXN0ZW0sIEFyaWFsLCBzYW5zLXNlcmlmIiBmb250LXNpemU9IjE0IiBmb250LXdlaWdodD0iNzAwIiBmaWxsPSJ2YXIoLS1zdmctdmFyLWxibCwgIzFFMjQyQikiPkxhZGRlciBydW5ncyBjb3VsZCBub3QgYmUgcmVjb25zdHJ1Y3RlZCBmcm9tIHRoZSBleHRyYWN0ZWQgd2lyaW5nPC90ZXh0Pjx0ZXh0IHg9IjQ2IiB5PSIxMjQiIGZvbnQtZmFtaWx5PSJ1aS1tb25vc3BhY2UsICZxdW90O0Nhc2NhZGlhIENvZGUmcXVvdDssICZxdW90O0pldEJyYWlucyBNb25vJnF1b3Q7LCBDb25zb2xhcywgbW9ub3NwYWNlIiBmb250LXNpemU9IjExLjUiIGZpbGw9InZhcigtLXN2Zy1waW4tbGJsLCAjNTI1RDZCKSI+Q29tcGxleCBuZXR3b3JrIChjdXQgY29ubmVjdG9ycywgZmVlZGJhY2ssIGFuYWxvZyBvciB1bnN1cHBvcnRlZCBibG9ja3MpLjwvdGV4dD48L3N2Zz4=">Download SVG</a></div></div><div class="svg-wrap svg-view-native"><svg xmlns="http://www.w3.org/2000/svg" class="logic-svg fbd-svg" width="760" height="176" viewBox="0 0 760 176" data-orig-viewbox="0 0 760 176" data-orig-height="176"><rect x="0" y="0" width="760" height="176" fill="var(--svg-bg, #FFFFFF)"/><g class="svg-hdr"><rect x="0" y="0" width="760" height="44" fill="var(--svg-box-hdr, #E8EDF3)"/><line x1="0" y1="44" x2="760" y2="44" stroke="var(--svg-box-stroke, #CBD5E1)" stroke-width="1"/><text x="14" y="27" font-family="&quot;Segoe UI&quot;, system-ui, -apple-system, Arial, sans-serif" font-size="13" font-weight="600" fill="var(--svg-var-lbl, #1E242B)">MotorStarterLadder</text><rect x="702" y="11" width="44" height="22" rx="4" fill="#2563EB"/><text x="724" y="26" text-anchor="middle" font-family="&quot;Segoe UI&quot;, system-ui, -apple-system, Arial, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF">LAD</text></g><rect x="24" y="66" width="712" height="86" rx="0" fill="var(--svg-box, #FFFFFF)" stroke="#525D6B" stroke-width="1.5"/><rect x="24" y="66" width="6" height="86" fill="#525D6B"/><text x="46" y="100" font-family="&quot;Segoe UI&quot;, system-ui, -apple-system, Arial, sans-serif" font-size="14" font-weight="700" fill="var(--svg-var-lbl, #1E242B)">Ladder rungs could not be reconstructed from the extracted wiring</text><text x="46" y="124" font-family="ui-monospace, &quot;Cascadia Code&quot;, &quot;JetBrains Mono&quot;, Consolas, monospace" font-size="11.5" fill="var(--svg-pin-lbl, #525D6B)">Complex network (cut connectors, feedback, analog or unsupported blocks).</text></svg></div><div class="svg-wrap svg-view-alt"><svg xmlns="http://www.w3.org/2000/svg" class="logic-svg fbd-svg" width="760" height="374" viewBox="0 0 760 374" data-orig-viewbox="0 0 760 374" data-orig-height="374"><rect x="0" y="0" width="760" height="374" fill="var(--svg-bg, #FFFFFF)"/><g class="svg-hdr"><rect x="0" y="0" width="760" height="44" fill="var(--svg-box-hdr, #E8EDF3)"/><line x1="0" y1="44" x2="760" y2="44" stroke="var(--svg-box-stroke, #CBD5E1)" stroke-width="1"/><text x="14" y="27" font-family="&quot;Segoe UI&quot;, system-ui, -apple-system, Arial, sans-serif" font-size="13" font-weight="600" fill="var(--svg-var-lbl, #1E242B)">MotorStarterLadder (derived FBD)</text><rect x="702" y="11" width="44" height="22" rx="4" fill="#2563EB"/><text x="724" y="26" text-anchor="middle" font-family="&quot;Segoe UI&quot;, system-ui, -apple-system, Arial, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF">FBD</text></g><g class="blk-node"><title>Q1 — StartBtn</title><rect x="48" y="76" width="124" height="74" rx="0" fill="var(--svg-box, #FFFFFF)" stroke="var(--svg-box-stroke, #525D6B)" stroke-width="1.5"/><rect x="48" y="76" width="124" height="20" rx="0" fill="var(--svg-box-hdr, #E2E8F0)" stroke="var(--svg-box-stroke, #525D6B)" stroke-width="1"/><text x="110" y="90" text-anchor="middle" font-family="ui-monospace, &quot;Cascadia Code&quot;, &quot;JetBrains Mono&quot;, Consolas, monospace" font-size="11" font-weight="700" fill="var(--svg-var-lbl, #1E242B)">Q1</text><text x="110" y="113" text-anchor="middle" font-family="ui-monospace, &quot;Cascadia Code&quot;, &quot;JetBrains Mono&quot;, Consolas, monospace" font-size="11" font-weight="600" fill="var(--svg-var-lbl, #1E242B)">StartBtn</text></g><g class="blk-node"><title>Q1 — StopInterlock</title><rect x="248" y="76" width="124" height="74" rx="0" fill="var(--svg-box, #FFFFFF)" stroke="var(--svg-box-stroke, #525D6B)" stroke-width="1.5"/><rect x="248" y="76" width="124" height="20" rx="0" fill="var(--svg-box-hdr, #E2E8F0)" stroke="var(--svg-box-stroke, #525D6B)" stroke-width="1"/><text x="310" y="90" text-anchor="middle" font-family="ui-monospace, &quot;Cascadia Code&quot;, &quot;JetBrains Mono&quot;, Consolas, monospace" font-size="11" font-weight="700" fill="var(--svg-var-lbl, #1E242B)">Q1</text><text x="310" y="113" text-anchor="middle" font-family="ui-monospace, &quot;Cascadia Code&quot;, &quot;JetBrains Mono&quot;, Consolas, monospace" font-size="11" font-weight="600" fill="var(--svg-var-lbl, #1E242B)">StopInterlock</text></g><g class="blk-node"><title>Q2 — OverloadReset</title><rect x="448" y="76" width="124" height="74" rx="0" fill="var(--svg-box, #FFFFFF)" stroke="var(--svg-box-stroke, #525D6B)" stroke-width="1.5"/><rect x="448" y="76" width="124" height="20" rx="0" fill="var(--svg-box-hdr, #E2E8F0)" stroke="var(--svg-box-stroke, #525D6B)" stroke-width="1"/><text x="510" y="90" text-anchor="middle" font-family="ui-monospace, &quot;Cascadia Code&quot;, &quot;JetBrains Mono&quot;, Consolas, monospace" font-size="11" font-weight="700" fill="var(--svg-var-lbl, #1E242B)">Q2</text><text x="510" y="113" text-anchor="middle" font-family="ui-monospace, &quot;Cascadia Code&quot;, &quot;JetBrains Mono&quot;, Consolas, monospace" font-size="11" font-weight="600" fill="var(--svg-var-lbl, #1E242B)">OverloadReset</text></g><g class="blk-node"><title>Q3 — RunLatch</title><rect x="48" y="210" width="124" height="74" rx="0" fill="var(--svg-box, #FFFFFF)" stroke="var(--svg-box-stroke, #525D6B)" stroke-width="1.5"/><rect x="48" y="210" width="124" height="20" rx="0" fill="var(--svg-box-hdr, #E2E8F0)" stroke="var(--svg-box-stroke, #525D6B)" stroke-width="1"/><text x="110" y="224" text-anchor="middle" font-family="ui-monospace, &quot;Cascadia Code&quot;, &quot;JetBrains Mono&quot;, Consolas, monospace" font-size="11" font-weight="700" fill="var(--svg-var-lbl, #1E242B)">Q3</text><text x="110" y="247" text-anchor="middle" font-family="ui-monospace, &quot;Cascadia Code&quot;, &quot;JetBrains Mono&quot;, Consolas, monospace" font-size="11" font-weight="600" fill="var(--svg-var-lbl, #1E242B)">RunLatch</text></g><text x="32" y="336" font-family="ui-monospace, &quot;Cascadia Code&quot;, &quot;JetBrains Mono&quot;, Consolas, monospace" font-size="10.5" fill="var(--svg-pin-lbl, #525D6B)">// Synthetic KOP/Ladder interlocking motor starter.</text></svg></div></div></div></div></section><section id="tab-symbols" class="panel"><div class="card"><div class="card-head" data-i18n="card_blocks">Blocks</div><table><thead><tr><th>ID</th><th>Opcode</th><th>Name</th><th>Comment</th></tr></thead><tbody><tr><td class="mono">I1</td><td class="mono">Q1</td><td>StartBtn</td><td></td></tr><tr><td class="mono">I2</td><td class="mono">Q1</td><td>StopInterlock</td><td></td></tr><tr><td class="mono">I3</td><td class="mono">Q2</td><td>OverloadReset</td><td></td></tr><tr><td class="mono">M1</td><td class="mono">Q3</td><td>RunLatch</td><td></td></tr></tbody></table></div><div class="card"><div class="card-head" data-i18n="card_messages">Message Texts (Plain)</div><table><thead><tr><th>Block</th><th>Text ID</th><th>Plain Text</th></tr></thead><tbody><tr><td colspan="3">No message texts.</td></tr></tbody></table></div><div class="card"><div class="card-head" data-i18n="card_vm">VM Mappings</div><table><thead><tr><th>Address</th><th>Length</th><th>Param Item</th></tr></thead><tbody><tr><td colspan="3">No VM mappings.</td></tr></tbody></table></div></section><section id="tab-xref" class="panel"><div class="card"><div class="card-head" data-i18n="card_xref">Cross-Reference (Wires &amp; Connections)</div><table><thead><tr><th>Source Block</th><th>Source Pin</th><th>Target Block</th><th>Target Pin</th><th>Negated</th><th>Kind</th></tr></thead><tbody><tr><td colspan="6">No connections extracted.</td></tr></tbody></table></div></section><section id="tab-lint" class="panel"><div class="kpi-row"><span class="kpi"><span data-i18n="kpi_format">Format</span>: LLD</span><span class="kpi"><span data-i18n="kpi_version">Version</span>: 8.2</span><span class="kpi"><span data-i18n="kpi_blocks">Blocks</span>: 4</span><span class="kpi"><span data-i18n="kpi_connections">Connections</span>: 0</span><span class="kpi"><span data-i18n="kpi_comments">Comments</span>: 1</span><span class="kpi"><span data-i18n="kpi_udfs">UDFs</span>: 0</span><span class="kpi"><span data-i18n="kpi_devices">Devices</span>: 0</span><span class="kpi"><span data-i18n="kpi_diagnostics">Diagnostics</span>: 0</span></div><div class="card"><div class="card-head" data-i18n="project_summary">Project Summary</div><table><tbody><tr><th data-i18n="lbl_hardware">Hardware</th><td class="mono">LOGO!8.2</td></tr><tr><th data-i18n="lbl_metadata_only">Metadata Only</th><td>False</td></tr><tr><th data-i18n="lbl_diagrams">Diagrams</th><td class="num">1</td></tr><tr><th data-i18n="lbl_vm_mappings">VM Mappings</th><td class="num">0</td></tr></tbody></table></div><div class="card"><div class="card-head" data-i18n="card_diagnostics">Diagnostics &amp; Lint</div><table><thead><tr><th>Severity</th><th>Code</th><th>Message</th><th>Location</th></tr></thead><tbody><tr><td colspan="4">No diagnostics emitted.</td></tr></tbody></table></div></section><section id="tab-hardware" class="panel"><div class="card"><div class="card-head"><span data-i18n="card_hw">DEVICES &amp; MODULES</span><a class="btn btn-primary" download="hardware.csv" data-i18n="download_csv" href="data:text/csv;base64,TmFtZSxNb2RlbCxDYXRlZ29yeSxBZGRyZXNzLERldGFpbHMNCm1vdG9yX3N0YXJ0ZXJfa29wLmxsZCxMT0dPITguMixDUFUsLSxGb3JtYXQ6IExMRA0K">Download hardware.csv</a></div><table><thead><tr><th>Name</th><th>Model</th><th>Category</th><th>Address</th><th>Details</th></tr></thead><tbody><tr><td class="mono">motor_starter_kop.lld</td><td class="mono">LOGO!8.2</td><td><span class="badge">CPU</span></td><td class="mono num">-</td><td>Format LLD</td></tr></tbody></table></div></section><section id="tab-export" class="panel"><div class="card"><div class="card-head"><span class="mono">dossier.json</span><a class="btn btn-primary" download="dossier.json" data-i18n="download_json" href="data:application/json;base64,ewogICJwYXRoIjogIm1vdG9yX3N0YXJ0ZXJfa29wLmxsZCIsCiAgImZvcm1hdF9pZCI6ICJsbGQiLAogICJtZXRhZGF0YV9vbmx5IjogZmFsc2UsCiAgInZlcnNpb24iOiB7CiAgICAibWFqb3IiOiA4LAogICAgIm1pbm9yIjogMiwKICAgICJidWlsZCI6ICIiLAogICAgInJldmlzaW9uIjogIiIsCiAgICAiYnVpbGRfdGltZSI6ICIiLAogICAgInpvb21fcGVyY2VudCI6IDEwMCwKICAgICJmaWd1cmVfY291bnQiOiA0CiAgfSwKICAiaGFyZHdhcmUiOiAiTE9HTyE4LjIiLAogICJjb3VudHMiOiB7CiAgICAiZGlhZ3JhbXMiOiAxLAogICAgImJsb2NrcyI6IDQsCiAgICAiY29ubmVjdGlvbnMiOiAwLAogICAgImNvbW1lbnRzIjogMSwKICAgICJ2bV9tYXBwaW5ncyI6IDAsCiAgICAidWRmcyI6IDAsCiAgICAibmV0d29ya19kZXZpY2VzIjogMCwKICAgICJkaWFnbm9zdGljcyI6IDAKICB9LAogICJkaWFnbm9zdGljcyI6IFtdLAogICJkaWFncmFtcyI6IFsKICAgIHsKICAgICAgImtpbmQiOiAia29wIiwKICAgICAgIm5hbWUiOiAiTW90b3JTdGFydGVyTGFkZGVyIiwKICAgICAgImJsb2NrcyI6IFsKICAgICAgICB7CiAgICAgICAgICAiaWQiOiAiSTEiLAogICAgICAgICAgIm9wY29kZSI6ICJRMSIsCiAgICAgICAgICAibmFtZSI6ICJTdGFydEJ0biIsCiAgICAgICAgICAiY29tbWVudCI6ICIiLAogICAgICAgICAgInBvc2l0aW9uIjogbnVsbCwKICAgICAgICAgICJwYXJhbXMiOiB7fQogICAgICAgIH0sCiAgICAgICAgewogICAgICAgICAgImlkIjogIkkyIiwKICAgICAgICAgICJvcGNvZGUiOiAiUTEiLAogICAgICAgICAgIm5hbWUiOiAiU3RvcEludGVybG9jayIsCiAgICAgICAgICAiY29tbWVudCI6ICIiLAogICAgICAgICAgInBvc2l0aW9uIjogbnVsbCwKICAgICAgICAgICJwYXJhbXMiOiB7fQogICAgICAgIH0sCiAgICAgICAgewogICAgICAgICAgImlkIjogIkkzIiwKICAgICAgICAgICJvcGNvZGUiOiAiUTIiLAogICAgICAgICAgIm5hbWUiOiAiT3ZlcmxvYWRSZXNldCIsCiAgICAgICAgICAiY29tbWVudCI6ICIiLAogICAgICAgICAgInBvc2l0aW9uIjogbnVsbCwKICAgICAgICAgICJwYXJhbXMiOiB7fQogICAgICAgIH0sCiAgICAgICAgewogICAgICAgICAgImlkIjogIk0xIiwKICAgICAgICAgICJvcGNvZGUiOiAiUTMiLAogICAgICAgICAgIm5hbWUiOiAiUnVuTGF0Y2giLAogICAgICAgICAgImNvbW1lbnQiOiAiIiwKICAgICAgICAgICJwb3NpdGlvbiI6IG51bGwsCiAgICAgICAgICAicGFyYW1zIjoge30KICAgICAgICB9CiAgICAgIF0sCiAgICAgICJjb25uZWN0aW9ucyI6IFtdLAogICAgICAiY29tbWVudHMiOiBbCiAgICAgICAgewogICAgICAgICAgInRleHQiOiAiU3ludGhldGljIEtPUC9MYWRkZXIgaW50ZXJsb2NraW5nIG1vdG9yIHN0YXJ0ZXIuIiwKICAgICAgICAgICJwb3NpdGlvbiI6IG51bGwKICAgICAgICB9CiAgICAgIF0sCiAgICAgICJjdXRfY29ubmVjdG9ycyI6IFtdLAogICAgICAicG93ZXJfcmFpbHMiOiBbCiAgICAgICAgewogICAgICAgICAgImtpbmQiOiAiTGVmdFBvd2VyUmFpbEZpZ3VyZSIsCiAgICAgICAgICAicG9zaXRpb24iOiB7CiAgICAgICAgICAgICJ4IjogMjQsCiAgICAgICAgICAgICJ5IjogNDAKICAgICAgICAgIH0KICAgICAgICB9CiAgICAgIF0sCiAgICAgICJ0aW1lcnMiOiBbXSwKICAgICAgImNvdW50ZXJzIjogW10sCiAgICAgICJwaWRzIjogW10sCiAgICAgICJtZXNzYWdlcyI6IFtdCiAgICB9CiAgXSwKICAidWRmcyI6IFtdLAogICJuZXR3b3JrX2RldmljZXMiOiBbXSwKICAibmV0d29ya19jb25uZWN0b3JzIjogW10sCiAgInNldHRpbmdzIjogewogICAgIkRyYXdpbmdQcm9wZXJ0aWVzLmZQYXNzd29yZCI6ICI8bm9uZT4iCiAgfSwKICAidm1fbWFwcGluZ3MiOiBbXSwKICAiaGlzdG9yeSI6IFtdCn0=">Download JSON</a></div><pre class="code-well">{
+</style></head><body><script>try{if(window.self!==window.top){document.documentElement.setAttribute("data-embedded","true");}else{var _t=localStorage.getItem("open_zba_theme");if(_t==="dark"||_t==="light")document.documentElement.setAttribute("data-theme",_t);var _l=localStorage.getItem("open_zba_layout");if(_l==="compact"||_l==="classic")document.documentElement.setAttribute("data-layout",_l);}}catch(e){}</script><header class="top-header"><div class="brand"><h1>motor_starter_kop</h1><div class="meta"><span data-i18n="dossier_meta">open-zba ISA-101 Dossier</span> &middot; LOGO!Soft Comfort v8.2 &middot; LOGO!8.2</div></div><div class="kpis" id="kpi-bar"><span class="kpi">4 <span data-i18n="kpi_blocks_lbl">Blocks</span></span><span class="kpi">4 <span data-i18n="kpi_symbols_lbl">Symbols</span></span><span class="kpi">0 <span data-i18n="kpi_wires_lbl">Wires</span></span><span class="kpi sev-error">! 0 <span data-i18n="kpi_errors_lbl">Errors</span></span><span class="kpi sev-warn">&#9650; 0 <span data-i18n="kpi_warnings_lbl">Warnings</span></span><span class="kpi sev-info">&#9670; 0 <span data-i18n="kpi_info_lbl">Info</span></span></div><div class="header-right"><div class="header-controls"><div class="seg"><button type="button" class="active" data-set-layout="classic" data-i18n="classic">Classic</button><button type="button" data-set-layout="compact" data-i18n="compact">Compact</button></div><div class="seg"><button type="button" class="active" data-set-lang="en">EN</button><button type="button" data-set-lang="es">ES</button></div><button type="button" id="theme-toggle" class="btn" data-i18n="theme">Toggle Theme</button></div></div></header><nav class="tab-bar"><button type="button" class="tab-btn active" data-tab="tab-blocks"><span data-i18n="tab_blocks">Blocks &amp; Diagrams</span> (1)</button><button type="button" class="tab-btn" data-tab="tab-symbols"><span data-i18n="tab_symbols">Symbol Table</span> (4)</button><button type="button" class="tab-btn" data-tab="tab-xref"><span data-i18n="tab_xref">Cross-Reference</span> (0)</button><button type="button" class="tab-btn" data-tab="tab-lint"><span data-i18n="tab_lint">Lint</span> (0)</button><button type="button" class="tab-btn" data-tab="tab-hardware"><span data-i18n="tab_hardware">Hardware</span> (1)</button><button type="button" class="tab-btn" data-tab="tab-export"><span data-i18n="tab_export">Export</span></button></nav><main class="workspace"><section id="tab-blocks" class="panel active"><div class="be-layout"><aside class="block-explorer" aria-label="Block Explorer"><div class="be-title" data-i18n="be_title">BLOCK EXPLORER</div><div class="be-filter-wrap"><input type="search" id="be-filter" class="be-filter" placeholder="Filter blocks..." data-i18n-placeholder="be_filter"/></div><div class="be-list"><div class="be-group-lbl" data-i18n="be_diagrams">Diagrams</div><button type="button" class="be-item active" data-target-card="diag-card-1" data-search="lad motorstarterladder motorstarterladder.svg"><span class="be-name">MotorStarterLadder</span><span class="be-badge">LAD</span></button><div class="be-group-lbl" data-i18n="be_blocks">Blocks</div><button type="button" class="be-item" data-search="q1 i1 startbtn " data-detail="Q1 I1 — StartBtn"><span class="be-name">StartBtn</span><span class="be-badge">Q1</span></button><button type="button" class="be-item" data-search="q1 i2 stopinterlock " data-detail="Q1 I2 — StopInterlock"><span class="be-name">StopInterlock</span><span class="be-badge">Q1</span></button><button type="button" class="be-item" data-search="q2 i3 overloadreset " data-detail="Q2 I3 — OverloadReset"><span class="be-name">OverloadReset</span><span class="be-badge">Q2</span></button><button type="button" class="be-item" data-search="q3 m1 runlatch " data-detail="Q3 M1 — RunLatch"><span class="be-name">RunLatch</span><span class="be-badge">Q3</span></button></div></aside><div class="viewer-pane"><div id="be-detail" class="be-detail" role="status"></div><div class="card" id="diag-card-1"><div class="card-head"><span class="mono">MotorStarterLadder</span><div class="card-actions"><div class="seg"><button type="button" class="active" data-toggle-view="native">LAD</button><button type="button" data-toggle-view="alt">FBD</button></div><div class="seg"><button type="button" class="active" data-zoom="fit" data-i18n="fit">Fit</button><button type="button" data-zoom="100" data-i18n="zoom100">100%</button></div><button type="button" class="btn" data-copy-png="1" data-i18n="copy_png">Copy PNG</button><button type="button" class="btn" data-save-png="MotorStarterLadder.png" data-i18n="save_png">Save PNG</button><a class="btn" download="MotorStarterLadder.svg" data-i18n="download_svg" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGNsYXNzPSJsb2dpYy1zdmcgZmJkLXN2ZyIgd2lkdGg9Ijc2MCIgaGVpZ2h0PSIxNzYiIHZpZXdCb3g9IjAgMCA3NjAgMTc2IiBkYXRhLW9yaWctdmlld2JveD0iMCAwIDc2MCAxNzYiIGRhdGEtb3JpZy1oZWlnaHQ9IjE3NiI+PHJlY3QgeD0iMCIgeT0iMCIgd2lkdGg9Ijc2MCIgaGVpZ2h0PSIxNzYiIGZpbGw9InZhcigtLXN2Zy1iZywgI0ZGRkZGRikiLz48ZyBjbGFzcz0ic3ZnLWhkciI+PHJlY3QgeD0iMCIgeT0iMCIgd2lkdGg9Ijc2MCIgaGVpZ2h0PSI0NCIgZmlsbD0idmFyKC0tc3ZnLWJveC1oZHIsICNFOEVERjMpIi8+PGxpbmUgeDE9IjAiIHkxPSI0NCIgeDI9Ijc2MCIgeTI9IjQ0IiBzdHJva2U9InZhcigtLXN2Zy1ib3gtc3Ryb2tlLCAjQ0JENUUxKSIgc3Ryb2tlLXdpZHRoPSIxIi8+PHRleHQgeD0iMTQiIHk9IjI3IiBmb250LWZhbWlseT0iJnF1b3Q7U2Vnb2UgVUkmcXVvdDssIHN5c3RlbS11aSwgLWFwcGxlLXN5c3RlbSwgQXJpYWwsIHNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iMTMiIGZvbnQtd2VpZ2h0PSI2MDAiIGZpbGw9InZhcigtLXN2Zy12YXItbGJsLCAjMUUyNDJCKSI+TW90b3JTdGFydGVyTGFkZGVyPC90ZXh0PjxyZWN0IHg9IjcwMiIgeT0iMTEiIHdpZHRoPSI0NCIgaGVpZ2h0PSIyMiIgcng9IjQiIGZpbGw9IiMyNTYzRUIiLz48dGV4dCB4PSI3MjQiIHk9IjI2IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBmb250LWZhbWlseT0iJnF1b3Q7U2Vnb2UgVUkmcXVvdDssIHN5c3RlbS11aSwgLWFwcGxlLXN5c3RlbSwgQXJpYWwsIHNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iMTEiIGZvbnQtd2VpZ2h0PSI3MDAiIGZpbGw9IiNGRkZGRkYiPkxBRDwvdGV4dD48L2c+PHJlY3QgeD0iMjQiIHk9IjY2IiB3aWR0aD0iNzEyIiBoZWlnaHQ9Ijg2IiByeD0iMCIgZmlsbD0idmFyKC0tc3ZnLWJveCwgI0ZGRkZGRikiIHN0cm9rZT0iIzUyNUQ2QiIgc3Ryb2tlLXdpZHRoPSIxLjUiLz48cmVjdCB4PSIyNCIgeT0iNjYiIHdpZHRoPSI2IiBoZWlnaHQ9Ijg2IiBmaWxsPSIjNTI1RDZCIi8+PHRleHQgeD0iNDYiIHk9IjEwMCIgZm9udC1mYW1pbHk9IiZxdW90O1NlZ29lIFVJJnF1b3Q7LCBzeXN0ZW0tdWksIC1hcHBsZS1zeXN0ZW0sIEFyaWFsLCBzYW5zLXNlcmlmIiBmb250LXNpemU9IjE0IiBmb250LXdlaWdodD0iNzAwIiBmaWxsPSJ2YXIoLS1zdmctdmFyLWxibCwgIzFFMjQyQikiPkxhZGRlciBydW5ncyBjb3VsZCBub3QgYmUgcmVjb25zdHJ1Y3RlZCBmcm9tIHRoZSBleHRyYWN0ZWQgd2lyaW5nPC90ZXh0Pjx0ZXh0IHg9IjQ2IiB5PSIxMjQiIGZvbnQtZmFtaWx5PSJ1aS1tb25vc3BhY2UsICZxdW90O0Nhc2NhZGlhIENvZGUmcXVvdDssICZxdW90O0pldEJyYWlucyBNb25vJnF1b3Q7LCBDb25zb2xhcywgbW9ub3NwYWNlIiBmb250LXNpemU9IjExLjUiIGZpbGw9InZhcigtLXN2Zy1waW4tbGJsLCAjNTI1RDZCKSI+Q29tcGxleCBuZXR3b3JrIChjdXQgY29ubmVjdG9ycywgZmVlZGJhY2ssIGFuYWxvZyBvciB1bnN1cHBvcnRlZCBibG9ja3MpLjwvdGV4dD48L3N2Zz4=">Download SVG</a></div></div><div class="svg-wrap svg-view-native"><svg xmlns="http://www.w3.org/2000/svg" class="logic-svg fbd-svg" width="760" height="176" viewBox="0 0 760 176" data-orig-viewbox="0 0 760 176" data-orig-height="176"><rect x="0" y="0" width="760" height="176" fill="var(--svg-bg, #FFFFFF)"/><g class="svg-hdr"><rect x="0" y="0" width="760" height="44" fill="var(--svg-box-hdr, #E8EDF3)"/><line x1="0" y1="44" x2="760" y2="44" stroke="var(--svg-box-stroke, #CBD5E1)" stroke-width="1"/><text x="14" y="27" font-family="&quot;Segoe UI&quot;, system-ui, -apple-system, Arial, sans-serif" font-size="13" font-weight="600" fill="var(--svg-var-lbl, #1E242B)">MotorStarterLadder</text><rect x="702" y="11" width="44" height="22" rx="4" fill="#2563EB"/><text x="724" y="26" text-anchor="middle" font-family="&quot;Segoe UI&quot;, system-ui, -apple-system, Arial, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF">LAD</text></g><rect x="24" y="66" width="712" height="86" rx="0" fill="var(--svg-box, #FFFFFF)" stroke="#525D6B" stroke-width="1.5"/><rect x="24" y="66" width="6" height="86" fill="#525D6B"/><text x="46" y="100" font-family="&quot;Segoe UI&quot;, system-ui, -apple-system, Arial, sans-serif" font-size="14" font-weight="700" fill="var(--svg-var-lbl, #1E242B)">Ladder rungs could not be reconstructed from the extracted wiring</text><text x="46" y="124" font-family="ui-monospace, &quot;Cascadia Code&quot;, &quot;JetBrains Mono&quot;, Consolas, monospace" font-size="11.5" fill="var(--svg-pin-lbl, #525D6B)">Complex network (cut connectors, feedback, analog or unsupported blocks).</text></svg></div><div class="svg-wrap svg-view-alt"><svg xmlns="http://www.w3.org/2000/svg" class="logic-svg fbd-svg" width="760" height="374" viewBox="0 0 760 374" data-orig-viewbox="0 0 760 374" data-orig-height="374"><rect x="0" y="0" width="760" height="374" fill="var(--svg-bg, #FFFFFF)"/><g class="svg-hdr"><rect x="0" y="0" width="760" height="44" fill="var(--svg-box-hdr, #E8EDF3)"/><line x1="0" y1="44" x2="760" y2="44" stroke="var(--svg-box-stroke, #CBD5E1)" stroke-width="1"/><text x="14" y="27" font-family="&quot;Segoe UI&quot;, system-ui, -apple-system, Arial, sans-serif" font-size="13" font-weight="600" fill="var(--svg-var-lbl, #1E242B)">MotorStarterLadder (derived FBD)</text><rect x="702" y="11" width="44" height="22" rx="4" fill="#2563EB"/><text x="724" y="26" text-anchor="middle" font-family="&quot;Segoe UI&quot;, system-ui, -apple-system, Arial, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF">FBD</text></g><g class="blk-node"><title>Q1 — StartBtn</title><rect x="48" y="76" width="124" height="74" rx="0" fill="var(--svg-box, #FFFFFF)" stroke="var(--svg-box-stroke, #525D6B)" stroke-width="1.5"/><rect x="48" y="76" width="124" height="20" rx="0" fill="var(--svg-box-hdr, #E2E8F0)" stroke="var(--svg-box-stroke, #525D6B)" stroke-width="1"/><text x="110" y="90" text-anchor="middle" font-family="ui-monospace, &quot;Cascadia Code&quot;, &quot;JetBrains Mono&quot;, Consolas, monospace" font-size="11" font-weight="700" fill="var(--svg-var-lbl, #1E242B)">Q1</text><text x="110" y="113" text-anchor="middle" font-family="ui-monospace, &quot;Cascadia Code&quot;, &quot;JetBrains Mono&quot;, Consolas, monospace" font-size="11" font-weight="600" fill="var(--svg-var-lbl, #1E242B)">StartBtn</text></g><g class="blk-node"><title>Q1 — StopInterlock</title><rect x="248" y="76" width="124" height="74" rx="0" fill="var(--svg-box, #FFFFFF)" stroke="var(--svg-box-stroke, #525D6B)" stroke-width="1.5"/><rect x="248" y="76" width="124" height="20" rx="0" fill="var(--svg-box-hdr, #E2E8F0)" stroke="var(--svg-box-stroke, #525D6B)" stroke-width="1"/><text x="310" y="90" text-anchor="middle" font-family="ui-monospace, &quot;Cascadia Code&quot;, &quot;JetBrains Mono&quot;, Consolas, monospace" font-size="11" font-weight="700" fill="var(--svg-var-lbl, #1E242B)">Q1</text><text x="310" y="113" text-anchor="middle" font-family="ui-monospace, &quot;Cascadia Code&quot;, &quot;JetBrains Mono&quot;, Consolas, monospace" font-size="11" font-weight="600" fill="var(--svg-var-lbl, #1E242B)">StopInterlock</text></g><g class="blk-node"><title>Q2 — OverloadReset</title><rect x="448" y="76" width="124" height="74" rx="0" fill="var(--svg-box, #FFFFFF)" stroke="var(--svg-box-stroke, #525D6B)" stroke-width="1.5"/><rect x="448" y="76" width="124" height="20" rx="0" fill="var(--svg-box-hdr, #E2E8F0)" stroke="var(--svg-box-stroke, #525D6B)" stroke-width="1"/><text x="510" y="90" text-anchor="middle" font-family="ui-monospace, &quot;Cascadia Code&quot;, &quot;JetBrains Mono&quot;, Consolas, monospace" font-size="11" font-weight="700" fill="var(--svg-var-lbl, #1E242B)">Q2</text><text x="510" y="113" text-anchor="middle" font-family="ui-monospace, &quot;Cascadia Code&quot;, &quot;JetBrains Mono&quot;, Consolas, monospace" font-size="11" font-weight="600" fill="var(--svg-var-lbl, #1E242B)">OverloadReset</text></g><g class="blk-node"><title>Q3 — RunLatch</title><rect x="48" y="210" width="124" height="74" rx="0" fill="var(--svg-box, #FFFFFF)" stroke="var(--svg-box-stroke, #525D6B)" stroke-width="1.5"/><rect x="48" y="210" width="124" height="20" rx="0" fill="var(--svg-box-hdr, #E2E8F0)" stroke="var(--svg-box-stroke, #525D6B)" stroke-width="1"/><text x="110" y="224" text-anchor="middle" font-family="ui-monospace, &quot;Cascadia Code&quot;, &quot;JetBrains Mono&quot;, Consolas, monospace" font-size="11" font-weight="700" fill="var(--svg-var-lbl, #1E242B)">Q3</text><text x="110" y="247" text-anchor="middle" font-family="ui-monospace, &quot;Cascadia Code&quot;, &quot;JetBrains Mono&quot;, Consolas, monospace" font-size="11" font-weight="600" fill="var(--svg-var-lbl, #1E242B)">RunLatch</text></g><text x="32" y="336" font-family="ui-monospace, &quot;Cascadia Code&quot;, &quot;JetBrains Mono&quot;, Consolas, monospace" font-size="10.5" fill="var(--svg-pin-lbl, #525D6B)">// Synthetic KOP/Ladder interlocking motor starter.</text></svg></div></div></div></div></section><section id="tab-symbols" class="panel"><div class="card"><div class="card-head" data-i18n="card_blocks">Blocks</div><table><thead><tr><th>ID</th><th>Opcode</th><th>Name</th><th>Comment</th></tr></thead><tbody><tr><td class="mono">I1</td><td class="mono">Q1</td><td>StartBtn</td><td></td></tr><tr><td class="mono">I2</td><td class="mono">Q1</td><td>StopInterlock</td><td></td></tr><tr><td class="mono">I3</td><td class="mono">Q2</td><td>OverloadReset</td><td></td></tr><tr><td class="mono">M1</td><td class="mono">Q3</td><td>RunLatch</td><td></td></tr></tbody></table></div><div class="card"><div class="card-head" data-i18n="card_messages">Message Texts (Plain)</div><table><thead><tr><th>Block</th><th>Text ID</th><th>Plain Text</th></tr></thead><tbody><tr><td colspan="3">No message texts.</td></tr></tbody></table></div><div class="card"><div class="card-head" data-i18n="card_vm">VM Mappings</div><table><thead><tr><th>Address</th><th>Length</th><th>Param Item</th></tr></thead><tbody><tr><td colspan="3">No VM mappings.</td></tr></tbody></table></div></section><section id="tab-xref" class="panel"><div class="card"><div class="card-head" data-i18n="card_xref">Cross-Reference (Wires &amp; Connections)</div><table><thead><tr><th>Source Block</th><th>Source Pin</th><th>Target Block</th><th>Target Pin</th><th>Negated</th><th>Kind</th></tr></thead><tbody><tr><td colspan="6">No connections extracted.</td></tr></tbody></table></div></section><section id="tab-lint" class="panel"><div class="kpi-row"><span class="kpi"><span data-i18n="kpi_format">Format</span>: LLD</span><span class="kpi"><span data-i18n="kpi_version">Version</span>: 8.2</span><span class="kpi"><span data-i18n="kpi_blocks">Blocks</span>: 4</span><span class="kpi"><span data-i18n="kpi_connections">Connections</span>: 0</span><span class="kpi"><span data-i18n="kpi_comments">Comments</span>: 1</span><span class="kpi"><span data-i18n="kpi_udfs">UDFs</span>: 0</span><span class="kpi"><span data-i18n="kpi_devices">Devices</span>: 0</span><span class="kpi"><span data-i18n="kpi_diagnostics">Diagnostics</span>: 0</span></div><div class="card"><div class="card-head" data-i18n="project_summary">Project Summary</div><table><tbody><tr><th data-i18n="lbl_hardware">Hardware</th><td class="mono">LOGO!8.2</td></tr><tr><th data-i18n="lbl_metadata_only">Metadata Only</th><td>False</td></tr><tr><th data-i18n="lbl_diagrams">Diagrams</th><td class="num">1</td></tr><tr><th data-i18n="lbl_vm_mappings">VM Mappings</th><td class="num">0</td></tr></tbody></table></div><div class="card"><div class="card-head" data-i18n="card_diagnostics">Diagnostics &amp; Lint</div><table><thead><tr><th>Severity</th><th>Code</th><th>Message</th><th>Location</th></tr></thead><tbody><tr><td colspan="4">No diagnostics emitted.</td></tr></tbody></table></div></section><section id="tab-hardware" class="panel"><div class="card"><div class="card-head"><span data-i18n="card_hw">DEVICES &amp; MODULES</span><a class="btn btn-primary" download="hardware.csv" data-i18n="download_csv" href="data:text/csv;base64,TmFtZSxNb2RlbCxDYXRlZ29yeSxBZGRyZXNzLERldGFpbHMNCm1vdG9yX3N0YXJ0ZXJfa29wLmxsZCxMT0dPITguMixDUFUsLSxGb3JtYXQ6IExMRA0K">Download hardware.csv</a></div><table><thead><tr><th>Name</th><th>Model</th><th>Category</th><th>Address</th><th>Details</th></tr></thead><tbody><tr><td class="mono">motor_starter_kop.lld</td><td class="mono">LOGO!8.2</td><td><span class="badge">CPU</span></td><td class="mono num">-</td><td>Format LLD</td></tr></tbody></table></div></section><section id="tab-export" class="panel"><div class="card"><div class="card-head"><span class="mono">dossier.json</span><a class="btn btn-primary" download="dossier.json" data-i18n="download_json" href="data:application/json;base64,ewogICJwYXRoIjogIm1vdG9yX3N0YXJ0ZXJfa29wLmxsZCIsCiAgImZvcm1hdF9pZCI6ICJsbGQiLAogICJtZXRhZGF0YV9vbmx5IjogZmFsc2UsCiAgInZlcnNpb24iOiB7CiAgICAibWFqb3IiOiA4LAogICAgIm1pbm9yIjogMiwKICAgICJidWlsZCI6ICIiLAogICAgInJldmlzaW9uIjogIiIsCiAgICAiYnVpbGRfdGltZSI6ICIiLAogICAgInpvb21fcGVyY2VudCI6IDEwMCwKICAgICJmaWd1cmVfY291bnQiOiA0CiAgfSwKICAiaGFyZHdhcmUiOiAiTE9HTyE4LjIiLAogICJjb3VudHMiOiB7CiAgICAiZGlhZ3JhbXMiOiAxLAogICAgImJsb2NrcyI6IDQsCiAgICAiY29ubmVjdGlvbnMiOiAwLAogICAgImNvbW1lbnRzIjogMSwKICAgICJ2bV9tYXBwaW5ncyI6IDAsCiAgICAidWRmcyI6IDAsCiAgICAibmV0d29ya19kZXZpY2VzIjogMCwKICAgICJkaWFnbm9zdGljcyI6IDAKICB9LAogICJkaWFnbm9zdGljcyI6IFtdLAogICJkaWFncmFtcyI6IFsKICAgIHsKICAgICAgImtpbmQiOiAia29wIiwKICAgICAgIm5hbWUiOiAiTW90b3JTdGFydGVyTGFkZGVyIiwKICAgICAgImJsb2NrcyI6IFsKICAgICAgICB7CiAgICAgICAgICAiaWQiOiAiSTEiLAogICAgICAgICAgIm9wY29kZSI6ICJRMSIsCiAgICAgICAgICAibmFtZSI6ICJTdGFydEJ0biIsCiAgICAgICAgICAiY29tbWVudCI6ICIiLAogICAgICAgICAgInBvc2l0aW9uIjogbnVsbCwKICAgICAgICAgICJwYXJhbXMiOiB7fQogICAgICAgIH0sCiAgICAgICAgewogICAgICAgICAgImlkIjogIkkyIiwKICAgICAgICAgICJvcGNvZGUiOiAiUTEiLAogICAgICAgICAgIm5hbWUiOiAiU3RvcEludGVybG9jayIsCiAgICAgICAgICAiY29tbWVudCI6ICIiLAogICAgICAgICAgInBvc2l0aW9uIjogbnVsbCwKICAgICAgICAgICJwYXJhbXMiOiB7fQogICAgICAgIH0sCiAgICAgICAgewogICAgICAgICAgImlkIjogIkkzIiwKICAgICAgICAgICJvcGNvZGUiOiAiUTIiLAogICAgICAgICAgIm5hbWUiOiAiT3ZlcmxvYWRSZXNldCIsCiAgICAgICAgICAiY29tbWVudCI6ICIiLAogICAgICAgICAgInBvc2l0aW9uIjogbnVsbCwKICAgICAgICAgICJwYXJhbXMiOiB7fQogICAgICAgIH0sCiAgICAgICAgewogICAgICAgICAgImlkIjogIk0xIiwKICAgICAgICAgICJvcGNvZGUiOiAiUTMiLAogICAgICAgICAgIm5hbWUiOiAiUnVuTGF0Y2giLAogICAgICAgICAgImNvbW1lbnQiOiAiIiwKICAgICAgICAgICJwb3NpdGlvbiI6IG51bGwsCiAgICAgICAgICAicGFyYW1zIjoge30KICAgICAgICB9CiAgICAgIF0sCiAgICAgICJjb25uZWN0aW9ucyI6IFtdLAogICAgICAiY29tbWVudHMiOiBbCiAgICAgICAgewogICAgICAgICAgInRleHQiOiAiU3ludGhldGljIEtPUC9MYWRkZXIgaW50ZXJsb2NraW5nIG1vdG9yIHN0YXJ0ZXIuIiwKICAgICAgICAgICJwb3NpdGlvbiI6IG51bGwKICAgICAgICB9CiAgICAgIF0sCiAgICAgICJjdXRfY29ubmVjdG9ycyI6IFtdLAogICAgICAicG93ZXJfcmFpbHMiOiBbCiAgICAgICAgewogICAgICAgICAgImtpbmQiOiAiTGVmdFBvd2VyUmFpbEZpZ3VyZSIsCiAgICAgICAgICAicG9zaXRpb24iOiB7CiAgICAgICAgICAgICJ4IjogMjQsCiAgICAgICAgICAgICJ5IjogNDAKICAgICAgICAgIH0KICAgICAgICB9CiAgICAgIF0sCiAgICAgICJ0aW1lcnMiOiBbXSwKICAgICAgImNvdW50ZXJzIjogW10sCiAgICAgICJwaWRzIjogW10sCiAgICAgICJtZXNzYWdlcyI6IFtdCiAgICB9CiAgXSwKICAidWRmcyI6IFtdLAogICJuZXR3b3JrX2RldmljZXMiOiBbXSwKICAibmV0d29ya19jb25uZWN0b3JzIjogW10sCiAgInNldHRpbmdzIjogewogICAgIkRyYXdpbmdQcm9wZXJ0aWVzLmZQYXNzd29yZCI6ICI8bm9uZT4iCiAgfSwKICAidm1fbWFwcGluZ3MiOiBbXSwKICAiaGlzdG9yeSI6IFtdCn0=">Download JSON</a></div><pre class="code-well">{
   &quot;path&quot;: &quot;motor_starter_kop.lld&quot;,
   &quot;format_id&quot;: &quot;lld&quot;,
   &quot;metadata_only&quot;: false,
@@ -336,9 +447,112 @@ pre.code-well {
   },
   &quot;vm_mappings&quot;: [],
   &quot;history&quot;: []
-}</pre></div><div class="card"><div class="card-head" data-i18n="card_settings">Settings (Redacted)</div><table><thead><tr><th>Key</th><th>Value</th></tr></thead><tbody><tr><td class="mono">DrawingProperties.fPassword</td><td class="mono">&lt;none&gt;</td></tr></tbody></table></div><div class="card"><div class="card-head" data-i18n="card_history">Drawing History</div><table><thead><tr><th>Author</th><th>Date</th><th>Comment</th></tr></thead><tbody><tr><td colspan="3">No drawing history recorded.</td></tr></tbody></table></div></section></main><footer class="footer">open-loguito / open-zba · Clean-room MIT offline inspector · Not affiliated with Siemens AG · Credentials redacted to &lt;set&gt;/&lt;none&gt;.</footer><script>
+}</pre></div><div class="card"><div class="card-head" data-i18n="card_settings">Settings (Redacted)</div><table><thead><tr><th>Key</th><th>Value</th></tr></thead><tbody><tr><td class="mono">DrawingProperties.fPassword</td><td class="mono">&lt;none&gt;</td></tr></tbody></table></div><div class="card"><div class="card-head" data-i18n="card_history">Drawing History</div><table><thead><tr><th>Author</th><th>Date</th><th>Comment</th></tr></thead><tbody><tr><td colspan="3">No drawing history recorded.</td></tr></tbody></table></div></section></main><div class="compact-shell" id="compact-shell"><aside class="compact-sidebar"><div><div class="compact-brand-title">motor_starter_kop</div><div class="compact-brand-sub">open-zba &middot; LOGO!Soft Comfort v8.2</div></div><nav class="compact-nav" id="compact-nav"><a href="#compact-overview" data-i18n="nav_overview">Overview</a><a href="#compact-blocks"><span data-i18n="tab_blocks">Blocks &amp; Diagrams</span> (1)</a><a href="#compact-symbols"><span data-i18n="tab_symbols">Symbol Table</span> (4)</a><a href="#compact-xref"><span data-i18n="tab_xref">Cross-Reference</span> (0)</a><a href="#compact-lint"><span data-i18n="tab_lint">Lint</span> (0)</a><a href="#compact-hardware"><span data-i18n="tab_hardware">Hardware</span> (1)</a><a href="#compact-export" data-i18n="tab_export">Export</a></nav><button type="button" class="btn compact-theme-btn" id="compact-theme-toggle" data-i18n="theme">Toggle Theme</button></aside><div class="compact-main"><section id="compact-overview" class="compact-section"><div class="compact-overview-head"><h1>motor_starter_kop</h1><div class="kpis"><span class="kpi">4 <span data-i18n="kpi_blocks_lbl">Blocks</span></span><span class="kpi">4 <span data-i18n="kpi_symbols_lbl">Symbols</span></span><span class="kpi">0 <span data-i18n="kpi_wires_lbl">Wires</span></span><span class="kpi sev-error">! 0 <span data-i18n="kpi_errors_lbl">Errors</span></span><span class="kpi sev-warn">&#9650; 0 <span data-i18n="kpi_warnings_lbl">Warnings</span></span><span class="kpi sev-info">&#9670; 0 <span data-i18n="kpi_info_lbl">Info</span></span></div></div><div class="kpi-grid"><div class="kpi-card"><div class="kpi-card-label" data-i18n="kpi_format">Format</div><div class="kpi-card-value">LLD</div></div><div class="kpi-card"><div class="kpi-card-label" data-i18n="kpi_version">Version</div><div class="kpi-card-value">8.2</div></div><div class="kpi-card"><div class="kpi-card-label" data-i18n="lbl_hardware">Hardware</div><div class="kpi-card-value">LOGO!8.2</div></div><div class="kpi-card"><div class="kpi-card-label" data-i18n="lbl_diagrams">Diagrams</div><div class="kpi-card-value">1</div></div><div class="kpi-card"><div class="kpi-card-label" data-i18n="kpi_comments">Comments</div><div class="kpi-card-value">1</div></div><div class="kpi-card"><div class="kpi-card-label" data-i18n="kpi_udfs">UDFs</div><div class="kpi-card-value">0</div></div></div></section><section id="compact-blocks" class="compact-section"><h2><span data-i18n="tab_blocks">Blocks &amp; Diagrams</span> (1)</h2><article class="compact-block-card"><div class="compact-block-head"><span class="mono">MotorStarterLadder</span><span class="badge">LAD</span></div><div class="svg-wrap"><svg xmlns="http://www.w3.org/2000/svg" class="logic-svg fbd-svg" width="760" height="176" viewBox="0 0 760 176" data-orig-viewbox="0 0 760 176" data-orig-height="176"><rect x="0" y="0" width="760" height="176" fill="var(--svg-bg, #FFFFFF)"/><g class="svg-hdr"><rect x="0" y="0" width="760" height="44" fill="var(--svg-box-hdr, #E8EDF3)"/><line x1="0" y1="44" x2="760" y2="44" stroke="var(--svg-box-stroke, #CBD5E1)" stroke-width="1"/><text x="14" y="27" font-family="&quot;Segoe UI&quot;, system-ui, -apple-system, Arial, sans-serif" font-size="13" font-weight="600" fill="var(--svg-var-lbl, #1E242B)">MotorStarterLadder</text><rect x="702" y="11" width="44" height="22" rx="4" fill="#2563EB"/><text x="724" y="26" text-anchor="middle" font-family="&quot;Segoe UI&quot;, system-ui, -apple-system, Arial, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF">LAD</text></g><rect x="24" y="66" width="712" height="86" rx="0" fill="var(--svg-box, #FFFFFF)" stroke="#525D6B" stroke-width="1.5"/><rect x="24" y="66" width="6" height="86" fill="#525D6B"/><text x="46" y="100" font-family="&quot;Segoe UI&quot;, system-ui, -apple-system, Arial, sans-serif" font-size="14" font-weight="700" fill="var(--svg-var-lbl, #1E242B)">Ladder rungs could not be reconstructed from the extracted wiring</text><text x="46" y="124" font-family="ui-monospace, &quot;Cascadia Code&quot;, &quot;JetBrains Mono&quot;, Consolas, monospace" font-size="11.5" fill="var(--svg-pin-lbl, #525D6B)">Complex network (cut connectors, feedback, analog or unsupported blocks).</text></svg></div></article></section><section id="compact-symbols" class="compact-section"><h2><span data-i18n="tab_symbols">Symbol Table</span> (4)</h2><div style="overflow-x:auto"><table><thead><tr><th>ID</th><th>Opcode</th><th>Name</th><th>Comment</th></tr></thead><tbody><tr><td class="mono">I1</td><td class="mono">Q1</td><td>StartBtn</td><td></td></tr><tr><td class="mono">I2</td><td class="mono">Q1</td><td>StopInterlock</td><td></td></tr><tr><td class="mono">I3</td><td class="mono">Q2</td><td>OverloadReset</td><td></td></tr><tr><td class="mono">M1</td><td class="mono">Q3</td><td>RunLatch</td><td></td></tr></tbody></table></div></section><section id="compact-xref" class="compact-section"><h2><span data-i18n="tab_xref">Cross-Reference</span> (0)</h2><div style="overflow-x:auto"><table><thead><tr><th>Source Block</th><th>Source Pin</th><th>Target Block</th><th>Target Pin</th><th>Negated</th><th>Kind</th></tr></thead><tbody><tr><td colspan="6">No connections extracted.</td></tr></tbody></table></div></section><section id="compact-lint" class="compact-section"><h2><span data-i18n="tab_lint">Lint</span> (0)</h2><div style="overflow-x:auto"><table><thead><tr><th>Severity</th><th>Code</th><th>Message</th><th>Location</th></tr></thead><tbody><tr><td colspan="4">No diagnostics emitted.</td></tr></tbody></table></div></section><section id="compact-hardware" class="compact-section"><h2><span data-i18n="tab_hardware">Hardware</span> (1)</h2><div style="margin-bottom:8px"><a class="btn btn-primary" download="hardware.csv" data-i18n="download_csv" href="data:text/csv;base64,TmFtZSxNb2RlbCxDYXRlZ29yeSxBZGRyZXNzLERldGFpbHMNCm1vdG9yX3N0YXJ0ZXJfa29wLmxsZCxMT0dPITguMixDUFUsLSxGb3JtYXQ6IExMRA0K">Download hardware.csv</a></div><div style="overflow-x:auto"><table><thead><tr><th>Name</th><th>Model</th><th>Category</th><th>Address</th><th>Details</th></tr></thead><tbody><tr><td class="mono">motor_starter_kop.lld</td><td class="mono">LOGO!8.2</td><td><span class="badge">CPU</span></td><td class="mono num">-</td><td>Format LLD</td></tr></tbody></table></div></section><section id="compact-export" class="compact-section"><h2 data-i18n="tab_export">Export</h2><div style="margin-bottom:8px"><a class="btn btn-primary" download="dossier.json" data-i18n="download_json" href="data:application/json;base64,ewogICJwYXRoIjogIm1vdG9yX3N0YXJ0ZXJfa29wLmxsZCIsCiAgImZvcm1hdF9pZCI6ICJsbGQiLAogICJtZXRhZGF0YV9vbmx5IjogZmFsc2UsCiAgInZlcnNpb24iOiB7CiAgICAibWFqb3IiOiA4LAogICAgIm1pbm9yIjogMiwKICAgICJidWlsZCI6ICIiLAogICAgInJldmlzaW9uIjogIiIsCiAgICAiYnVpbGRfdGltZSI6ICIiLAogICAgInpvb21fcGVyY2VudCI6IDEwMCwKICAgICJmaWd1cmVfY291bnQiOiA0CiAgfSwKICAiaGFyZHdhcmUiOiAiTE9HTyE4LjIiLAogICJjb3VudHMiOiB7CiAgICAiZGlhZ3JhbXMiOiAxLAogICAgImJsb2NrcyI6IDQsCiAgICAiY29ubmVjdGlvbnMiOiAwLAogICAgImNvbW1lbnRzIjogMSwKICAgICJ2bV9tYXBwaW5ncyI6IDAsCiAgICAidWRmcyI6IDAsCiAgICAibmV0d29ya19kZXZpY2VzIjogMCwKICAgICJkaWFnbm9zdGljcyI6IDAKICB9LAogICJkaWFnbm9zdGljcyI6IFtdLAogICJkaWFncmFtcyI6IFsKICAgIHsKICAgICAgImtpbmQiOiAia29wIiwKICAgICAgIm5hbWUiOiAiTW90b3JTdGFydGVyTGFkZGVyIiwKICAgICAgImJsb2NrcyI6IFsKICAgICAgICB7CiAgICAgICAgICAiaWQiOiAiSTEiLAogICAgICAgICAgIm9wY29kZSI6ICJRMSIsCiAgICAgICAgICAibmFtZSI6ICJTdGFydEJ0biIsCiAgICAgICAgICAiY29tbWVudCI6ICIiLAogICAgICAgICAgInBvc2l0aW9uIjogbnVsbCwKICAgICAgICAgICJwYXJhbXMiOiB7fQogICAgICAgIH0sCiAgICAgICAgewogICAgICAgICAgImlkIjogIkkyIiwKICAgICAgICAgICJvcGNvZGUiOiAiUTEiLAogICAgICAgICAgIm5hbWUiOiAiU3RvcEludGVybG9jayIsCiAgICAgICAgICAiY29tbWVudCI6ICIiLAogICAgICAgICAgInBvc2l0aW9uIjogbnVsbCwKICAgICAgICAgICJwYXJhbXMiOiB7fQogICAgICAgIH0sCiAgICAgICAgewogICAgICAgICAgImlkIjogIkkzIiwKICAgICAgICAgICJvcGNvZGUiOiAiUTIiLAogICAgICAgICAgIm5hbWUiOiAiT3ZlcmxvYWRSZXNldCIsCiAgICAgICAgICAiY29tbWVudCI6ICIiLAogICAgICAgICAgInBvc2l0aW9uIjogbnVsbCwKICAgICAgICAgICJwYXJhbXMiOiB7fQogICAgICAgIH0sCiAgICAgICAgewogICAgICAgICAgImlkIjogIk0xIiwKICAgICAgICAgICJvcGNvZGUiOiAiUTMiLAogICAgICAgICAgIm5hbWUiOiAiUnVuTGF0Y2giLAogICAgICAgICAgImNvbW1lbnQiOiAiIiwKICAgICAgICAgICJwb3NpdGlvbiI6IG51bGwsCiAgICAgICAgICAicGFyYW1zIjoge30KICAgICAgICB9CiAgICAgIF0sCiAgICAgICJjb25uZWN0aW9ucyI6IFtdLAogICAgICAiY29tbWVudHMiOiBbCiAgICAgICAgewogICAgICAgICAgInRleHQiOiAiU3ludGhldGljIEtPUC9MYWRkZXIgaW50ZXJsb2NraW5nIG1vdG9yIHN0YXJ0ZXIuIiwKICAgICAgICAgICJwb3NpdGlvbiI6IG51bGwKICAgICAgICB9CiAgICAgIF0sCiAgICAgICJjdXRfY29ubmVjdG9ycyI6IFtdLAogICAgICAicG93ZXJfcmFpbHMiOiBbCiAgICAgICAgewogICAgICAgICAgImtpbmQiOiAiTGVmdFBvd2VyUmFpbEZpZ3VyZSIsCiAgICAgICAgICAicG9zaXRpb24iOiB7CiAgICAgICAgICAgICJ4IjogMjQsCiAgICAgICAgICAgICJ5IjogNDAKICAgICAgICAgIH0KICAgICAgICB9CiAgICAgIF0sCiAgICAgICJ0aW1lcnMiOiBbXSwKICAgICAgImNvdW50ZXJzIjogW10sCiAgICAgICJwaWRzIjogW10sCiAgICAgICJtZXNzYWdlcyI6IFtdCiAgICB9CiAgXSwKICAidWRmcyI6IFtdLAogICJuZXR3b3JrX2RldmljZXMiOiBbXSwKICAibmV0d29ya19jb25uZWN0b3JzIjogW10sCiAgInNldHRpbmdzIjogewogICAgIkRyYXdpbmdQcm9wZXJ0aWVzLmZQYXNzd29yZCI6ICI8bm9uZT4iCiAgfSwKICAidm1fbWFwcGluZ3MiOiBbXSwKICAiaGlzdG9yeSI6IFtdCn0=">Download JSON</a></div><div style="overflow-x:auto;margin-bottom:12px"><table><thead><tr><th>Key</th><th>Value</th></tr></thead><tbody><tr><td class="mono">DrawingProperties.fPassword</td><td class="mono">&lt;none&gt;</td></tr></tbody></table></div><pre class="code-well">{
+  &quot;path&quot;: &quot;motor_starter_kop.lld&quot;,
+  &quot;format_id&quot;: &quot;lld&quot;,
+  &quot;metadata_only&quot;: false,
+  &quot;version&quot;: {
+    &quot;major&quot;: 8,
+    &quot;minor&quot;: 2,
+    &quot;build&quot;: &quot;&quot;,
+    &quot;revision&quot;: &quot;&quot;,
+    &quot;build_time&quot;: &quot;&quot;,
+    &quot;zoom_percent&quot;: 100,
+    &quot;figure_count&quot;: 4
+  },
+  &quot;hardware&quot;: &quot;LOGO!8.2&quot;,
+  &quot;counts&quot;: {
+    &quot;diagrams&quot;: 1,
+    &quot;blocks&quot;: 4,
+    &quot;connections&quot;: 0,
+    &quot;comments&quot;: 1,
+    &quot;vm_mappings&quot;: 0,
+    &quot;udfs&quot;: 0,
+    &quot;network_devices&quot;: 0,
+    &quot;diagnostics&quot;: 0
+  },
+  &quot;diagnostics&quot;: [],
+  &quot;diagrams&quot;: [
+    {
+      &quot;kind&quot;: &quot;kop&quot;,
+      &quot;name&quot;: &quot;MotorStarterLadder&quot;,
+      &quot;blocks&quot;: [
+        {
+          &quot;id&quot;: &quot;I1&quot;,
+          &quot;opcode&quot;: &quot;Q1&quot;,
+          &quot;name&quot;: &quot;StartBtn&quot;,
+          &quot;comment&quot;: &quot;&quot;,
+          &quot;position&quot;: null,
+          &quot;params&quot;: {}
+        },
+        {
+          &quot;id&quot;: &quot;I2&quot;,
+          &quot;opcode&quot;: &quot;Q1&quot;,
+          &quot;name&quot;: &quot;StopInterlock&quot;,
+          &quot;comment&quot;: &quot;&quot;,
+          &quot;position&quot;: null,
+          &quot;params&quot;: {}
+        },
+        {
+          &quot;id&quot;: &quot;I3&quot;,
+          &quot;opcode&quot;: &quot;Q2&quot;,
+          &quot;name&quot;: &quot;OverloadReset&quot;,
+          &quot;comment&quot;: &quot;&quot;,
+          &quot;position&quot;: null,
+          &quot;params&quot;: {}
+        },
+        {
+          &quot;id&quot;: &quot;M1&quot;,
+          &quot;opcode&quot;: &quot;Q3&quot;,
+          &quot;name&quot;: &quot;RunLatch&quot;,
+          &quot;comment&quot;: &quot;&quot;,
+          &quot;position&quot;: null,
+          &quot;params&quot;: {}
+        }
+      ],
+      &quot;connections&quot;: [],
+      &quot;comments&quot;: [
+        {
+          &quot;text&quot;: &quot;Synthetic KOP/Ladder interlocking motor starter.&quot;,
+          &quot;position&quot;: null
+        }
+      ],
+      &quot;cut_connectors&quot;: [],
+      &quot;power_rails&quot;: [
+        {
+          &quot;kind&quot;: &quot;LeftPowerRailFigure&quot;,
+          &quot;position&quot;: {
+            &quot;x&quot;: 24,
+            &quot;y&quot;: 40
+          }
+        }
+      ],
+      &quot;timers&quot;: [],
+      &quot;counters&quot;: [],
+      &quot;pids&quot;: [],
+      &quot;messages&quot;: []
+    }
+  ],
+  &quot;udfs&quot;: [],
+  &quot;network_devices&quot;: [],
+  &quot;network_connectors&quot;: [],
+  &quot;settings&quot;: {
+    &quot;DrawingProperties.fPassword&quot;: &quot;&lt;none&gt;&quot;
+  },
+  &quot;vm_mappings&quot;: [],
+  &quot;history&quot;: []
+}</pre></section></div></div><footer class="footer">open-loguito / open-zba · Clean-room MIT offline inspector · Not affiliated with Siemens AG · Credentials redacted to &lt;set&gt;/&lt;none&gt;.</footer><script>
 (function () {
   var root = document.documentElement;
+  function readPref(k, fb) {
+    try { return localStorage.getItem(k) || fb; } catch (e) { return fb; }
+  }
+  function writePref(k, v) {
+    try { localStorage.setItem(k, v); } catch (e) {}
+  }
+  var isEmbedded = false;
+  try { isEmbedded = window.self !== window.top; } catch (e) { isEmbedded = true; }
+  if (isEmbedded) root.setAttribute('data-embedded', 'true');
   function setActiveTab(id) {
     document.querySelectorAll('.tab-btn').forEach(function (b) {
       b.classList.toggle('active', b.getAttribute('data-tab') === id);
@@ -350,20 +564,34 @@ pre.code-well {
   document.querySelectorAll('.tab-btn').forEach(function (b) {
     b.addEventListener('click', function () { setActiveTab(b.getAttribute('data-tab')); });
   });
+  function toggleTheme() {
+    var next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    root.setAttribute('data-theme', next);
+    if (!isEmbedded) writePref('open_zba_theme', next);
+  }
   var themeBtn = document.getElementById('theme-toggle');
-  if (themeBtn) {
-    themeBtn.addEventListener('click', function () {
-      var next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-      root.setAttribute('data-theme', next);
+  if (themeBtn) themeBtn.addEventListener('click', toggleTheme);
+  var compactThemeBtn = document.getElementById('compact-theme-toggle');
+  if (compactThemeBtn) compactThemeBtn.addEventListener('click', toggleTheme);
+  function applyLayout(mode, persist) {
+    root.setAttribute('data-layout', mode);
+    if (persist && !isEmbedded) writePref('open_zba_layout', mode);
+    document.querySelectorAll('[data-set-layout]').forEach(function (x) {
+      x.classList.toggle('active', x.getAttribute('data-set-layout') === mode);
     });
   }
   document.querySelectorAll('[data-set-layout]').forEach(function (b) {
     b.addEventListener('click', function () {
-      var mode = b.getAttribute('data-set-layout');
-      root.setAttribute('data-layout', mode);
-      document.querySelectorAll('[data-set-layout]').forEach(function (x) {
-        x.classList.toggle('active', x.getAttribute('data-set-layout') === mode);
-      });
+      applyLayout(b.getAttribute('data-set-layout'), true);
+    });
+  });
+  document.querySelectorAll('.compact-nav a[href^="#"]').forEach(function (link) {
+    link.addEventListener('click', function (e) {
+      var id = link.getAttribute('href').slice(1);
+      var target = document.getElementById(id);
+      if (!target) return;
+      e.preventDefault();
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
   });
   var i18n = {
@@ -371,6 +599,7 @@ pre.code-well {
       tab_blocks: 'Blocks & Diagrams', tab_symbols: 'Symbol Table',
       tab_xref: 'Cross-Reference', tab_lint: 'Lint',
       tab_hardware: 'Hardware', tab_export: 'Export',
+      nav_overview: 'Overview',
       theme: 'Toggle Theme', classic: 'Classic', compact: 'Compact',
       download_svg: 'Download SVG', save_png: 'Save PNG', copy_png: 'Copy PNG',
       fit: 'Fit', zoom100: '100%', lad_not_conv: 'Native FBD only \u2014 not faithfully convertible to LAD',
@@ -399,6 +628,7 @@ pre.code-well {
       tab_blocks: 'Bloques y Diagramas', tab_symbols: 'Tabla de Símbolos',
       tab_xref: 'Referencias Cruzadas', tab_lint: 'Lint',
       tab_hardware: 'Hardware', tab_export: 'Exportar',
+      nav_overview: 'Resumen',
       theme: 'Cambiar Tema', classic: 'Clásico', compact: 'Compacto',
       download_svg: 'Descargar SVG', fit: 'Ajustar', zoom100: '100%',
       lad_not_conv: 'Solo FBD nativo \u2014 no convertible fielmente a LAD', save_png: 'Guardar PNG', copy_png: 'Copiar PNG',
@@ -424,28 +654,39 @@ pre.code-well {
       be_empty: 'Sin bloques extraídos'
     }
   };
+  function applyLang(lang, persist) {
+    root.setAttribute('lang', lang);
+    if (persist && !isEmbedded) writePref('open_zba_lang', lang);
+    document.querySelectorAll('[data-set-lang]').forEach(function (x) {
+      x.classList.toggle('active', x.getAttribute('data-set-lang') === lang);
+    });
+    var dict = i18n[lang] || i18n.en;
+    document.querySelectorAll('[data-i18n]').forEach(function (el) {
+      var key = el.getAttribute('data-i18n');
+      if (dict[key]) el.textContent = dict[key];
+    });
+    document.querySelectorAll('[data-i18n-title]').forEach(function (el) {
+      var key = el.getAttribute('data-i18n-title');
+      if (dict[key]) el.setAttribute('title', dict[key]);
+    });
+    document.querySelectorAll('[data-i18n-placeholder]').forEach(function (el) {
+      var key = el.getAttribute('data-i18n-placeholder');
+      if (dict[key]) el.setAttribute('placeholder', dict[key]);
+    });
+  }
   document.querySelectorAll('[data-set-lang]').forEach(function (b) {
     b.addEventListener('click', function () {
-      var lang = b.getAttribute('data-set-lang');
-      root.setAttribute('lang', lang);
-      document.querySelectorAll('[data-set-lang]').forEach(function (x) {
-        x.classList.toggle('active', x.getAttribute('data-set-lang') === lang);
-      });
-      var dict = i18n[lang] || i18n.en;
-      document.querySelectorAll('[data-i18n]').forEach(function (el) {
-        var key = el.getAttribute('data-i18n');
-        if (dict[key]) el.textContent = dict[key];
-      });
-      document.querySelectorAll('[data-i18n-title]').forEach(function (el) {
-        var key = el.getAttribute('data-i18n-title');
-        if (dict[key]) el.setAttribute('title', dict[key]);
-      });
-      document.querySelectorAll('[data-i18n-placeholder]').forEach(function (el) {
-        var key = el.getAttribute('data-i18n-placeholder');
-        if (dict[key]) el.setAttribute('placeholder', dict[key]);
-      });
+      applyLang(b.getAttribute('data-set-lang'), true);
     });
   });
+  if (!isEmbedded) {
+    var sTheme = readPref('open_zba_theme', 'light') === 'dark' ? 'dark' : 'light';
+    var sLayout = readPref('open_zba_layout', 'classic') === 'compact' ? 'compact' : 'classic';
+    var sLang = readPref('open_zba_lang', 'en') === 'es' ? 'es' : 'en';
+    root.setAttribute('data-theme', sTheme);
+    applyLayout(sLayout, false);
+    applyLang(sLang, false);
+  }
   var beFilter = document.getElementById('be-filter');
   if (beFilter) {
     beFilter.addEventListener('input', function () {

@@ -22,6 +22,27 @@
   let currentExports = null; // { name, urls?: {html,json,csv}, html?, json?, csv? }
   let currentBlobUrl = null;
 
+  function readPref(key, fallback) {
+    try {
+      const val = localStorage.getItem(key);
+      return val || fallback;
+    } catch (e) {
+      return fallback;
+    }
+  }
+  function writePref(key, value) {
+    try {
+      localStorage.setItem(key, value);
+    } catch (e) {}
+  }
+
+  const savedTheme = readPref("open_zba_theme", "light") === "dark" ? "dark" : "light";
+  const savedLang = readPref("open_zba_lang", "en") === "es" ? "es" : "en";
+  const savedLayout = readPref("open_zba_layout", "classic") === "compact" ? "compact" : "classic";
+  root.setAttribute("data-theme", savedTheme);
+  root.setAttribute("data-layout", savedLayout);
+  root.lang = savedLang;
+
   const I18N = {
     en: {
       privacy: "Local-only · Zero upload",
@@ -107,8 +128,9 @@
     viewer.src = currentBlobUrl;
   }
 
-  function applyLang(lang) {
+  function applyLang(lang, persist) {
     root.lang = lang;
+    if (persist !== false) writePref("open_zba_lang", lang);
     btnEn.classList.toggle("active", lang === "en");
     btnEs.classList.toggle("active", lang === "es");
     const t = I18N[lang] || I18N.en;
@@ -124,8 +146,9 @@
     syncIframeState();
   }
 
-  function applyLayout(layout) {
+  function applyLayout(layout, persist) {
     root.setAttribute("data-layout", layout);
+    if (persist !== false) writePref("open_zba_layout", layout);
     btnClassic.classList.toggle("active", layout === "classic");
     btnCompact.classList.toggle("active", layout === "compact");
     syncIframeState();
@@ -134,12 +157,17 @@
   btnTheme.addEventListener("click", () => {
     const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
     root.setAttribute("data-theme", next);
+    writePref("open_zba_theme", next);
     syncIframeState();
   });
   btnClassic.addEventListener("click", () => applyLayout("classic"));
   btnCompact.addEventListener("click", () => applyLayout("compact"));
   btnEn.addEventListener("click", () => applyLang("en"));
   btnEs.addEventListener("click", () => applyLang("es"));
+
+  // Apply persisted preferences immediately before rendering first demo
+  applyLang(savedLang, false);
+  applyLayout(savedLayout, false);
 
   function downloadBlob(blob, filename) {
     const url = URL.createObjectURL(blob);

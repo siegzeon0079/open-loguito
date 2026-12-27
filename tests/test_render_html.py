@@ -105,6 +105,17 @@ def test_render_html_dossier_controls_escaping_and_redaction() -> None:
     assert "Copiar PNG" in doc
     assert 'data-toggle-view="native"' in doc
     assert 'data-toggle-view="alt"' in doc
+    # True sibling .compact-shell layout + localStorage persistence keys
+    assert 'class="compact-shell" id="compact-shell"' in doc
+    assert 'class="compact-sidebar"' in doc
+    assert 'class="compact-nav" id="compact-nav"' in doc
+    assert 'class="compact-main"' in doc
+    assert 'class="compact-section"' in doc
+    assert 'class="compact-block-card"' in doc
+    assert "open_zba_theme" in doc
+    assert "open_zba_layout" in doc
+    assert "open_zba_lang" in doc
+    assert "nav_overview: 'Resumen'" in doc
 
 
 def test_build_hardware_csv_contains_cpu_and_devices() -> None:

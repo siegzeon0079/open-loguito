@@ -171,21 +171,34 @@ _CHECK_SCRIPT = """
       }
     }
     if (mode.layout === "compact") {
-      const ws = idoc.querySelector(".workspace");
+      const compactShell = idoc.getElementById("compact-shell");
+      const compactSidebar = idoc.querySelector(".compact-sidebar");
+      const compactMain = idoc.querySelector(".compact-main");
+      const classicTabBar = idoc.querySelector(".tab-bar");
       const iw = iframe.clientWidth || 1368;
-      if (ws && ws.getBoundingClientRect().width < iw * 0.75) {
-        errors.push(`compact workspace collapsed: ${Math.round(ws.getBoundingClientRect().width)} < ${Math.round(iw * 0.75)}`);
+      if (!compactShell || getComputedStyle(compactShell).display !== "grid") {
+        errors.push(`compact-shell expected display:grid, got ${compactShell ? getComputedStyle(compactShell).display : "missing"}`);
       }
-      const firstSvg = svgs[0];
-      if (firstSvg && firstSvg.getBoundingClientRect().width < 400) {
-        errors.push(`compact SVG shrunk: ${Math.round(firstSvg.getBoundingClientRect().width)} < 400`);
+      if (classicTabBar && getComputedStyle(classicTabBar).display !== "none") {
+        errors.push("classic .tab-bar should be hidden in Compact mode");
       }
-      // Verify Compact produces measurably tighter inner dossier density while keeping outer shell locked at 49px
-      const compactPad = parseFloat(getComputedStyle(ws).paddingTop);
+      const sbW = compactSidebar ? compactSidebar.getBoundingClientRect().width : 0;
+      if (sbW < 180 || sbW > 260) {
+        errors.push(`compact-sidebar expected ~220px, got ${Math.round(sbW)}px`);
+      }
+      const mainW = compactMain ? compactMain.getBoundingClientRect().width : 0;
+      if (mainW < iw * 0.70) {
+        errors.push(`compact-main collapsed: ${Math.round(mainW)} < ${Math.round(iw * 0.70)}`);
+      }
+      const compactThemeBtn = idoc.getElementById("compact-theme-toggle");
+      if (compactThemeBtn && getComputedStyle(compactThemeBtn).display !== "none") {
+        errors.push("compact-theme-toggle should be hidden when embedded");
+      }
+      const compactSvg = compactMain && compactMain.querySelector("svg");
+      if (compactSvg && compactSvg.getBoundingClientRect().width < 400) {
+        errors.push(`compact SVG shrunk: ${Math.round(compactSvg.getBoundingClientRect().width)} < 400`);
+      }
       const compactShellH = document.querySelector(".shell-header")?.getBoundingClientRect().height || 0;
-      if (compactPad >= 10) {
-        errors.push(`compact workspace padding not reduced: ${compactPad}px`);
-      }
       if (Math.abs(compactShellH - 49) > 1) {
         errors.push(`compact outer shell header expected 49px, got ${compactShellH}px`);
       }
@@ -444,6 +457,38 @@ def main() -> int:
                     else:
                         failed += 1
                         print(f"{demo_id:24s} {mode['name']:8s} FAIL   {'; '.join(errs)}")
+
+            # Verify localStorage persistence across reload (Dark + ES + Compact)
+            cdp.call(
+                "Runtime.evaluate",
+                {
+                    "expression": (
+                        'document.getElementById("btn-theme").click();'
+                        'document.getElementById("btn-lang-es").click();'
+                        'document.getElementById("btn-layout-compact").click();'
+                    ),
+                    "returnByValue": True,
+                },
+            )
+            cdp.call("Page.reload", {})
+            time.sleep(0.8)
+            persist_res = cdp.call(
+                "Runtime.evaluate",
+                {
+                    "expression": (
+                        '({theme: document.documentElement.getAttribute("data-theme"), '
+                        'lang: document.documentElement.lang, '
+                        'layout: document.documentElement.getAttribute("data-layout")})'
+                    ),
+                    "returnByValue": True,
+                },
+            )
+            pv = persist_res.get("result", {}).get("value", {})
+            if pv.get("theme") != "dark" or pv.get("lang") != "es" or pv.get("layout") != "compact":
+                print(f"localStorage persistence FAIL: {pv}")
+                failed += 1
+            else:
+                print(f"localStorage persistence PASS: {pv}")
 
             # Check console/page errors collected across the session
             js_errs = [

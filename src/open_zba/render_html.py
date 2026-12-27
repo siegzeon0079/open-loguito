@@ -167,6 +167,117 @@ html[data-layout="compact"] .tab-btn { padding: 4px 8px; font-size: 11.5px; }
 html[data-layout="compact"] .svg-wrap { padding: 4px 6px; }
 html[data-embedded="true"] .header-controls { display: none !important; }
 html[data-embedded="true"] .footer { display: none !important; }
+html[data-embedded="true"] .compact-theme-btn { display: none !important; }
+/* Compact Sidebar Layout Mode (1:1 parity with open-awl) */
+.compact-shell { display: none; }
+[data-layout="compact"] header.top-header,
+[data-layout="compact"] nav.tab-bar,
+[data-layout="compact"] main.workspace { display: none !important; }
+[data-layout="compact"] .compact-shell {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  min-height: 100vh;
+  width: 100%;
+  background: var(--bg-canvas);
+}
+.compact-sidebar {
+  background: var(--bg-surface);
+  border-right: 1px solid var(--border);
+  padding: 16px 14px;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.compact-brand-title { font-weight: 700; font-size: 16px; color: var(--ink-primary); word-break: break-word; }
+.compact-brand-sub { font-size: 12px; color: var(--ink-secondary); }
+.compact-nav { display: flex; flex-direction: column; gap: 2px; }
+.compact-nav a {
+  color: var(--ink-primary);
+  text-decoration: none;
+  padding: 6px 10px;
+  border-radius: 5px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.compact-nav a:hover { background: var(--bg-canvas); color: var(--accent-active); }
+.compact-main {
+  padding: 20px 24px 40px;
+  max-width: none;
+  width: 100%;
+  min-width: 0;
+}
+.compact-overview-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.compact-overview-head h1 { margin: 0; font-size: 20px; font-weight: 700; color: var(--ink-primary); }
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.kpi-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 10px 12px;
+}
+.kpi-card-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-secondary);
+}
+.kpi-card-value {
+  font-size: 16px;
+  font-weight: 700;
+  margin-top: 3px;
+  color: var(--ink-primary);
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+.compact-section {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 16px 18px;
+  margin-bottom: 18px;
+}
+.compact-section h2 {
+  margin: 0 0 12px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink-primary);
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 6px;
+}
+.compact-block-card {
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg-surface);
+  padding: 10px 12px;
+  margin-bottom: 12px;
+}
+.compact-block-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.compact-block-card .svg-wrap { padding: 6px; border-radius: 4px; border: 1px solid var(--border); }
 .panel { display: none; }
 .panel.active { display: block; width: 100%; }
 .card {
@@ -293,6 +404,15 @@ pre.code-well {
 _JS = r"""
 (function () {
   var root = document.documentElement;
+  function readPref(k, fb) {
+    try { return localStorage.getItem(k) || fb; } catch (e) { return fb; }
+  }
+  function writePref(k, v) {
+    try { localStorage.setItem(k, v); } catch (e) {}
+  }
+  var isEmbedded = false;
+  try { isEmbedded = window.self !== window.top; } catch (e) { isEmbedded = true; }
+  if (isEmbedded) root.setAttribute('data-embedded', 'true');
   function setActiveTab(id) {
     document.querySelectorAll('.tab-btn').forEach(function (b) {
       b.classList.toggle('active', b.getAttribute('data-tab') === id);
@@ -304,20 +424,34 @@ _JS = r"""
   document.querySelectorAll('.tab-btn').forEach(function (b) {
     b.addEventListener('click', function () { setActiveTab(b.getAttribute('data-tab')); });
   });
+  function toggleTheme() {
+    var next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    root.setAttribute('data-theme', next);
+    if (!isEmbedded) writePref('open_zba_theme', next);
+  }
   var themeBtn = document.getElementById('theme-toggle');
-  if (themeBtn) {
-    themeBtn.addEventListener('click', function () {
-      var next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-      root.setAttribute('data-theme', next);
+  if (themeBtn) themeBtn.addEventListener('click', toggleTheme);
+  var compactThemeBtn = document.getElementById('compact-theme-toggle');
+  if (compactThemeBtn) compactThemeBtn.addEventListener('click', toggleTheme);
+  function applyLayout(mode, persist) {
+    root.setAttribute('data-layout', mode);
+    if (persist && !isEmbedded) writePref('open_zba_layout', mode);
+    document.querySelectorAll('[data-set-layout]').forEach(function (x) {
+      x.classList.toggle('active', x.getAttribute('data-set-layout') === mode);
     });
   }
   document.querySelectorAll('[data-set-layout]').forEach(function (b) {
     b.addEventListener('click', function () {
-      var mode = b.getAttribute('data-set-layout');
-      root.setAttribute('data-layout', mode);
-      document.querySelectorAll('[data-set-layout]').forEach(function (x) {
-        x.classList.toggle('active', x.getAttribute('data-set-layout') === mode);
-      });
+      applyLayout(b.getAttribute('data-set-layout'), true);
+    });
+  });
+  document.querySelectorAll('.compact-nav a[href^="#"]').forEach(function (link) {
+    link.addEventListener('click', function (e) {
+      var id = link.getAttribute('href').slice(1);
+      var target = document.getElementById(id);
+      if (!target) return;
+      e.preventDefault();
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
   });
   var i18n = {
@@ -325,6 +459,7 @@ _JS = r"""
       tab_blocks: 'Blocks & Diagrams', tab_symbols: 'Symbol Table',
       tab_xref: 'Cross-Reference', tab_lint: 'Lint',
       tab_hardware: 'Hardware', tab_export: 'Export',
+      nav_overview: 'Overview',
       theme: 'Toggle Theme', classic: 'Classic', compact: 'Compact',
       download_svg: 'Download SVG', save_png: 'Save PNG', copy_png: 'Copy PNG',
       fit: 'Fit', zoom100: '100%', lad_not_conv: 'Native FBD only \u2014 not faithfully convertible to LAD',
@@ -353,6 +488,7 @@ _JS = r"""
       tab_blocks: 'Bloques y Diagramas', tab_symbols: 'Tabla de Símbolos',
       tab_xref: 'Referencias Cruzadas', tab_lint: 'Lint',
       tab_hardware: 'Hardware', tab_export: 'Exportar',
+      nav_overview: 'Resumen',
       theme: 'Cambiar Tema', classic: 'Clásico', compact: 'Compacto',
       download_svg: 'Descargar SVG', fit: 'Ajustar', zoom100: '100%',
       lad_not_conv: 'Solo FBD nativo \u2014 no convertible fielmente a LAD', save_png: 'Guardar PNG', copy_png: 'Copiar PNG',
@@ -378,28 +514,39 @@ _JS = r"""
       be_empty: 'Sin bloques extraídos'
     }
   };
+  function applyLang(lang, persist) {
+    root.setAttribute('lang', lang);
+    if (persist && !isEmbedded) writePref('open_zba_lang', lang);
+    document.querySelectorAll('[data-set-lang]').forEach(function (x) {
+      x.classList.toggle('active', x.getAttribute('data-set-lang') === lang);
+    });
+    var dict = i18n[lang] || i18n.en;
+    document.querySelectorAll('[data-i18n]').forEach(function (el) {
+      var key = el.getAttribute('data-i18n');
+      if (dict[key]) el.textContent = dict[key];
+    });
+    document.querySelectorAll('[data-i18n-title]').forEach(function (el) {
+      var key = el.getAttribute('data-i18n-title');
+      if (dict[key]) el.setAttribute('title', dict[key]);
+    });
+    document.querySelectorAll('[data-i18n-placeholder]').forEach(function (el) {
+      var key = el.getAttribute('data-i18n-placeholder');
+      if (dict[key]) el.setAttribute('placeholder', dict[key]);
+    });
+  }
   document.querySelectorAll('[data-set-lang]').forEach(function (b) {
     b.addEventListener('click', function () {
-      var lang = b.getAttribute('data-set-lang');
-      root.setAttribute('lang', lang);
-      document.querySelectorAll('[data-set-lang]').forEach(function (x) {
-        x.classList.toggle('active', x.getAttribute('data-set-lang') === lang);
-      });
-      var dict = i18n[lang] || i18n.en;
-      document.querySelectorAll('[data-i18n]').forEach(function (el) {
-        var key = el.getAttribute('data-i18n');
-        if (dict[key]) el.textContent = dict[key];
-      });
-      document.querySelectorAll('[data-i18n-title]').forEach(function (el) {
-        var key = el.getAttribute('data-i18n-title');
-        if (dict[key]) el.setAttribute('title', dict[key]);
-      });
-      document.querySelectorAll('[data-i18n-placeholder]').forEach(function (el) {
-        var key = el.getAttribute('data-i18n-placeholder');
-        if (dict[key]) el.setAttribute('placeholder', dict[key]);
-      });
+      applyLang(b.getAttribute('data-set-lang'), true);
     });
   });
+  if (!isEmbedded) {
+    var sTheme = readPref('open_zba_theme', 'light') === 'dark' ? 'dark' : 'light';
+    var sLayout = readPref('open_zba_layout', 'classic') === 'compact' ? 'compact' : 'classic';
+    var sLang = readPref('open_zba_lang', 'en') === 'es' ? 'es' : 'en';
+    root.setAttribute('data-theme', sTheme);
+    applyLayout(sLayout, false);
+    applyLang(sLang, false);
+  }
   var beFilter = document.getElementById('be-filter');
   if (beFilter) {
     beFilter.addEventListener('input', function () {
@@ -760,12 +907,32 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
     project_stem = title_name.rsplit(".", 1)[0] if "." in title_name else title_name
     meta_extra = f" &middot; {_esc(dossier.hardware)}" if dossier.hardware else f" &middot; {_esc(dossier.format_id.upper())}"
 
+    # Build compact stacked diagram cards (1:1 parity with open-awl .compact-block-card)
+    compact_diag_cards: list[str] = []
+    for idx, view in enumerate(views, start=1):
+        vtitle = view["title"] or view["fname"] or f"view_{idx}"
+        vkind = view["kind"] or "FBD"
+        svg_xml = view["svg"] or ""
+        compact_diag_cards.append(
+            f'<article class="compact-block-card">'
+            f'<div class="compact-block-head"><span class="mono">{_esc(vtitle)}</span>'
+            f'<span class="badge">{_esc(vkind)}</span></div>'
+            f'<div class="svg-wrap">{svg_xml}</div></article>'
+        )
+
     parts = [
         '<!DOCTYPE html><html lang="en" data-theme="light" data-layout="classic"><head>',
         '<meta charset="utf-8"/>',
         '<meta name="viewport" content="width=device-width, initial-scale=1"/>',
         f'<title>open-zba — {_esc(title_name)}</title>',
         f'<style>{_CSS}</style></head><body>',
+        (
+            '<script>try{if(window.self!==window.top){document.documentElement.setAttribute("data-embedded","true");}'
+            'else{var _t=localStorage.getItem("open_zba_theme");if(_t==="dark"||_t==="light")'
+            'document.documentElement.setAttribute("data-theme",_t);'
+            'var _l=localStorage.getItem("open_zba_layout");if(_l==="compact"||_l==="classic")'
+            'document.documentElement.setAttribute("data-layout",_l);}}catch(e){}</script>'
+        ),
         '<header class="top-header">',
         (
             '<div class="brand">'
@@ -883,6 +1050,76 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
         "".join(hist_rows) or '<tr><td colspan="3">No drawing history recorded.</td></tr>',
         '</tbody></table></div></section>',
         '</main>',
+        # True sibling .compact-shell scrollable sidebar layout (1:1 parity with open-awl)
+        '<div class="compact-shell" id="compact-shell">',
+        '<aside class="compact-sidebar">',
+        (
+            f'<div><div class="compact-brand-title">{_esc(project_stem)}</div>'
+            f'<div class="compact-brand-sub">open-zba &middot; LOGO!Soft Comfort v{_esc(ver)}</div></div>'
+        ),
+        '<nav class="compact-nav" id="compact-nav">',
+        '<a href="#compact-overview" data-i18n="nav_overview">Overview</a>',
+        f'<a href="#compact-blocks"><span data-i18n="tab_blocks">Blocks &amp; Diagrams</span> ({n_blocks_tab})</a>',
+        f'<a href="#compact-symbols"><span data-i18n="tab_symbols">Symbol Table</span> ({n_symbols_tab})</a>',
+        f'<a href="#compact-xref"><span data-i18n="tab_xref">Cross-Reference</span> ({n_xref_tab})</a>',
+        f'<a href="#compact-lint"><span data-i18n="tab_lint">Lint</span> ({n_lint_tab})</a>',
+        f'<a href="#compact-hardware"><span data-i18n="tab_hardware">Hardware</span> ({n_hw_tab})</a>',
+        '<a href="#compact-export" data-i18n="tab_export">Export</a>',
+        '</nav>',
+        '<button type="button" class="btn compact-theme-btn" id="compact-theme-toggle" data-i18n="theme">Toggle Theme</button>',
+        '</aside>',
+        '<div class="compact-main">',
+        '<section id="compact-overview" class="compact-section">',
+        '<div class="compact-overview-head">',
+        f'<h1>{_esc(project_stem)}</h1>',
+        (
+            '<div class="kpis">'
+            f'<span class="kpi">{counts["blocks"]} <span data-i18n="kpi_blocks_lbl">Blocks</span></span>'
+            f'<span class="kpi">{n_symbols_tab} <span data-i18n="kpi_symbols_lbl">Symbols</span></span>'
+            f'<span class="kpi">{counts["connections"]} <span data-i18n="kpi_wires_lbl">Wires</span></span>'
+            f'<span class="kpi sev-error">! {n_err} <span data-i18n="kpi_errors_lbl">Errors</span></span>'
+            f'<span class="kpi sev-warn">&#9650; {n_warn} <span data-i18n="kpi_warnings_lbl">Warnings</span></span>'
+            f'<span class="kpi sev-info">&#9670; {n_info} <span data-i18n="kpi_info_lbl">Info</span></span>'
+            '</div>'
+        ),
+        '</div>',
+        '<div class="kpi-grid">',
+        f'<div class="kpi-card"><div class="kpi-card-label" data-i18n="kpi_format">Format</div><div class="kpi-card-value">{_esc(dossier.format_id.upper())}</div></div>',
+        f'<div class="kpi-card"><div class="kpi-card-label" data-i18n="kpi_version">Version</div><div class="kpi-card-value">{_esc(ver)}</div></div>',
+        f'<div class="kpi-card"><div class="kpi-card-label" data-i18n="lbl_hardware">Hardware</div><div class="kpi-card-value">{_esc(dossier.hardware or "-")}</div></div>',
+        f'<div class="kpi-card"><div class="kpi-card-label" data-i18n="lbl_diagrams">Diagrams</div><div class="kpi-card-value">{counts["diagrams"]}</div></div>',
+        f'<div class="kpi-card"><div class="kpi-card-label" data-i18n="kpi_comments">Comments</div><div class="kpi-card-value">{counts["comments"]}</div></div>',
+        f'<div class="kpi-card"><div class="kpi-card-label" data-i18n="kpi_udfs">UDFs</div><div class="kpi-card-value">{counts["udfs"]}</div></div>',
+        '</div></section>',
+        f'<section id="compact-blocks" class="compact-section"><h2><span data-i18n="tab_blocks">Blocks &amp; Diagrams</span> ({n_blocks_tab})</h2>'
+        + "".join(compact_diag_cards)
+        + '</section>',
+        f'<section id="compact-symbols" class="compact-section"><h2><span data-i18n="tab_symbols">Symbol Table</span> ({n_symbols_tab})</h2>'
+        '<div style="overflow-x:auto"><table><thead><tr><th>ID</th><th>Opcode</th><th>Name</th><th>Comment</th></tr></thead><tbody>'
+        + ("".join(block_rows) or '<tr><td colspan="4">No blocks extracted.</td></tr>')
+        + '</tbody></table></div></section>',
+        f'<section id="compact-xref" class="compact-section"><h2><span data-i18n="tab_xref">Cross-Reference</span> ({n_xref_tab})</h2>'
+        '<div style="overflow-x:auto"><table><thead><tr><th>Source Block</th><th>Source Pin</th><th>Target Block</th>'
+        '<th>Target Pin</th><th>Negated</th><th>Kind</th></tr></thead><tbody>'
+        + ("".join(xref_rows) or '<tr><td colspan="6">No connections extracted.</td></tr>')
+        + '</tbody></table></div></section>',
+        f'<section id="compact-lint" class="compact-section"><h2><span data-i18n="tab_lint">Lint</span> ({n_lint_tab})</h2>'
+        '<div style="overflow-x:auto"><table><thead><tr><th>Severity</th><th>Code</th><th>Message</th><th>Location</th></tr></thead><tbody>'
+        + ("".join(diag_rows) or '<tr><td colspan="4">No diagnostics emitted.</td></tr>')
+        + '</tbody></table></div></section>',
+        f'<section id="compact-hardware" class="compact-section"><h2><span data-i18n="tab_hardware">Hardware</span> ({n_hw_tab})</h2>'
+        f'<div style="margin-bottom:8px"><a class="btn btn-primary" download="hardware.csv" data-i18n="download_csv" '
+        f'href="data:text/csv;base64,{hw_csv_b64}">Download hardware.csv</a></div>'
+        '<div style="overflow-x:auto"><table><thead><tr><th>Name</th><th>Model</th><th>Category</th><th>Address</th><th>Details</th></tr></thead><tbody>'
+        + ("".join(hw_rows) or '<tr><td colspan="5">No hardware inventory available.</td></tr>')
+        + '</tbody></table></div></section>',
+        '<section id="compact-export" class="compact-section"><h2 data-i18n="tab_export">Export</h2>'
+        '<div style="margin-bottom:8px"><a class="btn btn-primary" download="dossier.json" data-i18n="download_json" '
+        f'href="data:application/json;base64,{json_b64}">Download JSON</a></div>'
+        '<div style="overflow-x:auto;margin-bottom:12px"><table><thead><tr><th>Key</th><th>Value</th></tr></thead><tbody>'
+        + ("".join(setting_rows) or '<tr><td colspan="2">No settings extracted.</td></tr>')
+        + f'</tbody></table></div><pre class="code-well">{_esc(json_str)}</pre></section>',
+        '</div></div>',
         ('<footer class="footer">open-loguito / open-zba · Clean-room MIT offline inspector · '
         'Not affiliated with Siemens AG · Credentials redacted to &lt;set&gt;/&lt;none&gt;.</footer>'),
         f'<script>{_JS}</script></body></html>',

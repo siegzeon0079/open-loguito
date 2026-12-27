@@ -351,6 +351,18 @@ def render_fbd_svg(diagram: Diagram, *, title: str = "") -> str:
                     min_dx = sx + widths[sb.id] + 44
                     if dx < min_dx and min_dx + widths[db.id] + 20 <= MAX_CANVAS_WIDTH:
                         positions[db.id] = (min_dx, dy)
+            # Ensure facing cut-connector stubs have >= 68px clearance so labels never overlap
+            for conn in diagram.connections:
+                if not conn.is_cut or conn.source_block == conn.target_block:
+                    continue
+                if conn.source_block not in positions or conn.target_block not in positions:
+                    continue
+                sx, sy = positions[conn.source_block]
+                dx, dy = positions[conn.target_block]
+                if abs(sy - dy) < bh + 12 and dx >= sx:
+                    min_dx = sx + widths[conn.source_block] + 72
+                    if dx < min_dx and min_dx + widths[conn.target_block] + 20 <= MAX_CANVAS_WIDTH:
+                        positions[conn.target_block] = (min_dx, dy)
     else:
         for idx, blk in enumerate(diagram.blocks):
             col = idx % cols
@@ -462,18 +474,18 @@ def render_fbd_svg(diagram: Diagram, *, title: str = "") -> str:
                 drawn_cut_src.add(src_stub_key)
                 parts.append(
                     f'<g class="cut-stub">'
-                    f'<line x1="{sx}" y1="{sy}" x2="{sx + 16}" y2="{sy}" '
+                    f'<line x1="{sx}" y1="{sy}" x2="{sx + 10}" y2="{sy}" '
                     'stroke="var(--svg-wire, #525D6B)" stroke-width="1.4" stroke-dasharray="3 2"/>'
-                    f'<text x="{sx + 19}" y="{sy + 3}" font-family="{_esc(_MONO)}" font-size="9" '
-                    f'fill="var(--svg-pin-lbl, #525D6B)">&#9656; {_esc(_short(conn.target_block, 8))}</text>'
+                    f'<text x="{sx + 12}" y="{sy + 3}" font-family="{_esc(_MONO)}" font-size="8.5" '
+                    f'fill="var(--svg-pin-lbl, #525D6B)">&#9656; {_esc(_short(conn.target_block, 6))}</text>'
                     '</g>'
                 )
             parts.append(
                 f'<g class="cut-stub">'
-                f'<line x1="{max(4, tx - 18)}" y1="{ty}" x2="{tx}" y2="{ty}" '
+                f'<line x1="{max(4, tx - 10)}" y1="{ty}" x2="{tx}" y2="{ty}" '
                 'stroke="var(--svg-wire, #525D6B)" stroke-width="1.4" stroke-dasharray="3 2"/>'
-                f'<text x="{max(4, tx - 21)}" y="{ty + 3}" text-anchor="end" font-family="{_esc(_MONO)}" '
-                f'font-size="9" fill="var(--svg-pin-lbl, #525D6B)">{_esc(_short(conn.source_block, 8))} &#9656;</text>'
+                f'<text x="{max(4, tx - 12)}" y="{ty + 3}" text-anchor="end" font-family="{_esc(_MONO)}" '
+                f'font-size="8.5" fill="var(--svg-pin-lbl, #525D6B)">{_esc(_short(conn.source_block, 6))} &#9656;</text>'
                 '</g>'
             )
             if conn.negate:

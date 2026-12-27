@@ -4,6 +4,15 @@ All notable changes to `open-loguito` (`open-zba`) are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.5.11] - 2026-12-27
+
+### Added
+- **`localStorage` preference persistence (`web/app.js`, `render_html.py`):** Persists and restores `open_zba_theme`, `open_zba_lang`, and `open_zba_layout` immediately on load in both the outer GitHub Pages shell (syncing into `iframe#viewer` on demo load and Pyodide drops) and standalone HTML dossiers.
+- **True sibling `.compact-shell` scrollable layout (`render_html.py`):** Matches `open-awl` 1:1 — `data-layout="compact"` hides the Classic header/tabs/workspace and shows a sticky `220px` `.compact-sidebar` with smooth-scroll EN/ES `.compact-nav` links alongside a full-width `.compact-main` containing stacked `.compact-section` and `.compact-block-card` panels.
+
+### Fixed
+- **Cut-connector stub clearance (`render_svg.py`):** Enforces `>= 72px` horizontal separation between facing cut-connector stubs and uses compact `10px` dashed lines with `8.5px` labels so adjacent stubs never overlap.
+
 ## [0.5.10] - 2026-12-27
 
 ### Added

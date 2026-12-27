@@ -97,20 +97,29 @@ def render_oa004_svg(dossier: ProjectDossier) -> str:
     )
 
 
+def _safe_scalar(val: object) -> str:
+    if isinstance(val, (str, int, float, bool)):
+        return str(val)
+    return ""
+
+
 def _block_badge(diagram: Diagram, blk: BlockNode) -> str:
     for t in diagram.timers:
         if t.block_id and t.block_id == blk.id:
-            return f"T={_short(str(t.param_time or ''), 10)}"
+            s = _safe_scalar(t.param_time)
+            return f"T={_short(s, 10)}" if s else ""
     for c in diagram.counters:
         if c.block_id and c.block_id == blk.id:
-            return f"C={_short(str(c.count or ''), 10)}"
+            s = _safe_scalar(c.count)
+            return f"C={_short(s, 10)}" if s else ""
     for p in diagram.pids:
         if p.block_id and p.block_id == blk.id:
-            return f"SP={_short(str(p.setpoint or ''), 10)}"
+            s = _safe_scalar(p.setpoint)
+            return f"SP={_short(s, 10)}" if s else ""
     for m in diagram.messages:
         if m.block_id and m.block_id == blk.id:
             plain = rtf_to_plain_text(m.message_line_rtf)
-            return _short(plain or f"MSG#{m.text_id}", 44)
+            return _short(plain or f"MSG#{_safe_scalar(m.text_id)}", 44)
     return ""
 
 

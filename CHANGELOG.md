@@ -4,6 +4,12 @@ All notable changes to `open-loguito` (`open-zba`) are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.5.4] - 2026-12-27
+
+### Fixed
+- Guarded `_block_badge()` in `render_svg.py` with `_safe_scalar()` so non-primitive / cyclic `JSerObject` parameter values (`Timer.param_time`, `CounterParam.count`, `PidParam.setpoint`) never hang `str(...)` during SVG generation (`151/151` real corpus SVGs and HTML dossiers pass with `0` timeouts and `0` errors).
+- Rebuilt `web/demos/open_zba.zip` and bumped cache-busting query strings to `?v=0.5.4`.
+
 ## [0.5.3] - 2026-12-27
 
 ### Fixed

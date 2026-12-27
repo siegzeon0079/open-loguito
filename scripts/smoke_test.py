@@ -1,0 +1,86 @@
+"""Smoke test for open-loguito static web shell and CLI (local or --live)."""
+
+from __future__ import annotations
+
+import argparse
+import functools
+import http.server
+import json
+import subprocess
+import threading
+import urllib.request
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+WEB_DIR = REPO_ROOT / "web"
+LIVE_URL = "https://siegzeon0079.github.io/open-loguito/"
+
+
+class _QuietHandler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, format: str, *args: object) -> None:
+        return
+
+
+def _fetch_status(url: str) -> tuple[int, bytes]:
+    req = urllib.request.Request(url, headers={"User-Agent": "open-loguito-smoke/0.4.0"})
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        return resp.status, resp.read()
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Smoke test for open-loguito Pages & CLI.")
+    parser.add_argument("--live", action="store_true", help=f"Check live site ({LIVE_URL}).")
+    args = parser.parse_args(argv)
+
+    passed = 0
+    failed = 0
+
+    def check(label: str, ok: bool, detail: str = "") -> None:
+        nonlocal passed, failed
+        if ok:
+            passed += 1
+            print(f"[PASS] {label}")
+        else:
+            failed += 1
+            print(f"[FAIL] {label}: {detail}")
+
+    # CLI --version check
+    cli_bin = REPO_ROOT / ".venv" / "bin" / "open-zba"
+    exe = str(cli_bin) if cli_bin.is_file() else "open-zba"
+    ver = subprocess.run([exe, "--version"], capture_output=True, text=True, check=False)
+    check("CLI --version", ver.returncode == 0 and "0.4.0" in ver.stdout, ver.stdout + ver.stderr)
+
+    server = None
+    if args.live:
+        base_url = LIVE_URL.rstrip("/")
+    else:
+        handler = functools.partial(_QuietHandler, directory=str(WEB_DIR))
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        port = server.server_address[1]
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        base_url = f"http://127.0.0.1:{port}"
+
+    try:
+        st, body = _fetch_status(f"{base_url}/index.html")
+        check("GET index.html", st == 200 and b"demo-select" in body, f"status={st}")
+
+        st, body = _fetch_status(f"{base_url}/demos/manifest.json")
+        check("GET demos/manifest.json", st == 200, f"status={st}")
+        manifest = json.loads(body.decode("utf-8"))
+        demos = manifest.get("demos", [])
+        check("manifest has 5 demos", len(demos) == 5, f"count={len(demos)}")
+
+        for d in demos:
+            html_rel = d["html"]
+            st, html_body = _fetch_status(f"{base_url}/{html_rel}")
+            check(f"GET {html_rel}", st == 200 and b"<!DOCTYPE html>" in html_body, f"status={st}")
+    finally:
+        if server is not None:
+            server.shutdown()
+
+    print(f"\nsmoke_test: {passed}/{passed + failed} passed")
+    return 0 if failed == 0 else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

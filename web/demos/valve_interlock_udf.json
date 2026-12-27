@@ -1,0 +1,79 @@
+{
+  "path": "valve_interlock_udf.lma",
+  "format_id": "lma",
+  "metadata_only": false,
+  "version": {
+    "major": 8,
+    "minor": 3,
+    "build": "",
+    "revision": "",
+    "build_time": "",
+    "zoom_percent": null,
+    "figure_count": null
+  },
+  "hardware": "LOGO!8.3",
+  "counts": {
+    "diagrams": 0,
+    "blocks": 2,
+    "connections": 0,
+    "comments": 0,
+    "vm_mappings": 0,
+    "udfs": 1,
+    "network_devices": 0,
+    "diagnostics": 0
+  },
+  "diagnostics": [],
+  "diagrams": [],
+  "udfs": [
+    {
+      "guid_value": "00000000-0000-0000-0000-000000000001",
+      "identifier": "ValveInterlock",
+      "comments": "Reusable valve permissive UDF block",
+      "version": "1.0",
+      "block_number": "1",
+      "in_counter": "2",
+      "out_counter": "1",
+      "validity": "true",
+      "blocks": [
+        {
+          "id": "1",
+          "opcode": "AND",
+          "name": "PermissiveGate",
+          "comment": "",
+          "position": null,
+          "params": {}
+        },
+        {
+          "id": "2",
+          "opcode": "NOT",
+          "name": "FaultInvert",
+          "comment": "",
+          "position": null,
+          "params": {}
+        }
+      ],
+      "connectors": [
+        {
+          "index": "0",
+          "opcode": "AND",
+          "block_number": "1",
+          "direction": "OUT",
+          "type": "BOOL"
+        }
+      ],
+      "in_connectors": [
+        {
+          "negate": "true",
+          "opcode": "AND",
+          "block_number": "1",
+          "index": "1"
+        }
+      ]
+    }
+  ],
+  "network_devices": [],
+  "network_connectors": [],
+  "settings": {},
+  "vm_mappings": [],
+  "history": []
+}

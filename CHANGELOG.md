@@ -4,6 +4,14 @@ All notable changes to `open-loguito` (`open-zba`) are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-27
+
+### Added
+- `scripts/build_demos.py`: generates 5 clean-room synthetic demos (`pump_control_fbd`, `motor_starter_kop`, `valve_interlock_udf`, `plant_network_project`, `protected_v84_oa004`) plus `web/demos/manifest.json`, `.json`, and `_hardware.csv` exports.
+- GitHub Pages 3-part outer shell (`web/index.html`, `web/styles.css`, `web/app.js`) matching `docs/design_guidelines.md` Section 2 (`.shell-label` + `#demo-select`, centered Drop Zone, reset-on-change `#export-select`, Light/Dark, EN/ES, Classic/Compact sync, inner footer deduplication).
+- `scripts/visual_verify.py`: pure-stdlib headless Chromium CDP gate (`1368×768`) verifying 5 demos × 5 visual modes = `25/25`.
+- `scripts/smoke_test.py`: local static server and `--live` GitHub Pages HTTP 200 smoke test.
+
 ## [0.3.0] - 2026-12-27
 
 ### Added

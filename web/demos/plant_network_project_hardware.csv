@@ -1,0 +1,4 @@
+Name,Model,Category,Address,Details
+plant_network_project.lnp,LOGO!8.3,CPU,-,Format: LNP
+MasterNode,LOGO8.3,DEVICE,192.168.0.10,Subnet: 255.255.255.0 Gateway: 192.168.0.1
+RemoteSkid,LOGO8.3,DEVICE,192.168.0.11,Subnet: 255.255.255.0 Gateway: 192.168.0.1

@@ -1,0 +1,119 @@
+{
+  "path": "plant_network_project.lnp",
+  "format_id": "lnp",
+  "metadata_only": false,
+  "version": {
+    "major": 8,
+    "minor": 3,
+    "build": "",
+    "revision": "",
+    "build_time": "",
+    "zoom_percent": null,
+    "figure_count": null
+  },
+  "hardware": "LOGO!8.3",
+  "counts": {
+    "diagrams": 1,
+    "blocks": 3,
+    "connections": 2,
+    "comments": 0,
+    "vm_mappings": 0,
+    "udfs": 0,
+    "network_devices": 2,
+    "diagnostics": 0
+  },
+  "diagnostics": [],
+  "diagrams": [
+    {
+      "kind": "fbd",
+      "name": "MasterLogic",
+      "blocks": [
+        {
+          "id": "B001",
+          "opcode": "NI",
+          "name": "RemoteStart",
+          "comment": "",
+          "position": null,
+          "params": {}
+        },
+        {
+          "id": "B002",
+          "opcode": "AND",
+          "name": "LocalEnable",
+          "comment": "",
+          "position": null,
+          "params": {}
+        },
+        {
+          "id": "B003",
+          "opcode": "NQ",
+          "name": "CmdValveA",
+          "comment": "",
+          "position": null,
+          "params": {}
+        }
+      ],
+      "connections": [
+        {
+          "source_block": "B001",
+          "source_pin": "",
+          "target_block": "B002",
+          "target_pin": "",
+          "negate": false,
+          "kind": "wire"
+        },
+        {
+          "source_block": "B002",
+          "source_pin": "",
+          "target_block": "B003",
+          "target_pin": "",
+          "negate": false,
+          "kind": "wire"
+        }
+      ],
+      "comments": [],
+      "cut_connectors": [],
+      "power_rails": [],
+      "timers": [],
+      "counters": [],
+      "pids": [],
+      "messages": []
+    }
+  ],
+  "udfs": [],
+  "network_devices": [
+    {
+      "id": "1",
+      "name": "MasterNode",
+      "type": "LOGO8.3",
+      "dynamic_connection_number": "",
+      "diagram": "",
+      "ip": "192.168.0.10",
+      "subnet": "255.255.255.0",
+      "gateway": "192.168.0.1",
+      "position": null
+    },
+    {
+      "id": "2",
+      "name": "RemoteSkid",
+      "type": "LOGO8.3",
+      "dynamic_connection_number": "",
+      "diagram": "",
+      "ip": "192.168.0.11",
+      "subnet": "255.255.255.0",
+      "gateway": "192.168.0.1",
+      "position": null
+    }
+  ],
+  "network_connectors": [
+    {
+      "src": "1",
+      "dst": "2"
+    }
+  ],
+  "settings": {
+    "lscVersion": "8.3.0"
+  },
+  "vm_mappings": [],
+  "history": []
+}

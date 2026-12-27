@@ -1,0 +1,44 @@
+{
+  "demos": [
+    {
+      "id": "pump_control_fbd",
+      "label": "Pump Control FBD (.lsc)",
+      "format": "lsc",
+      "html": "demos/pump_control_fbd.html",
+      "json": "demos/pump_control_fbd.json",
+      "csv": "demos/pump_control_fbd_hardware.csv"
+    },
+    {
+      "id": "motor_starter_kop",
+      "label": "Motor Starter KOP (.lld)",
+      "format": "lld",
+      "html": "demos/motor_starter_kop.html",
+      "json": "demos/motor_starter_kop.json",
+      "csv": "demos/motor_starter_kop_hardware.csv"
+    },
+    {
+      "id": "valve_interlock_udf",
+      "label": "Valve Interlock UDF (.lma)",
+      "format": "lma",
+      "html": "demos/valve_interlock_udf.html",
+      "json": "demos/valve_interlock_udf.json",
+      "csv": "demos/valve_interlock_udf_hardware.csv"
+    },
+    {
+      "id": "plant_network_project",
+      "label": "Plant Network Project (.lnp)",
+      "format": "lnp",
+      "html": "demos/plant_network_project.html",
+      "json": "demos/plant_network_project.json",
+      "csv": "demos/plant_network_project_hardware.csv"
+    },
+    {
+      "id": "protected_v84_oa004",
+      "label": "Protected v8.4 (OA004)",
+      "format": "lsc",
+      "html": "demos/protected_v84_oa004.html",
+      "json": "demos/protected_v84_oa004.json",
+      "csv": "demos/protected_v84_oa004_hardware.csv"
+    }
+  ]
+}

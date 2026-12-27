@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light" data-layout="classic">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>open-loguito — Offline Siemens LOGO!Soft Comfort Inspector</title>
+  <link rel="stylesheet" href="styles.css"/>
+</head>
+<body>
+  <header class="shell-header">
+    <div class="shell-brand">
+      <span class="brand-name">open-loguito</span>
+      <span class="privacy-pill" id="privacy-pill">Local-only · Zero upload</span>
+      <a class="gh-link" href="https://github.com/siegzeon0079/open-loguito" target="_blank" rel="noopener noreferrer">GitHub</a>
+    </div>
+    <div class="shell-controls">
+      <div class="seg" role="group" aria-label="Layout">
+        <button type="button" id="btn-layout-classic" class="active" data-layout="classic">Classic</button>
+        <button type="button" id="btn-layout-compact" data-layout="compact">Compact</button>
+      </div>
+      <div class="seg" role="group" aria-label="Language">
+        <button type="button" id="btn-lang-en" class="active" data-lang="en">EN</button>
+        <button type="button" id="btn-lang-es" data-lang="es">ES</button>
+      </div>
+      <button type="button" id="btn-theme" class="btn-outline">Toggle Theme</button>
+    </div>
+  </header>
+
+  <div class="toolbar-bar">
+    <div class="toolbar-left">
+      <label class="shell-label" for="demo-select" id="lbl-demos">Demos</label>
+      <select id="demo-select" class="shell-select" aria-label="Demos">
+        <option value="" disabled>Instant Demos…</option>
+      </select>
+    </div>
+
+    <label id="dropzone" class="dropzone" tabindex="0">
+      <input id="file-input" type="file" accept=".lsc,.lld,.lma,.lnp,.mnp,.zip" hidden/>
+      <span id="dropzone-text">Drop a .lsc, .lld, .lma, .lnp, .mnp, or .zip archive here, or click to select</span>
+    </label>
+
+    <div class="toolbar-right">
+      <select id="export-select" class="shell-select shell-select-export" aria-label="Export" disabled>
+        <option value="" selected disabled>Export…</option>
+        <option value="html">dossier.html</option>
+        <option value="json">dossier.json</option>
+        <option value="csv">hardware.csv</option>
+      </select>
+    </div>
+  </div>
+
+  <iframe id="viewer" title="Dossier Viewer"></iframe>
+
+  <footer class="shell-footer">
+    <span id="footer-disclaimer">open-loguito / open-zba · Clean-room MIT offline inspector · Not affiliated with Siemens AG · Credentials redacted.</span>
+    <span class="footer-links">open-ab · open-awl · open-zap · open-smc2</span>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -27,10 +27,12 @@ All tasks use the `L*` roadmap prefix.
 - [x] `L2.6` Full read-only corpus HTML/SVG sweep (`0` HTML errors, `0` SVG XML errors, `0` redaction leaks)
 - [x] `L2.7` Docs sync and local commit on `main`
 
-## Phase 3 — Web Shell & Visual Verification
-- [ ] `L3.1` GitHub Pages shell (`scripts/build_pages.py`) + instant synthetic demos
-- [ ] `L3.2` Headless Chromium visual verification gate (`scripts/visual_verify.py`)
-- [ ] `L3.3` Pyodide live offline browser runner
+## Phase 3 (`v0.4.0`) — GitHub Pages Shell & Visual Verification
+- [x] `L3.1` 5 synthetic clean-room demos + `web/demos/manifest.json` (`scripts/build_demos.py`)
+- [x] `L3.2` GitHub Pages 3-part outer shell (`web/index.html`, `web/styles.css`, `web/app.js`)
+- [x] `L3.3` Headless Chromium CDP visual verification (`scripts/visual_verify.py`, `25/25` @ `1368×768`)
+- [x] `L3.4` Smoke test (`scripts/smoke_test.py` local + `--live`) and bump to `0.4.0`
+- [x] `L3.5` Docs sync and local commit on `main`
 
 ## Phase 4 — Verification & Corpus Sweep
 - [ ] `L4.1` Automated visual verification script for rendered HTML/SVG dossiers

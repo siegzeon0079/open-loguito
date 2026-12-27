@@ -1,0 +1,236 @@
+"""Build 5 clean-room synthetic demos for the open-loguito GitHub Pages shell."""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT / "src"))
+
+from open_zba.diagnostics import make_oa004
+from open_zba.model import (
+    BlockNode,
+    CommentNote,
+    ConnectionEdge,
+    CounterParam,
+    Diagram,
+    DrawingHistoryEntry,
+    MessageText,
+    NetworkDevice,
+    PidParam,
+    Position,
+    ProjectDossier,
+    TimerParam,
+    UdfBlock,
+    VersionInfo,
+    VmMapping,
+)
+from open_zba.render_html import build_hardware_csv, render_html_dossier
+
+OUT_DIR = REPO_ROOT / "web" / "demos"
+
+
+def _demo_pump_control_fbd() -> tuple[str, str, ProjectDossier]:
+    diag = Diagram(
+        kind="fbd",
+        name="PumpControlMain",
+        blocks=[
+            BlockNode(id="B001", opcode="AND", name="StartPermissive", position=Position(40, 60)),
+            BlockNode(id="B002", opcode="TON", name="StartDelay", position=Position(220, 60)),
+            BlockNode(id="B003", opcode="CTU", name="CycleCounter", position=Position(400, 60)),
+            BlockNode(id="B004", opcode="PI", name="PressureLoop", position=Position(220, 180)),
+            BlockNode(id="B005", opcode="MSG", name="OperatorBanner", position=Position(400, 180)),
+        ],
+        connections=[
+            ConnectionEdge(source_block="B001", target_block="B002", negate=False),
+            ConnectionEdge(source_block="B002", target_block="B003", negate=False),
+            ConnectionEdge(source_block="B001", target_block="B004", negate=True),
+            ConnectionEdge(source_block="B003", target_block="B005", negate=False),
+        ],
+        comments=[CommentNote(text="Synthetic FBD pump control demo with redacted secrets.")],
+        timers=[TimerParam(block_id="B002", param_time="5s", passed_time="0s", available_time_units="s")],
+        counters=[CounterParam(block_id="B003", count=10, min_value=0, max_value=100, mode="UP")],
+        pids=[PidParam(block_id="B004", loop_gain=2.5, integral_timer=10, sample_timer=1, setpoint=50)],
+        messages=[
+            MessageText(
+                block_id="B005",
+                text_id=1,
+                message_line_rtf=r"{\rtf1\ansi {\fonttbl{\f0 Arial;}} Pump Station OK\par Pressure Normal}",
+            )
+        ],
+    )
+    dossier = ProjectDossier(
+        path="pump_control_fbd.lsc",
+        format_id="lsc",
+        version=VersionInfo(major=8, minor=3, zoom_percent=100, figure_count=5),
+        hardware="LOGO!8.3",
+        diagrams=[diag],
+        vm_mappings=[
+            VmMapping(address=0, length=2, param_item="B002.TH"),
+            VmMapping(address=4, length=4, param_item="B003.CNT"),
+        ],
+        settings={
+            "EmailSetting.password": "SyntheticSecretPlaceholder",
+            "DrawingProperties.fPassword": "",
+        },
+        history=[DrawingHistoryEntry(author="Engineer", date="2026-01-15", comment="Initial release")],
+    )
+    return "pump_control_fbd", "Pump Control FBD (.lsc)", dossier
+
+
+def _demo_motor_starter_kop() -> tuple[str, str, ProjectDossier]:
+    diag = Diagram(
+        kind="kop",
+        name="MotorStarterLadder",
+        blocks=[
+            BlockNode(id="I1", opcode="Q1", name="StartBtn"),
+            BlockNode(id="I2", opcode="Q1", name="StopInterlock"),
+            BlockNode(id="I3", opcode="Q2", name="OverloadReset"),
+            BlockNode(id="M1", opcode="Q3", name="RunLatch"),
+        ],
+        power_rails=[{"kind": "LeftPowerRailFigure", "position": {"x": 24, "y": 40}}],
+        comments=[CommentNote(text="Synthetic KOP/Ladder interlocking motor starter.")],
+    )
+    dossier = ProjectDossier(
+        path="motor_starter_kop.lld",
+        format_id="lld",
+        version=VersionInfo(major=8, minor=2, zoom_percent=100, figure_count=4),
+        hardware="LOGO!8.2",
+        diagrams=[diag],
+        settings={"DrawingProperties.fPassword": ""},
+    )
+    return "motor_starter_kop", "Motor Starter KOP (.lld)", dossier
+
+
+def _demo_valve_interlock_udf() -> tuple[str, str, ProjectDossier]:
+    udf = UdfBlock(
+        guid_value="00000000-0000-0000-0000-000000000001",
+        identifier="ValveInterlock",
+        comments="Reusable valve permissive UDF block",
+        version="1.0",
+        block_number="1",
+        in_counter="2",
+        out_counter="1",
+        validity="true",
+        blocks=[
+            BlockNode(id="1", opcode="AND", name="PermissiveGate"),
+            BlockNode(id="2", opcode="NOT", name="FaultInvert"),
+        ],
+        connectors=[
+            {"index": "0", "opcode": "AND", "block_number": "1", "direction": "OUT", "type": "BOOL"}
+        ],
+        in_connectors=[
+            {"negate": "true", "opcode": "AND", "block_number": "1", "index": "1"}
+        ],
+    )
+    dossier = ProjectDossier(
+        path="valve_interlock_udf.lma",
+        format_id="lma",
+        version=VersionInfo(major=8, minor=3),
+        hardware="LOGO!8.3",
+        udfs=[udf],
+    )
+    return "valve_interlock_udf", "Valve Interlock UDF (.lma)", dossier
+
+
+def _demo_plant_network_project() -> tuple[str, str, ProjectDossier]:
+    diag = Diagram(
+        kind="fbd",
+        name="MasterLogic",
+        blocks=[
+            BlockNode(id="B001", opcode="NI", name="RemoteStart"),
+            BlockNode(id="B002", opcode="AND", name="LocalEnable"),
+            BlockNode(id="B003", opcode="NQ", name="CmdValveA"),
+        ],
+        connections=[
+            ConnectionEdge(source_block="B001", target_block="B002"),
+            ConnectionEdge(source_block="B002", target_block="B003"),
+        ],
+    )
+    dossier = ProjectDossier(
+        path="plant_network_project.lnp",
+        format_id="lnp",
+        version=VersionInfo(major=8, minor=3),
+        hardware="LOGO!8.3",
+        diagrams=[diag],
+        network_devices=[
+            NetworkDevice(
+                id="1",
+                name="MasterNode",
+                type="LOGO8.3",
+                ip="192.168.0.10",
+                subnet="255.255.255.0",
+                gateway="192.168.0.1",
+            ),
+            NetworkDevice(
+                id="2",
+                name="RemoteSkid",
+                type="LOGO8.3",
+                ip="192.168.0.11",
+                subnet="255.255.255.0",
+                gateway="192.168.0.1",
+            ),
+        ],
+        network_connectors=[{"src": "1", "dst": "2"}],
+        settings={"lscVersion": "8.3.0"},
+    )
+    return "plant_network_project", "Plant Network Project (.lnp)", dossier
+
+
+def _demo_protected_v84_oa004() -> tuple[str, str, ProjectDossier]:
+    dossier = ProjectDossier(
+        path="protected_v84_oa004.lsc",
+        format_id="lsc",
+        metadata_only=True,
+        version=VersionInfo(major=8, minor=4),
+        diagnostics=[
+            make_oa004(
+                "Encrypted extended LOGO!Soft Comfort archive (0x77 0x71) detected; "
+                "bytes past offset 119 are not decrypted offline.",
+                location="protected_v84_oa004.lsc",
+            )
+        ],
+        settings={"encrypted": True},
+    )
+    return "protected_v84_oa004", "Protected v8.4 (OA004)", dossier
+
+
+def main() -> int:
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    builders = [
+        _demo_pump_control_fbd,
+        _demo_motor_starter_kop,
+        _demo_valve_interlock_udf,
+        _demo_plant_network_project,
+        _demo_protected_v84_oa004,
+    ]
+    manifest: dict[str, object] = {"demos": []}
+    entries: list[dict[str, str]] = []
+    for builder in builders:
+        demo_id, label, dossier = builder()
+        html_path = OUT_DIR / f"{demo_id}.html"
+        json_path = OUT_DIR / f"{demo_id}.json"
+        csv_path = OUT_DIR / f"{demo_id}_hardware.csv"
+        html_path.write_text(render_html_dossier(dossier), encoding="utf-8")
+        json_path.write_text(json.dumps(dossier.to_dict(), indent=2), encoding="utf-8")
+        csv_path.write_text(build_hardware_csv(dossier), encoding="utf-8")
+        entries.append(
+            {
+                "id": demo_id,
+                "label": label,
+                "format": dossier.format_id,
+                "html": f"demos/{demo_id}.html",
+                "json": f"demos/{demo_id}.json",
+                "csv": f"demos/{demo_id}_hardware.csv",
+            }
+        )
+    manifest["demos"] = entries
+    (OUT_DIR / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    print(f"Built {len(entries)} synthetic demos in {OUT_DIR}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

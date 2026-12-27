@@ -1,0 +1,95 @@
+{
+  "path": "motor_starter_kop.lld",
+  "format_id": "lld",
+  "metadata_only": false,
+  "version": {
+    "major": 8,
+    "minor": 2,
+    "build": "",
+    "revision": "",
+    "build_time": "",
+    "zoom_percent": 100,
+    "figure_count": 4
+  },
+  "hardware": "LOGO!8.2",
+  "counts": {
+    "diagrams": 1,
+    "blocks": 4,
+    "connections": 0,
+    "comments": 1,
+    "vm_mappings": 0,
+    "udfs": 0,
+    "network_devices": 0,
+    "diagnostics": 0
+  },
+  "diagnostics": [],
+  "diagrams": [
+    {
+      "kind": "kop",
+      "name": "MotorStarterLadder",
+      "blocks": [
+        {
+          "id": "I1",
+          "opcode": "Q1",
+          "name": "StartBtn",
+          "comment": "",
+          "position": null,
+          "params": {}
+        },
+        {
+          "id": "I2",
+          "opcode": "Q1",
+          "name": "StopInterlock",
+          "comment": "",
+          "position": null,
+          "params": {}
+        },
+        {
+          "id": "I3",
+          "opcode": "Q2",
+          "name": "OverloadReset",
+          "comment": "",
+          "position": null,
+          "params": {}
+        },
+        {
+          "id": "M1",
+          "opcode": "Q3",
+          "name": "RunLatch",
+          "comment": "",
+          "position": null,
+          "params": {}
+        }
+      ],
+      "connections": [],
+      "comments": [
+        {
+          "text": "Synthetic KOP/Ladder interlocking motor starter.",
+          "position": null
+        }
+      ],
+      "cut_connectors": [],
+      "power_rails": [
+        {
+          "kind": "LeftPowerRailFigure",
+          "position": {
+            "x": 24,
+            "y": 40
+          }
+        }
+      ],
+      "timers": [],
+      "counters": [],
+      "pids": [],
+      "messages": []
+    }
+  ],
+  "udfs": [],
+  "network_devices": [],
+  "network_connectors": [],
+  "settings": {
+    "DrawingProperties.fPassword": "<none>"
+  },
+  "vm_mappings": [],
+  "history": []
+}

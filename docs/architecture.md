@@ -17,3 +17,4 @@
 - **`render_svg.py`**: ISA-101.01 / IEC 61131-3 SVG renderers for FBD (`.lsc`), KOP/LAD (`.lld`), UDF (`.lma`), network topology (`.lnp`/`.mnp`), and `OA004` metadata-only fallback cards.
 - **`render_html.py`**: Self-contained single-file ISA-101.01 HTML dossier generator (offline-safe, Light/Dark, Classic/Compact, EN/ES, `hardware.csv` + `dossier.json` exports).
 - **`cli.py`**: `open-zba` command-line entrypoint (`--version`, `inspect <path> [--json]`, `report <path> -o <out.html> [--svg-dir <dir>]`).
+- **`web/` & `scripts/`**: Offline GitHub Pages 3-part shell (`index.html`, `styles.css`, `app.js`), 5 synthetic demos (`build_demos.py`), pure-stdlib headless Chromium CDP verifier (`visual_verify.py`), and HTTP smoke test (`smoke_test.py`).

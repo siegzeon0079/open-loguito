@@ -1,0 +1,273 @@
+<!DOCTYPE html><html lang="en" data-theme="light" data-layout="classic"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>open-zba — valve_interlock_udf.lma</title><style>
+:root, [data-theme="light"] {
+  --bg-canvas: #ECEEF2;
+  --bg-surface: #F7F8FA;
+  --bg-elevated: #FFFFFF;
+  --ink-primary: #1E242B;
+  --ink-secondary: #525D6B;
+  --border: #CFD5DE;
+  --accent-active: #2563EB;
+  --accent-active-bg: #DBEAFE;
+  --accent-error: #DC2626;
+  --accent-warn: #D97706;
+  --accent-info: #0369A1;
+  --svg-bg: #FFFFFF;
+  --svg-box: #FFFFFF;
+  --svg-box-hdr: #E2E8F0;
+  --svg-box-stroke: #525D6B;
+  --svg-rail: #1E242B;
+  --svg-wire: #525D6B;
+  --svg-sym: #1E242B;
+  --svg-var-lbl: #1E242B;
+  --svg-pin-lbl: #525D6B;
+  --font-ui: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+}
+[data-theme="dark"] {
+  --bg-canvas: #1C2026;
+  --bg-surface: #252B33;
+  --bg-elevated: #2D3540;
+  --ink-primary: #E2E6EC;
+  --ink-secondary: #98A2B3;
+  --border: #38414D;
+  --accent-active: #2563EB;
+  --accent-active-bg: rgba(37, 99, 235, 0.24);
+  --svg-bg: #2D3540;
+  --svg-box: #252B33;
+  --svg-box-hdr: #333C48;
+  --svg-box-stroke: #98A2B3;
+  --svg-rail: #CBD5E1;
+  --svg-wire: #98A2B3;
+  --svg-sym: #E2E6EC;
+  --svg-var-lbl: #E2E6EC;
+  --svg-pin-lbl: #98A2B3;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-primary);
+  background: var(--bg-canvas);
+}
+.mono { font-family: var(--font-mono); }
+.num { font-variant-numeric: tabular-nums; }
+.top-header {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 8px 18px; min-height: 49px;
+  background: var(--bg-surface); border-bottom: 1px solid var(--border);
+}
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; }
+.header-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
+.seg button {
+  background: var(--bg-elevated); color: var(--ink-primary);
+  font-family: inherit; font-size: 12px; font-weight: 600;
+  padding: 4px 9px; border: 0; cursor: pointer;
+}
+.seg button.active { background: #2563EB; color: #FFFFFF; }
+.btn {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-family: inherit; font-size: 12px; font-weight: 600;
+  padding: 5px 10px; border-radius: 4px; cursor: pointer; text-decoration: none;
+  border: 1px solid var(--border); background: var(--bg-elevated); color: var(--ink-primary);
+}
+.btn-primary { background: #2563EB; border-color: #2563EB; color: #FFFFFF; }
+.tab-bar {
+  display: flex; align-items: center; gap: 4px; padding: 0 14px;
+  background: var(--bg-surface); border-bottom: 1px solid var(--border); overflow-x: auto;
+}
+.tab-btn {
+  font-family: inherit; font-size: 13px; font-weight: 600;
+  padding: 8px 12px; background: transparent; border: 0;
+  border-bottom: 2px solid transparent; color: var(--ink-secondary); cursor: pointer;
+}
+.tab-btn.active { color: var(--accent-active); border-bottom-color: var(--accent-active); }
+.kpi-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.kpi {
+  display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px;
+  font-size: 12px; font-weight: 600; border-radius: 4px; border: 1px solid var(--border);
+  background: var(--bg-elevated); color: var(--ink-primary); font-variant-numeric: tabular-nums;
+}
+.badge {
+  display: inline-flex; align-items: center; font-size: 11px; font-weight: 600;
+  padding: 2px 7px; border-radius: 4px; border: 1px solid var(--border);
+  background: var(--bg-surface); color: var(--ink-secondary); white-space: nowrap;
+}
+.sev-warning { background: #FEF3C7; border-color: #D97706; color: #B45309; }
+.sev-error { background: #FEE2E2; border-color: #DC2626; color: #B91C1C; }
+.sev-info { background: #E0F2FE; border-color: #0369A1; color: #0369A1; }
+[data-theme="dark"] .sev-warning { background: rgba(217, 119, 6, 0.22); border-color: #F59E0B; color: #FCD34D; }
+[data-theme="dark"] .sev-error { background: rgba(220, 38, 38, 0.22); border-color: #EF4444; color: #FCA5A5; }
+[data-theme="dark"] .sev-info { background: rgba(3, 105, 161, 0.24); border-color: #38BDF8; color: #93C5FD; }
+.workspace { padding: 12px; }
+[data-layout="compact"] .workspace { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 12px; }
+.panel { display: none; }
+.panel.active { display: block; }
+.card {
+  background: var(--bg-elevated); border: 1px solid var(--border);
+  border-radius: 6px; overflow: hidden; margin-bottom: 12px;
+}
+.card-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 8px 12px; background: var(--bg-surface); border-bottom: 1px solid var(--border);
+  font-size: 13px; font-weight: 600;
+}
+.svg-wrap { padding: 8px 10px; overflow-x: auto; background: var(--bg-elevated); }
+.svg-wrap svg { max-width: 100%; height: auto; display: block; }
+.svg-wrap svg.lad-svg { width: 100%; }
+table { width: 100%; border-collapse: collapse; }
+th {
+  font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
+  text-align: left; padding: 7px 10px; background: var(--bg-surface);
+  color: var(--ink-secondary); border-bottom: 1px solid var(--border);
+}
+td { font-size: 13px; padding: 7px 10px; border-bottom: 1px solid var(--border); }
+tbody tr:hover td { background: var(--bg-surface); }
+pre.code-well {
+  margin: 0; padding: 12px 14px; overflow-x: auto;
+  font-family: var(--font-mono); font-size: 13px; line-height: 1.5;
+  background: #F1F3F6; color: #1E242B;
+}
+[data-theme="dark"] pre.code-well { background: #161A20; color: #E2E6EC; }
+.footer {
+  font-size: 11px; color: var(--ink-secondary); padding: 8px 14px;
+  background: var(--bg-surface); border-top: 1px solid var(--border);
+}
+</style></head><body><header class="top-header"><div class="brand"><span>open-zba</span><span class="badge">LMA</span><span>valve_interlock_udf.lma</span></div><div class="header-controls"><div class="seg"><button type="button" class="active" data-set-layout="classic">Classic</button><button type="button" data-set-layout="compact">Compact</button></div><div class="seg"><button type="button" class="active" data-set-lang="en">EN</button><button type="button" data-set-lang="es">ES</button></div><button type="button" id="theme-toggle" class="btn" data-i18n="theme">Toggle Theme</button></div></header><nav class="tab-bar"><button type="button" class="tab-btn active" data-tab="tab-overview" data-i18n="overview">Overview</button><button type="button" class="tab-btn" data-tab="tab-diagrams" data-i18n="diagrams">Diagrams</button><button type="button" class="tab-btn" data-tab="tab-tables" data-i18n="tables">Data Tables</button><button type="button" class="tab-btn" data-tab="tab-hardware" data-i18n="hardware">Hardware &amp; Network</button><button type="button" class="tab-btn" data-tab="tab-diagnostics" data-i18n="diagnostics">Diagnostics</button><button type="button" class="tab-btn" data-tab="tab-export" data-i18n="export">Export</button></nav><main class="workspace"><section id="tab-overview" class="panel active"><div class="kpi-row"><span class="kpi">Format: LMA</span><span class="kpi">Version: 8.3</span><span class="kpi">Blocks: 2</span><span class="kpi">Connections: 0</span><span class="kpi">Comments: 0</span><span class="kpi">UDFs: 1</span><span class="kpi">Devices: 0</span><span class="kpi">Diagnostics: 0</span></div><div class="card"><div class="card-head">Project Summary</div><table><tbody><tr><th>Hardware</th><td class="mono">LOGO!8.3</td></tr><tr><th>Metadata Only</th><td>False</td></tr><tr><th>Diagrams</th><td class="num">0</td></tr><tr><th>VM Mappings</th><td class="num">0</td></tr></tbody></table></div></section><section id="tab-diagrams" class="panel"><div class="card"><div class="card-head"><span class="mono">udf_1.svg</span><a class="btn" download="udf_1.svg" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGNsYXNzPSJsb2dpYy1zdmcgZmJkLXN2ZyIgd2lkdGg9Ijc2MCIgaGVpZ2h0PSIyMDAiIHZpZXdCb3g9IjAgMCA3NjAgMjAwIiBkYXRhLW9yaWctdmlld2JveD0iMCAwIDc2MCAyMDAiIGRhdGEtb3JpZy1oZWlnaHQ9IjIwMCI+PHJlY3QgeD0iMCIgeT0iMCIgd2lkdGg9Ijc2MCIgaGVpZ2h0PSIyMDAiIGZpbGw9InZhcigtLXN2Zy1iZywgI0ZGRkZGRikiLz48ZyBjbGFzcz0ic3ZnLWhkciI+PHJlY3QgeD0iMCIgeT0iMCIgd2lkdGg9Ijc2MCIgaGVpZ2h0PSI0NCIgZmlsbD0idmFyKC0tc3ZnLWJveC1oZHIsICNFOEVERjMpIi8+PGxpbmUgeDE9IjAiIHkxPSI0NCIgeDI9Ijc2MCIgeTI9IjQ0IiBzdHJva2U9InZhcigtLXN2Zy1ib3gtc3Ryb2tlLCAjQ0JENUUxKSIgc3Ryb2tlLXdpZHRoPSIxIi8+PHRleHQgeD0iMTQiIHk9IjI3IiBmb250LWZhbWlseT0iJnF1b3Q7U2Vnb2UgVUkmcXVvdDssIHN5c3RlbS11aSwgLWFwcGxlLXN5c3RlbSwgQXJpYWwsIHNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iMTMiIGZvbnQtd2VpZ2h0PSI2MDAiIGZpbGw9InZhcigtLXN2Zy12YXItbGJsLCAjMUUyNDJCKSI+VmFsdmVJbnRlcmxvY2s8L3RleHQ+PHJlY3QgeD0iNzAyIiB5PSIxMSIgd2lkdGg9IjQ0IiBoZWlnaHQ9IjIyIiByeD0iNCIgZmlsbD0iIzI1NjNFQiIvPjx0ZXh0IHg9IjcyNCIgeT0iMjYiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZvbnQtZmFtaWx5PSImcXVvdDtTZWdvZSBVSSZxdW90Oywgc3lzdGVtLXVpLCAtYXBwbGUtc3lzdGVtLCBBcmlhbCwgc2Fucy1zZXJpZiIgZm9udC1zaXplPSIxMSIgZm9udC13ZWlnaHQ9IjcwMCIgZmlsbD0iI0ZGRkZGRiI+VURGPC90ZXh0PjwvZz48cmVjdCB4PSIyNCIgeT0iNzQiIHdpZHRoPSIxMjgiIGhlaWdodD0iNjQiIHJ4PSIwIiBmaWxsPSJ2YXIoLS1zdmctYm94LCAjRkZGRkZGKSIgc3Ryb2tlPSJ2YXIoLS1zdmctYm94LXN0cm9rZSwgIzUyNUQ2QikiIHN0cm9rZS13aWR0aD0iMS41Ii8+PHJlY3QgeD0iMjQiIHk9Ijc0IiB3aWR0aD0iMTI4IiBoZWlnaHQ9IjIwIiByeD0iMCIgZmlsbD0idmFyKC0tc3ZnLWJveC1oZHIsICNFMkU4RjApIiBzdHJva2U9InZhcigtLXN2Zy1ib3gtc3Ryb2tlLCAjNTI1RDZCKSIgc3Ryb2tlLXdpZHRoPSIxIi8+PHRleHQgeD0iODgiIHk9Ijg4IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBmb250LWZhbWlseT0idWktbW9ub3NwYWNlLCAmcXVvdDtDYXNjYWRpYSBDb2RlJnF1b3Q7LCAmcXVvdDtKZXRCcmFpbnMgTW9ubyZxdW90OywgQ29uc29sYXMsIG1vbm9zcGFjZSIgZm9udC1zaXplPSIxMSIgZm9udC13ZWlnaHQ9IjcwMCIgZmlsbD0idmFyKC0tc3ZnLXZhci1sYmwsICMxRTI0MkIpIj5WYWx2ZUludGVybG9jazwvdGV4dD48dGV4dCB4PSI4OCIgeT0iMTExIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBmb250LWZhbWlseT0idWktbW9ub3NwYWNlLCAmcXVvdDtDYXNjYWRpYSBDb2RlJnF1b3Q7LCAmcXVvdDtKZXRCcmFpbnMgTW9ubyZxdW90OywgQ29uc29sYXMsIG1vbm9zcGFjZSIgZm9udC1zaXplPSIxMSIgZm9udC13ZWlnaHQ9IjYwMCIgZmlsbD0idmFyKC0tc3ZnLXZhci1sYmwsICMxRTI0MkIpIj5JTjoyIE9VVDoxPC90ZXh0Pjx0ZXh0IHg9Ijg4IiB5PSIxMjYiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZvbnQtZmFtaWx5PSJ1aS1tb25vc3BhY2UsICZxdW90O0Nhc2NhZGlhIENvZGUmcXVvdDssICZxdW90O0pldEJyYWlucyBNb25vJnF1b3Q7LCBDb25zb2xhcywgbW9ub3NwYWNlIiBmb250LXNpemU9IjEwIiBmaWxsPSJ2YXIoLS1zdmctcGluLWxibCwgIzUyNUQ2QikiPnYxLjA8L3RleHQ+PHJlY3QgeD0iMTgwIiB5PSI3NCIgd2lkdGg9IjEzMiIgaGVpZ2h0PSI1NCIgcng9IjAiIGZpbGw9InZhcigtLXN2Zy1ib3gsICNGRkZGRkYpIiBzdHJva2U9InZhcigtLXN2Zy1ib3gtc3Ryb2tlLCAjNTI1RDZCKSIgc3Ryb2tlLXdpZHRoPSIxLjUiLz48cmVjdCB4PSIxODAiIHk9Ijc0IiB3aWR0aD0iMTMyIiBoZWlnaHQ9IjIwIiByeD0iMCIgZmlsbD0idmFyKC0tc3ZnLWJveC1oZHIsICNFMkU4RjApIiBzdHJva2U9InZhcigtLXN2Zy1ib3gtc3Ryb2tlLCAjNTI1RDZCKSIgc3Ryb2tlLXdpZHRoPSIxIi8+PHRleHQgeD0iMjQ2IiB5PSI4OCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9InVpLW1vbm9zcGFjZSwgJnF1b3Q7Q2FzY2FkaWEgQ29kZSZxdW90OywgJnF1b3Q7SmV0QnJhaW5zIE1vbm8mcXVvdDssIENvbnNvbGFzLCBtb25vc3BhY2UiIGZvbnQtc2l6ZT0iMTEiIGZvbnQtd2VpZ2h0PSI3MDAiIGZpbGw9InZhcigtLXN2Zy12YXItbGJsLCAjMUUyNDJCKSI+QU5EPC90ZXh0Pjx0ZXh0IHg9IjI0NiIgeT0iMTExIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBmb250LWZhbWlseT0idWktbW9ub3NwYWNlLCAmcXVvdDtDYXNjYWRpYSBDb2RlJnF1b3Q7LCAmcXVvdDtKZXRCcmFpbnMgTW9ubyZxdW90OywgQ29uc29sYXMsIG1vbm9zcGFjZSIgZm9udC1zaXplPSIxMSIgZm9udC13ZWlnaHQ9IjYwMCIgZmlsbD0idmFyKC0tc3ZnLXZhci1sYmwsICMxRTI0MkIpIj5QZXJtaXNzaXZlR2F0ZTwvdGV4dD48dGV4dCB4PSIyNDYiIHk9IjEyNiIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9InVpLW1vbm9zcGFjZSwgJnF1b3Q7Q2FzY2FkaWEgQ29kZSZxdW90OywgJnF1b3Q7SmV0QnJhaW5zIE1vbm8mcXVvdDssIENvbnNvbGFzLCBtb25vc3BhY2UiIGZvbnQtc2l6ZT0iMTAiIGZpbGw9InZhcigtLXN2Zy1waW4tbGJsLCAjNTI1RDZCKSI+IzE8L3RleHQ+PHJlY3QgeD0iMzYwIiB5PSI3NCIgd2lkdGg9IjEzMiIgaGVpZ2h0PSI1NCIgcng9IjAiIGZpbGw9InZhcigtLXN2Zy1ib3gsICNGRkZGRkYpIiBzdHJva2U9InZhcigtLXN2Zy1ib3gtc3Ryb2tlLCAjNTI1RDZCKSIgc3Ryb2tlLXdpZHRoPSIxLjUiLz48cmVjdCB4PSIzNjAiIHk9Ijc0IiB3aWR0aD0iMTMyIiBoZWlnaHQ9IjIwIiByeD0iMCIgZmlsbD0idmFyKC0tc3ZnLWJveC1oZHIsICNFMkU4RjApIiBzdHJva2U9InZhcigtLXN2Zy1ib3gtc3Ryb2tlLCAjNTI1RDZCKSIgc3Ryb2tlLXdpZHRoPSIxIi8+PHRleHQgeD0iNDI2IiB5PSI4OCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9InVpLW1vbm9zcGFjZSwgJnF1b3Q7Q2FzY2FkaWEgQ29kZSZxdW90OywgJnF1b3Q7SmV0QnJhaW5zIE1vbm8mcXVvdDssIENvbnNvbGFzLCBtb25vc3BhY2UiIGZvbnQtc2l6ZT0iMTEiIGZvbnQtd2VpZ2h0PSI3MDAiIGZpbGw9InZhcigtLXN2Zy12YXItbGJsLCAjMUUyNDJCKSI+Tk9UPC90ZXh0Pjx0ZXh0IHg9IjQyNiIgeT0iMTExIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBmb250LWZhbWlseT0idWktbW9ub3NwYWNlLCAmcXVvdDtDYXNjYWRpYSBDb2RlJnF1b3Q7LCAmcXVvdDtKZXRCcmFpbnMgTW9ubyZxdW90OywgQ29uc29sYXMsIG1vbm9zcGFjZSIgZm9udC1zaXplPSIxMSIgZm9udC13ZWlnaHQ9IjYwMCIgZmlsbD0idmFyKC0tc3ZnLXZhci1sYmwsICMxRTI0MkIpIj5GYXVsdEludmVydDwvdGV4dD48dGV4dCB4PSI0MjYiIHk9IjEyNiIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9InVpLW1vbm9zcGFjZSwgJnF1b3Q7Q2FzY2FkaWEgQ29kZSZxdW90OywgJnF1b3Q7SmV0QnJhaW5zIE1vbm8mcXVvdDssIENvbnNvbGFzLCBtb25vc3BhY2UiIGZvbnQtc2l6ZT0iMTAiIGZpbGw9InZhcigtLXN2Zy1waW4tbGJsLCAjNTI1RDZCKSI+IzI8L3RleHQ+PC9zdmc+">Download SVG</a></div><div class="svg-wrap"><svg xmlns="http://www.w3.org/2000/svg" class="logic-svg fbd-svg" width="760" height="200" viewBox="0 0 760 200" data-orig-viewbox="0 0 760 200" data-orig-height="200"><rect x="0" y="0" width="760" height="200" fill="var(--svg-bg, #FFFFFF)"/><g class="svg-hdr"><rect x="0" y="0" width="760" height="44" fill="var(--svg-box-hdr, #E8EDF3)"/><line x1="0" y1="44" x2="760" y2="44" stroke="var(--svg-box-stroke, #CBD5E1)" stroke-width="1"/><text x="14" y="27" font-family="&quot;Segoe UI&quot;, system-ui, -apple-system, Arial, sans-serif" font-size="13" font-weight="600" fill="var(--svg-var-lbl, #1E242B)">ValveInterlock</text><rect x="702" y="11" width="44" height="22" rx="4" fill="#2563EB"/><text x="724" y="26" text-anchor="middle" font-family="&quot;Segoe UI&quot;, system-ui, -apple-system, Arial, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF">UDF</text></g><rect x="24" y="74" width="128" height="64" rx="0" fill="var(--svg-box, #FFFFFF)" stroke="var(--svg-box-stroke, #525D6B)" stroke-width="1.5"/><rect x="24" y="74" width="128" height="20" rx="0" fill="var(--svg-box-hdr, #E2E8F0)" stroke="var(--svg-box-stroke, #525D6B)" stroke-width="1"/><text x="88" y="88" text-anchor="middle" font-family="ui-monospace, &quot;Cascadia Code&quot;, &quot;JetBrains Mono&quot;, Consolas, monospace" font-size="11" font-weight="700" fill="var(--svg-var-lbl, #1E242B)">ValveInterlock</text><text x="88" y="111" text-anchor="middle" font-family="ui-monospace, &quot;Cascadia Code&quot;, &quot;JetBrains Mono&quot;, Consolas, monospace" font-size="11" font-weight="600" fill="var(--svg-var-lbl, #1E242B)">IN:2 OUT:1</text><text x="88" y="126" text-anchor="middle" font-family="ui-monospace, &quot;Cascadia Code&quot;, &quot;JetBrains Mono&quot;, Consolas, monospace" font-size="10" fill="var(--svg-pin-lbl, #525D6B)">v1.0</text><rect x="180" y="74" width="132" height="54" rx="0" fill="var(--svg-box, #FFFFFF)" stroke="var(--svg-box-stroke, #525D6B)" stroke-width="1.5"/><rect x="180" y="74" width="132" height="20" rx="0" fill="var(--svg-box-hdr, #E2E8F0)" stroke="var(--svg-box-stroke, #525D6B)" stroke-width="1"/><text x="246" y="88" text-anchor="middle" font-family="ui-monospace, &quot;Cascadia Code&quot;, &quot;JetBrains Mono&quot;, Consolas, monospace" font-size="11" font-weight="700" fill="var(--svg-var-lbl, #1E242B)">AND</text><text x="246" y="111" text-anchor="middle" font-family="ui-monospace, &quot;Cascadia Code&quot;, &quot;JetBrains Mono&quot;, Consolas, monospace" font-size="11" font-weight="600" fill="var(--svg-var-lbl, #1E242B)">PermissiveGate</text><text x="246" y="126" text-anchor="middle" font-family="ui-monospace, &quot;Cascadia Code&quot;, &quot;JetBrains Mono&quot;, Consolas, monospace" font-size="10" fill="var(--svg-pin-lbl, #525D6B)">#1</text><rect x="360" y="74" width="132" height="54" rx="0" fill="var(--svg-box, #FFFFFF)" stroke="var(--svg-box-stroke, #525D6B)" stroke-width="1.5"/><rect x="360" y="74" width="132" height="20" rx="0" fill="var(--svg-box-hdr, #E2E8F0)" stroke="var(--svg-box-stroke, #525D6B)" stroke-width="1"/><text x="426" y="88" text-anchor="middle" font-family="ui-monospace, &quot;Cascadia Code&quot;, &quot;JetBrains Mono&quot;, Consolas, monospace" font-size="11" font-weight="700" fill="var(--svg-var-lbl, #1E242B)">NOT</text><text x="426" y="111" text-anchor="middle" font-family="ui-monospace, &quot;Cascadia Code&quot;, &quot;JetBrains Mono&quot;, Consolas, monospace" font-size="11" font-weight="600" fill="var(--svg-var-lbl, #1E242B)">FaultInvert</text><text x="426" y="126" text-anchor="middle" font-family="ui-monospace, &quot;Cascadia Code&quot;, &quot;JetBrains Mono&quot;, Consolas, monospace" font-size="10" fill="var(--svg-pin-lbl, #525D6B)">#2</text></svg></div></div></section><section id="tab-tables" class="panel"><div class="card"><div class="card-head">Blocks</div><table><thead><tr><th>ID</th><th>Opcode</th><th>Name</th><th>Comment</th></tr></thead><tbody><tr><td class="mono">1</td><td class="mono">AND</td><td>PermissiveGate</td><td>UDF: ValveInterlock</td></tr><tr><td class="mono">2</td><td class="mono">NOT</td><td>FaultInvert</td><td>UDF: ValveInterlock</td></tr></tbody></table></div><div class="card"><div class="card-head">Message Texts (Plain)</div><table><thead><tr><th>Block</th><th>Text ID</th><th>Plain Text</th></tr></thead><tbody><tr><td colspan="3">No message texts.</td></tr></tbody></table></div><div class="card"><div class="card-head">VM Mappings</div><table><thead><tr><th>Address</th><th>Length</th><th>Param Item</th></tr></thead><tbody><tr><td colspan="3">No VM mappings.</td></tr></tbody></table></div><div class="card"><div class="card-head">Settings (Redacted)</div><table><thead><tr><th>Key</th><th>Value</th></tr></thead><tbody><tr><td colspan="2">No settings extracted.</td></tr></tbody></table></div></section><section id="tab-hardware" class="panel"><div class="card"><div class="card-head"><span>DEVICES &amp; MODULES</span><a class="btn btn-primary" download="hardware.csv" href="data:text/csv;base64,TmFtZSxNb2RlbCxDYXRlZ29yeSxBZGRyZXNzLERldGFpbHMNCnZhbHZlX2ludGVybG9ja191ZGYubG1hLExPR08hOC4zLENQVSwtLEZvcm1hdDogTE1BDQo=">Download hardware.csv</a></div><table><thead><tr><th>Name</th><th>Model</th><th>Category</th><th>Address</th><th>Details</th></tr></thead><tbody><tr><td class="mono">valve_interlock_udf.lma</td><td class="mono">LOGO!8.3</td><td><span class="badge">CPU</span></td><td class="mono num">-</td><td>Format LMA</td></tr></tbody></table></div></section><section id="tab-diagnostics" class="panel"><div class="card"><div class="card-head">Diagnostics</div><table><thead><tr><th>Severity</th><th>Code</th><th>Message</th><th>Location</th></tr></thead><tbody><tr><td colspan="4">No diagnostics emitted.</td></tr></tbody></table></div></section><section id="tab-export" class="panel"><div class="card"><div class="card-head"><span class="mono">dossier.json</span><a class="btn btn-primary" download="dossier.json" href="data:application/json;base64,ewogICJwYXRoIjogInZhbHZlX2ludGVybG9ja191ZGYubG1hIiwKICAiZm9ybWF0X2lkIjogImxtYSIsCiAgIm1ldGFkYXRhX29ubHkiOiBmYWxzZSwKICAidmVyc2lvbiI6IHsKICAgICJtYWpvciI6IDgsCiAgICAibWlub3IiOiAzLAogICAgImJ1aWxkIjogIiIsCiAgICAicmV2aXNpb24iOiAiIiwKICAgICJidWlsZF90aW1lIjogIiIsCiAgICAiem9vbV9wZXJjZW50IjogbnVsbCwKICAgICJmaWd1cmVfY291bnQiOiBudWxsCiAgfSwKICAiaGFyZHdhcmUiOiAiTE9HTyE4LjMiLAogICJjb3VudHMiOiB7CiAgICAiZGlhZ3JhbXMiOiAwLAogICAgImJsb2NrcyI6IDIsCiAgICAiY29ubmVjdGlvbnMiOiAwLAogICAgImNvbW1lbnRzIjogMCwKICAgICJ2bV9tYXBwaW5ncyI6IDAsCiAgICAidWRmcyI6IDEsCiAgICAibmV0d29ya19kZXZpY2VzIjogMCwKICAgICJkaWFnbm9zdGljcyI6IDAKICB9LAogICJkaWFnbm9zdGljcyI6IFtdLAogICJkaWFncmFtcyI6IFtdLAogICJ1ZGZzIjogWwogICAgewogICAgICAiZ3VpZF92YWx1ZSI6ICIwMDAwMDAwMC0wMDAwLTAwMDAtMDAwMC0wMDAwMDAwMDAwMDEiLAogICAgICAiaWRlbnRpZmllciI6ICJWYWx2ZUludGVybG9jayIsCiAgICAgICJjb21tZW50cyI6ICJSZXVzYWJsZSB2YWx2ZSBwZXJtaXNzaXZlIFVERiBibG9jayIsCiAgICAgICJ2ZXJzaW9uIjogIjEuMCIsCiAgICAgICJibG9ja19udW1iZXIiOiAiMSIsCiAgICAgICJpbl9jb3VudGVyIjogIjIiLAogICAgICAib3V0X2NvdW50ZXIiOiAiMSIsCiAgICAgICJ2YWxpZGl0eSI6ICJ0cnVlIiwKICAgICAgImJsb2NrcyI6IFsKICAgICAgICB7CiAgICAgICAgICAiaWQiOiAiMSIsCiAgICAgICAgICAib3Bjb2RlIjogIkFORCIsCiAgICAgICAgICAibmFtZSI6ICJQZXJtaXNzaXZlR2F0ZSIsCiAgICAgICAgICAiY29tbWVudCI6ICIiLAogICAgICAgICAgInBvc2l0aW9uIjogbnVsbCwKICAgICAgICAgICJwYXJhbXMiOiB7fQogICAgICAgIH0sCiAgICAgICAgewogICAgICAgICAgImlkIjogIjIiLAogICAgICAgICAgIm9wY29kZSI6ICJOT1QiLAogICAgICAgICAgIm5hbWUiOiAiRmF1bHRJbnZlcnQiLAogICAgICAgICAgImNvbW1lbnQiOiAiIiwKICAgICAgICAgICJwb3NpdGlvbiI6IG51bGwsCiAgICAgICAgICAicGFyYW1zIjoge30KICAgICAgICB9CiAgICAgIF0sCiAgICAgICJjb25uZWN0b3JzIjogWwogICAgICAgIHsKICAgICAgICAgICJpbmRleCI6ICIwIiwKICAgICAgICAgICJvcGNvZGUiOiAiQU5EIiwKICAgICAgICAgICJibG9ja19udW1iZXIiOiAiMSIsCiAgICAgICAgICAiZGlyZWN0aW9uIjogIk9VVCIsCiAgICAgICAgICAidHlwZSI6ICJCT09MIgogICAgICAgIH0KICAgICAgXSwKICAgICAgImluX2Nvbm5lY3RvcnMiOiBbCiAgICAgICAgewogICAgICAgICAgIm5lZ2F0ZSI6ICJ0cnVlIiwKICAgICAgICAgICJvcGNvZGUiOiAiQU5EIiwKICAgICAgICAgICJibG9ja19udW1iZXIiOiAiMSIsCiAgICAgICAgICAiaW5kZXgiOiAiMSIKICAgICAgICB9CiAgICAgIF0KICAgIH0KICBdLAogICJuZXR3b3JrX2RldmljZXMiOiBbXSwKICAibmV0d29ya19jb25uZWN0b3JzIjogW10sCiAgInNldHRpbmdzIjoge30sCiAgInZtX21hcHBpbmdzIjogW10sCiAgImhpc3RvcnkiOiBbXQp9">Download JSON</a></div><pre class="code-well">{
+  &quot;path&quot;: &quot;valve_interlock_udf.lma&quot;,
+  &quot;format_id&quot;: &quot;lma&quot;,
+  &quot;metadata_only&quot;: false,
+  &quot;version&quot;: {
+    &quot;major&quot;: 8,
+    &quot;minor&quot;: 3,
+    &quot;build&quot;: &quot;&quot;,
+    &quot;revision&quot;: &quot;&quot;,
+    &quot;build_time&quot;: &quot;&quot;,
+    &quot;zoom_percent&quot;: null,
+    &quot;figure_count&quot;: null
+  },
+  &quot;hardware&quot;: &quot;LOGO!8.3&quot;,
+  &quot;counts&quot;: {
+    &quot;diagrams&quot;: 0,
+    &quot;blocks&quot;: 2,
+    &quot;connections&quot;: 0,
+    &quot;comments&quot;: 0,
+    &quot;vm_mappings&quot;: 0,
+    &quot;udfs&quot;: 1,
+    &quot;network_devices&quot;: 0,
+    &quot;diagnostics&quot;: 0
+  },
+  &quot;diagnostics&quot;: [],
+  &quot;diagrams&quot;: [],
+  &quot;udfs&quot;: [
+    {
+      &quot;guid_value&quot;: &quot;00000000-0000-0000-0000-000000000001&quot;,
+      &quot;identifier&quot;: &quot;ValveInterlock&quot;,
+      &quot;comments&quot;: &quot;Reusable valve permissive UDF block&quot;,
+      &quot;version&quot;: &quot;1.0&quot;,
+      &quot;block_number&quot;: &quot;1&quot;,
+      &quot;in_counter&quot;: &quot;2&quot;,
+      &quot;out_counter&quot;: &quot;1&quot;,
+      &quot;validity&quot;: &quot;true&quot;,
+      &quot;blocks&quot;: [
+        {
+          &quot;id&quot;: &quot;1&quot;,
+          &quot;opcode&quot;: &quot;AND&quot;,
+          &quot;name&quot;: &quot;PermissiveGate&quot;,
+          &quot;comment&quot;: &quot;&quot;,
+          &quot;position&quot;: null,
+          &quot;params&quot;: {}
+        },
+        {
+          &quot;id&quot;: &quot;2&quot;,
+          &quot;opcode&quot;: &quot;NOT&quot;,
+          &quot;name&quot;: &quot;FaultInvert&quot;,
+          &quot;comment&quot;: &quot;&quot;,
+          &quot;position&quot;: null,
+          &quot;params&quot;: {}
+        }
+      ],
+      &quot;connectors&quot;: [
+        {
+          &quot;index&quot;: &quot;0&quot;,
+          &quot;opcode&quot;: &quot;AND&quot;,
+          &quot;block_number&quot;: &quot;1&quot;,
+          &quot;direction&quot;: &quot;OUT&quot;,
+          &quot;type&quot;: &quot;BOOL&quot;
+        }
+      ],
+      &quot;in_connectors&quot;: [
+        {
+          &quot;negate&quot;: &quot;true&quot;,
+          &quot;opcode&quot;: &quot;AND&quot;,
+          &quot;block_number&quot;: &quot;1&quot;,
+          &quot;index&quot;: &quot;1&quot;
+        }
+      ]
+    }
+  ],
+  &quot;network_devices&quot;: [],
+  &quot;network_connectors&quot;: [],
+  &quot;settings&quot;: {},
+  &quot;vm_mappings&quot;: [],
+  &quot;history&quot;: []
+}</pre></div></section></main><footer class="footer">open-loguito / open-zba · Clean-room MIT offline inspector · Not affiliated with Siemens AG · Credentials redacted to &lt;set&gt;/&lt;none&gt;.</footer><script>
+(function () {
+  var root = document.documentElement;
+  function setActiveTab(id) {
+    document.querySelectorAll('.tab-btn').forEach(function (b) {
+      b.classList.toggle('active', b.getAttribute('data-tab') === id);
+    });
+    document.querySelectorAll('.panel').forEach(function (p) {
+      p.classList.toggle('active', p.id === id);
+    });
+  }
+  document.querySelectorAll('.tab-btn').forEach(function (b) {
+    b.addEventListener('click', function () { setActiveTab(b.getAttribute('data-tab')); });
+  });
+  var themeBtn = document.getElementById('theme-toggle');
+  if (themeBtn) {
+    themeBtn.addEventListener('click', function () {
+      var next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      root.setAttribute('data-theme', next);
+    });
+  }
+  document.querySelectorAll('[data-set-layout]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var mode = b.getAttribute('data-set-layout');
+      root.setAttribute('data-layout', mode);
+      document.querySelectorAll('[data-set-layout]').forEach(function (x) {
+        x.classList.toggle('active', x.getAttribute('data-set-layout') === mode);
+      });
+    });
+  });
+  var i18n = {
+    en: {
+      overview: 'Overview', diagrams: 'Diagrams', tables: 'Data Tables',
+      hardware: 'Hardware & Network', diagnostics: 'Diagnostics', export: 'Export',
+      theme: 'Toggle Theme'
+    },
+    es: {
+      overview: 'Resumen', diagrams: 'Diagramas', tables: 'Tablas',
+      hardware: 'Hardware y Red', diagnostics: 'Diagnóstico', export: 'Exportar',
+      theme: 'Cambiar Tema'
+    }
+  };
+  document.querySelectorAll('[data-set-lang]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var lang = b.getAttribute('data-set-lang');
+      root.setAttribute('lang', lang);
+      document.querySelectorAll('[data-set-lang]').forEach(function (x) {
+        x.classList.toggle('active', x.getAttribute('data-set-lang') === lang);
+      });
+      var dict = i18n[lang] || i18n.en;
+      document.querySelectorAll('[data-i18n]').forEach(function (el) {
+        var key = el.getAttribute('data-i18n');
+        if (dict[key]) el.textContent = dict[key];
+      });
+    });
+  });
+})();
+</script></body></html>

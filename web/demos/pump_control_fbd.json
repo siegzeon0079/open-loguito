@@ -1,0 +1,203 @@
+{
+  "path": "pump_control_fbd.lsc",
+  "format_id": "lsc",
+  "metadata_only": false,
+  "version": {
+    "major": 8,
+    "minor": 3,
+    "build": "",
+    "revision": "",
+    "build_time": "",
+    "zoom_percent": 100,
+    "figure_count": 5
+  },
+  "hardware": "LOGO!8.3",
+  "counts": {
+    "diagrams": 1,
+    "blocks": 5,
+    "connections": 4,
+    "comments": 1,
+    "vm_mappings": 2,
+    "udfs": 0,
+    "network_devices": 0,
+    "diagnostics": 0
+  },
+  "diagnostics": [],
+  "diagrams": [
+    {
+      "kind": "fbd",
+      "name": "PumpControlMain",
+      "blocks": [
+        {
+          "id": "B001",
+          "opcode": "AND",
+          "name": "StartPermissive",
+          "comment": "",
+          "position": {
+            "x": 40,
+            "y": 60
+          },
+          "params": {}
+        },
+        {
+          "id": "B002",
+          "opcode": "TON",
+          "name": "StartDelay",
+          "comment": "",
+          "position": {
+            "x": 220,
+            "y": 60
+          },
+          "params": {}
+        },
+        {
+          "id": "B003",
+          "opcode": "CTU",
+          "name": "CycleCounter",
+          "comment": "",
+          "position": {
+            "x": 400,
+            "y": 60
+          },
+          "params": {}
+        },
+        {
+          "id": "B004",
+          "opcode": "PI",
+          "name": "PressureLoop",
+          "comment": "",
+          "position": {
+            "x": 220,
+            "y": 180
+          },
+          "params": {}
+        },
+        {
+          "id": "B005",
+          "opcode": "MSG",
+          "name": "OperatorBanner",
+          "comment": "",
+          "position": {
+            "x": 400,
+            "y": 180
+          },
+          "params": {}
+        }
+      ],
+      "connections": [
+        {
+          "source_block": "B001",
+          "source_pin": "",
+          "target_block": "B002",
+          "target_pin": "",
+          "negate": false,
+          "kind": "wire"
+        },
+        {
+          "source_block": "B002",
+          "source_pin": "",
+          "target_block": "B003",
+          "target_pin": "",
+          "negate": false,
+          "kind": "wire"
+        },
+        {
+          "source_block": "B001",
+          "source_pin": "",
+          "target_block": "B004",
+          "target_pin": "",
+          "negate": true,
+          "kind": "wire"
+        },
+        {
+          "source_block": "B003",
+          "source_pin": "",
+          "target_block": "B005",
+          "target_pin": "",
+          "negate": false,
+          "kind": "wire"
+        }
+      ],
+      "comments": [
+        {
+          "text": "Synthetic FBD pump control demo with redacted secrets.",
+          "position": null
+        }
+      ],
+      "cut_connectors": [],
+      "power_rails": [],
+      "timers": [
+        {
+          "block_id": "B002",
+          "param_time": "5s",
+          "passed_time": "0s",
+          "available_time_units": "s"
+        }
+      ],
+      "counters": [
+        {
+          "block_id": "B003",
+          "count": 10,
+          "min_value": 0,
+          "max_value": 100,
+          "start_value": null,
+          "on_threshold": null,
+          "off_threshold": null,
+          "mode": "UP",
+          "long_counter": null
+        }
+      ],
+      "pids": [
+        {
+          "block_id": "B004",
+          "loop_gain": 2.5,
+          "integral_timer": 10,
+          "sample_timer": 1,
+          "setpoint": 50,
+          "manual_output": null,
+          "direction": null,
+          "decimal_place": null
+        }
+      ],
+      "messages": [
+        {
+          "block_id": "B005",
+          "text_id": 1,
+          "char_set": null,
+          "show_dest": null,
+          "show_on_web_server": null,
+          "ticker_type": null,
+          "message_line_rtf": "{\\rtf1\\ansi {\\fonttbl{\\f0 Arial;}} Pump Station OK\\par Pressure Normal}",
+          "plain_text": "Pump Station OK\nPressure Normal"
+        }
+      ]
+    }
+  ],
+  "udfs": [],
+  "network_devices": [],
+  "network_connectors": [],
+  "settings": {
+    "EmailSetting.password": "<set>",
+    "DrawingProperties.fPassword": "<none>"
+  },
+  "vm_mappings": [
+    {
+      "address": 0,
+      "length": 2,
+      "param_item": "B002.TH"
+    },
+    {
+      "address": 4,
+      "length": 4,
+      "param_item": "B003.CNT"
+    }
+  ],
+  "history": [
+    {
+      "author": "Engineer",
+      "date": "2026-01-15",
+      "comment": "Initial release",
+      "raw": {}
+    }
+  ]
+}

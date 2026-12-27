@@ -1,0 +1,42 @@
+{
+  "path": "protected_v84_oa004.lsc",
+  "format_id": "lsc",
+  "metadata_only": true,
+  "version": {
+    "major": 8,
+    "minor": 4,
+    "build": "",
+    "revision": "",
+    "build_time": "",
+    "zoom_percent": null,
+    "figure_count": null
+  },
+  "hardware": "",
+  "counts": {
+    "diagrams": 0,
+    "blocks": 0,
+    "connections": 0,
+    "comments": 0,
+    "vm_mappings": 0,
+    "udfs": 0,
+    "network_devices": 0,
+    "diagnostics": 1
+  },
+  "diagnostics": [
+    {
+      "code": "OA004",
+      "severity": "WARNING",
+      "message": "Encrypted extended LOGO!Soft Comfort archive (0x77 0x71) detected; bytes past offset 119 are not decrypted offline.",
+      "location": "protected_v84_oa004.lsc"
+    }
+  ],
+  "diagrams": [],
+  "udfs": [],
+  "network_devices": [],
+  "network_connectors": [],
+  "settings": {
+    "encrypted": true
+  },
+  "vm_mappings": [],
+  "history": []
+}

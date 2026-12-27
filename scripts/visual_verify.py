@@ -125,6 +125,15 @@ _CHECK_SCRIPT = """
       if (firstSvg && firstSvg.getBoundingClientRect().width < 400) {
         errors.push(`compact SVG shrunk: ${Math.round(firstSvg.getBoundingClientRect().width)} < 400`);
       }
+      // Verify Compact produces measurably tighter vertical density than Classic
+      const compactPad = parseFloat(getComputedStyle(ws).paddingTop);
+      const compactShellH = document.querySelector(".shell-header")?.getBoundingClientRect().height || 0;
+      if (compactPad >= 10) {
+        errors.push(`compact workspace padding not reduced: ${compactPad}px`);
+      }
+      if (compactShellH > 40) {
+        errors.push(`compact outer shell header not slimmed: ${compactShellH}px`);
+      }
     }
     if (mode.lang === "es") {
       const outerClassic = document.getElementById("btn-layout-classic")?.textContent?.trim();

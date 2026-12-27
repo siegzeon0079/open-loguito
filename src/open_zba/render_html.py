@@ -148,18 +148,20 @@ body {
 [data-theme="dark"] .sev-error { background: rgba(220, 38, 38, 0.22); border-color: #EF4444; color: #FCA5A5; }
 [data-theme="dark"] .sev-info { background: rgba(3, 105, 161, 0.24); border-color: #38BDF8; color: #93C5FD; }
 .workspace { padding: 12px; width: 100%; max-width: none; }
-[data-layout="compact"] .workspace { padding: 8px 10px; width: 100%; max-width: none; }
-[data-layout="compact"] .kpi-row { gap: 6px; margin-bottom: 8px; }
-[data-layout="compact"] .kpi { height: 22px; padding: 0 8px; font-size: 11px; }
-[data-layout="compact"] .card { margin-bottom: 8px; }
-[data-layout="compact"] .card-head { padding: 5px 10px; font-size: 12px; }
-[data-layout="compact"] th, [data-layout="compact"] td { padding: 4px 8px; font-size: 12px; }
-[data-layout="compact"] .tab-btn { padding: 6px 10px; font-size: 12px; }
-[data-layout="compact"] .svg-wrap { padding: 6px 8px; }
+html[data-layout="compact"] .top-header { min-height: 30px; padding: 3px 10px; }
+html[data-layout="compact"] .brand { font-size: 13px; }
+html[data-layout="compact"] .workspace { padding: 6px 8px; width: 100%; max-width: none; }
+html[data-layout="compact"] .kpi-row { gap: 4px; margin-bottom: 6px; }
+html[data-layout="compact"] .kpi { height: 20px; padding: 0 6px; font-size: 11px; }
+html[data-layout="compact"] .card { margin-bottom: 6px; border-radius: 4px; }
+html[data-layout="compact"] .card-head { padding: 4px 8px; font-size: 11.5px; }
+html[data-layout="compact"] th, html[data-layout="compact"] td { padding: 3px 6px; font-size: 11.5px; line-height: 1.25; }
+html[data-layout="compact"] .tab-btn { padding: 4px 8px; font-size: 11.5px; }
+html[data-layout="compact"] .svg-wrap { padding: 4px 6px; }
 html[data-embedded="true"] .header-controls { display: none !important; }
 html[data-embedded="true"] .footer { display: none !important; }
-html[data-embedded="true"] .top-header { min-height: 36px; padding: 5px 14px; }
-html[data-embedded="true"] .brand { font-size: 14px; }
+html[data-embedded="true"] .top-header { min-height: 34px; padding: 4px 12px; }
+html[data-embedded="true"] .brand { font-size: 13.5px; }
 .panel { display: none; }
 .panel.active { display: block; width: 100%; }
 .card {

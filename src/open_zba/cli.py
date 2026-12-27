@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import sys
 import zipfile
@@ -10,6 +11,8 @@ from pathlib import Path
 
 from open_zba import __version__
 from open_zba.detector import detect_bytes
+from open_zba.diagnostics import Diagnostic
+from open_zba.limits import MAX_ZIP_DEPTH, check_zip_limits, read_zip_member_bounded
 from open_zba.model import ProjectDossier, VersionInfo
 from open_zba.parser_lma import parse_lma_bytes
 from open_zba.parser_lsc import parse_lsc_bytes
@@ -63,24 +66,76 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _inspect_path(path: Path) -> ProjectDossier:
-    data = path.read_bytes()
-    det = detect_bytes(data, path=str(path))
+_LOGO_EXTS = (".lsc", ".lld", ".lma", ".lnp", ".mnp")
+
+
+def inspect_bytes(data: bytes, *, path: str = "", _depth: int = 0) -> ProjectDossier:
+    """Detect and parse LOGO!Soft Comfort bytes into a ``ProjectDossier``.
+
+    Handles cleartext ``.lsc``/``.lld``, encrypted ``0x77 0x71`` (``OA004``),
+    ``.lma`` UDF XML, ``.lnp``/``.mnp`` network ZIPs, and mixed ``wrapper_zip``
+    bundles (skipping non-LOGO! companion files within ``MAX_ZIP_DEPTH``).
+    """
+    det = detect_bytes(data, path=path)
     if det.format_id in ("lsc", "lld"):
-        return parse_lsc_bytes(data, path=str(path))
+        return parse_lsc_bytes(data, path=path)
     if det.format_id == "lma":
-        return parse_lma_bytes(data, path=str(path))
+        return parse_lma_bytes(data, path=path)
     if det.format_id in ("lnp", "mnp"):
-        return parse_network_bytes(data, path=str(path))
+        return parse_network_bytes(data, path=path)
+    if det.format_id == "wrapper_zip":
+        if _depth >= MAX_ZIP_DEPTH:
+            return ProjectDossier(
+                path=path,
+                format_id="wrapper_zip",
+                metadata_only=True,
+                diagnostics=[
+                    Diagnostic(
+                        code="LIMIT",
+                        severity="warning",
+                        message=f"Nested ZIP depth limit ({MAX_ZIP_DEPTH}) reached.",
+                        location=path,
+                    )
+                ],
+            )
+        merged = ProjectDossier(path=path, format_id="wrapper_zip", settings={})
+        with zipfile.ZipFile(io.BytesIO(data), "r") as zf:
+            check_zip_limits(zf)
+            for info in zf.infolist():
+                if info.is_dir():
+                    continue
+                low = info.filename.lower()
+                if not low.endswith((*_LOGO_EXTS, ".zip")):
+                    continue
+                member_bytes = read_zip_member_bounded(zf, info)
+                if low.endswith(".zip"):
+                    sub = inspect_bytes(member_bytes, path=f"{path}!/{info.filename}", _depth=_depth + 1)
+                else:
+                    sub = inspect_bytes(member_bytes, path=info.filename, _depth=_depth + 1)
+                merged.diagrams.extend(sub.diagrams)
+                merged.udfs.extend(sub.udfs)
+                merged.network_devices.extend(sub.network_devices)
+                merged.network_connectors.extend(sub.network_connectors)
+                merged.vm_mappings.extend(sub.vm_mappings)
+                merged.diagnostics.extend(sub.diagnostics)
+                if not merged.hardware and sub.hardware:
+                    merged.hardware = sub.hardware
+                if merged.version.major is None and sub.version.major is not None:
+                    merged.version = sub.version
+        return merged
     major, minor = det.version if det.version is not None else (None, None)
     return ProjectDossier(
-        path=str(path),
+        path=path,
         format_id=det.format_id,
         metadata_only=det.metadata_only,
         version=VersionInfo(major=major, minor=minor),
         diagnostics=det.diagnostics,
         settings=dict(det.metadata),
     )
+
+
+def _inspect_path(path: Path) -> ProjectDossier:
+    return inspect_bytes(path.read_bytes(), path=str(path))
 
 
 def main(argv: list[str] | None = None) -> int:

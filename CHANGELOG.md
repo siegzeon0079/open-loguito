@@ -4,6 +4,18 @@ All notable changes to `open-loguito` (`open-zba`) are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-12-27
+
+### Added
+- **In-browser Pyodide Drop Zone parsing (`web/app.js`, `scripts/build_demos.py`):** Lazy-loads Pyodide `v0.27.5` on first user file drop/select, unpacks pure-stdlib `web/demos/open_zba.zip` (`pkg_hash` cache-busted in `manifest.json`), parses `.lsc`/`.lld` (including `OA004` v8.4/v9.0+ metadata-only), `.lma`, `.lnp`/`.mnp`, and mixed `wrapper_zip` archives locally in browser RAM via `open_zba.cli.inspect_bytes()`, renders full HTML dossiers, and wires `#export-select` (`dossier.html`, `dossier.json`, `hardware.csv`) to the dropped file.
+- `open_zba.cli.inspect_bytes()`: reusable bytes-level entrypoint with bounded `wrapper_zip` recursion (`MAX_ZIP_DEPTH = 3`, skipping companion `.pdf`/docs).
+- Outer-shell `#status-banner` showing Pyodide loading/parsing progress and friendly CLI fallback hints if offline.
+- Unit tests in `tests/test_pyodide_pkg.py` covering `inspect_bytes()` on `.lma`, `OA004` v8.4 `.lld`, and `wrapper_zip`.
+
+### Changed
+- Upgraded Compact mode CSS in `render_html.py` and `web/styles.css` for unmistakable full-width high-density layout parity (slimmer shell/dossier headers, tighter KPI strip, reduced card/table padding) with strengthened `visual_verify.py` density assertions.
+- Updated `web/index.html` cache-busting query strings to `?v=0.5.0`.
+
 ## [0.4.2] - 2026-12-27
 
 ### Fixed

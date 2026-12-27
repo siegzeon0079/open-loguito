@@ -37,6 +37,7 @@ All tasks use the `L*` roadmap prefix.
 - [x] `L3.7` Live GitHub Pages deploy & `smoke_test.py --live` (`9/9`)
 - [x] `L3.8`–`L3.12` `v0.4.1` Compact layout, embedded control dedupe, ES i18n, FBD SVG polish, and strengthened `visual_verify.py`
 
-## Phase 4 — Verification & Corpus Sweep
-- [ ] `L4.1` Automated visual verification script for rendered HTML/SVG dossiers
-- [ ] `L4.2` Read-only anonymized local corpus sweep (zero proprietary files committed)
+## Phase 4 (`v0.5.0`) — Browser Pyodide & Verification
+- [x] `L4.1` In-browser Pyodide Drop Zone parsing + `web/demos/open_zba.zip` bundle
+- [x] `L4.2` Full-width sibling Compact view density parity + persistence
+- [x] `L4.3` Strengthened `visual_verify.py`, `smoke_test.py` (`open_zba.zip`), and `v0.5.0` release

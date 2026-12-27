@@ -22,7 +22,7 @@ class _QuietHandler(http.server.SimpleHTTPRequestHandler):
 
 
 def _fetch_status(url: str) -> tuple[int, bytes]:
-    req = urllib.request.Request(url, headers={"User-Agent": "open-loguito-smoke/0.4.2"})
+    req = urllib.request.Request(url, headers={"User-Agent": "open-loguito-smoke/0.5.0"})
     with urllib.request.urlopen(req, timeout=15) as resp:
         return resp.status, resp.read()
 
@@ -48,7 +48,7 @@ def main(argv: list[str] | None = None) -> int:
     cli_bin = REPO_ROOT / ".venv" / "bin" / "open-zba"
     exe = str(cli_bin) if cli_bin.is_file() else "open-zba"
     ver = subprocess.run([exe, "--version"], capture_output=True, text=True, check=False)
-    check("CLI --version", ver.returncode == 0 and "0.4.2" in ver.stdout, ver.stdout + ver.stderr)
+    check("CLI --version", ver.returncode == 0 and "0.5.0" in ver.stdout, ver.stdout + ver.stderr)
 
     server = None
     if args.live:
@@ -69,6 +69,8 @@ def main(argv: list[str] | None = None) -> int:
         manifest = json.loads(body.decode("utf-8"))
         demos = manifest.get("demos", [])
         check("manifest has 5 demos", len(demos) == 5, f"count={len(demos)}")
+        st_pkg, pkg_body = _fetch_status(f"{base_url}/demos/open_zba.zip")
+        check("GET demos/open_zba.zip", st_pkg == 200 and pkg_body.startswith(b"PK\x03\x04"), f"status={st_pkg}")
 
         for d in demos:
             html_rel = d["html"]

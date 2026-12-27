@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
+import zipfile
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -197,8 +199,23 @@ def _demo_protected_v84_oa004() -> tuple[str, str, ProjectDossier]:
     return "protected_v84_oa004", "Protected v8.4 (OA004)", dossier
 
 
+def _build_pyodide_zip() -> str:
+    """Bundle pure-stdlib ``src/open_zba/*.py`` into ``web/demos/open_zba.zip``."""
+    pkg_dir = REPO_ROOT / "src" / "open_zba"
+    zip_path = OUT_DIR / "open_zba.zip"
+    h = hashlib.sha256()
+    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for py_file in sorted(pkg_dir.glob("*.py")):
+            raw = py_file.read_bytes()
+            h.update(py_file.name.encode("utf-8"))
+            h.update(raw)
+            zf.writestr(f"open_zba/{py_file.name}", raw)
+    return h.hexdigest()[:12]
+
+
 def main() -> int:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
+    pkg_hash = _build_pyodide_zip()
     builders = [
         _demo_pump_control_fbd,
         _demo_motor_starter_kop,
@@ -206,7 +223,7 @@ def main() -> int:
         _demo_plant_network_project,
         _demo_protected_v84_oa004,
     ]
-    manifest: dict[str, object] = {"demos": []}
+    manifest: dict[str, object] = {"pkg_hash": pkg_hash, "demos": []}
     entries: list[dict[str, str]] = []
     for builder in builders:
         demo_id, label, dossier = builder()
@@ -228,7 +245,7 @@ def main() -> int:
         )
     manifest["demos"] = entries
     (OUT_DIR / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
-    print(f"Built {len(entries)} synthetic demos in {OUT_DIR}")
+    print(f"Built {len(entries)} synthetic demos + open_zba.zip ({pkg_hash}) in {OUT_DIR}")
     return 0
 
 

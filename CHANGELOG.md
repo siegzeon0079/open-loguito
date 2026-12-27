@@ -4,6 +4,13 @@ All notable changes to `open-loguito` (`open-zba`) are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.4.2] - 2026-12-27
+
+### Fixed
+- Added cache-busting query strings (`?v=0.4.2`) to `styles.css` and `app.js` in `web/index.html` so updated embedded-control hiding and `Clásico`/`Compacto` ES translations load reliably without stale browser/CDN cache.
+- Strengthened embedded hiding CSS specificity in `render_html.py` (`html[data-embedded="true"] .header-controls { display: none !important; }`).
+- Added explicit outer-shell ES button assertions (`Clásico` / `Compacto`) in `scripts/visual_verify.py`.
+
 ## [0.4.1] - 2026-12-27
 
 ### Fixed

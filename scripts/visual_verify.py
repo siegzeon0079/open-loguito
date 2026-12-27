@@ -127,6 +127,11 @@ _CHECK_SCRIPT = """
       }
     }
     if (mode.lang === "es") {
+      const outerClassic = document.getElementById("btn-layout-classic")?.textContent?.trim();
+      const outerCompact = document.getElementById("btn-layout-compact")?.textContent?.trim();
+      if (outerClassic !== "Clásico" || outerCompact !== "Compacto") {
+        errors.push(`outer layout buttons not translated in ES: '${outerClassic}' / '${outerCompact}'`);
+      }
       const bodyText = idoc.body.innerText || "";
       if (bodyText.includes("Download SVG")) {
         errors.push("untranslated 'Download SVG' in ES mode");

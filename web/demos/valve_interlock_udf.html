@@ -110,10 +110,10 @@ body {
 [data-layout="compact"] th, [data-layout="compact"] td { padding: 4px 8px; font-size: 12px; }
 [data-layout="compact"] .tab-btn { padding: 6px 10px; font-size: 12px; }
 [data-layout="compact"] .svg-wrap { padding: 6px 8px; }
-[data-embedded="true"] .header-controls { display: none; }
-[data-embedded="true"] .footer { display: none; }
-[data-embedded="true"] .top-header { min-height: 36px; padding: 5px 14px; }
-[data-embedded="true"] .brand { font-size: 14px; }
+html[data-embedded="true"] .header-controls { display: none !important; }
+html[data-embedded="true"] .footer { display: none !important; }
+html[data-embedded="true"] .top-header { min-height: 36px; padding: 5px 14px; }
+html[data-embedded="true"] .brand { font-size: 14px; }
 .panel { display: none; }
 .panel.active { display: block; width: 100%; }
 .card {

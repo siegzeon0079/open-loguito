@@ -148,3 +148,44 @@ def test_complex_fbd_enables_lad_toggle_with_iec_networks() -> None:
     ET.fromstring(view["alt_svg"])
     assert "Network 1:" in view["alt_svg"]
     assert "SP=50" in view["alt_svg"]
+
+
+def test_native_kop_lld_lowers_to_iec_lad_networks() -> None:
+    """Native KOP (.lld) diagrams lower POWER_RAIL/CONTACT/NC_CONTACT/COIL into IEC LAD networks."""
+    diag = Diagram(
+        kind="kop",
+        name="KopLatchDemo",
+        blocks=[
+            BlockNode(id="B000", opcode="POWER_RAIL", name="L+"),
+            BlockNode(id="B001", opcode="CONTACT", name="I1"),
+            BlockNode(id="B002", opcode="CONTACT", name="Q1"),
+            BlockNode(id="B003", opcode="NC_CONTACT", name="I2"),
+            BlockNode(id="Q1", opcode="COIL", name="Q1"),
+            BlockNode(id="T1", opcode="TON", name="T1"),
+        ],
+        connections=[
+            ConnectionEdge(source_block="B000", target_block="B001"),
+            ConnectionEdge(source_block="B000", target_block="B002"),
+            ConnectionEdge(source_block="B001", target_block="B003"),
+            ConnectionEdge(source_block="B002", target_block="B003"),
+            ConnectionEdge(source_block="B003", target_block="Q1"),
+            ConnectionEdge(source_block="B003", target_block="T1"),
+        ],
+        timers=[TimerParam(block_id="T1", param_time="5.0s")],
+    )
+    nets = translate_fbd_to_lad(diag)
+    assert len(nets) == 2
+    assert all(n.target_opcode not in ("POWER_RAIL", "CONTACT", "NC_CONTACT") for n in nets)
+    assert all(n.target_id != "?0" and n.target_name != "?0" for n in nets)
+    assert all(n.target_opcode != "NEGATIVCONTA" for n in nets)
+    coil_net = next(n for n in nets if n.target_id == "Q1")
+    assert coil_net.target_kind == "coil"
+    assert coil_net.expr is not None and coil_net.expr.kind == "series"
+    dossier = ProjectDossier(path="kop_demo.lld", format_id="lld", diagrams=[diag])
+    view = render_dossier_views(dossier)[0]
+    assert view["kind"] == "LAD"
+    assert view["alt_kind"] == "FBD"
+    assert "Network 1:" in (view["svg"] or "")
+    assert "Ladder rungs could not be reconstructed" not in (view["svg"] or "")
+    assert "JSerObject(" not in (view["svg"] or "")
+    ET.fromstring(view["svg"] or "")

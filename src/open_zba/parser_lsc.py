@@ -96,6 +96,10 @@ _OPCODE_MAP: dict[str, str] = {
     "IntegerToFloatBlock": "I2F",
     "UdfBlock": "UDF",
     "UDFBlock": "UDF",
+    "LeftPowerRailBlock": "POWER_RAIL",
+    "ContactBlock": "CONTACT",
+    "NegativContactBlock": "NC_CONTACT",
+    "CoilBlock": "COIL",
 }
 
 
@@ -111,10 +115,65 @@ def _opcode_for_block_class(class_name: str) -> str:
     return stem.upper()[:12] or "BLK"
 
 
+def _resolve_kop_operand(block_obj: JSerObject, *, _depth: int = 0) -> str:
+    """Resolve a human-readable operand label (e.g. ``Q1``, ``I4``, ``T3``, ``M1``) for a KOP block."""
+    if _depth > 4:
+        return ""
+    short = _short_class(block_obj.class_name)
+    num = block_obj.fields.get("fBlockNumber")
+    prefix = block_obj.fields.get("fBlockNumberPrefix")
+
+    if short == "CoilBlock":
+        ref = block_obj.fields.get("fReferencedOutputBlock")
+        if isinstance(ref, JSerObject):
+            resolved = _resolve_kop_operand(ref, _depth=_depth + 1)
+            if resolved:
+                return resolved
+        return ""
+
+    if short in ("ContactBlock", "NegativContactBlock"):
+        vconn = block_obj.fields.get("fValueSourceInConnector")
+        if isinstance(vconn, JSerObject):
+            prev = vconn.fields.get("fPreviousConnector")
+            if not isinstance(prev, JSerObject):
+                prevs = vconn.fields.get("fPreviousConnectors")
+                if isinstance(prevs, list) and prevs and isinstance(prevs[0], JSerObject):
+                    prev = prevs[0]
+            if isinstance(prev, JSerObject):
+                owner = prev.fields.get("fOwner")
+                if isinstance(owner, JSerObject):
+                    resolved = _resolve_kop_operand(owner, _depth=_depth + 1)
+                    if resolved:
+                        return resolved
+        np = block_obj.fields.get("fNumberPrefix")
+        ln = block_obj.fields.get("lastNumberString")
+        if isinstance(np, str) and np and np != "?" and isinstance(ln, str) and ln and ln != "?":
+            return f"{np}{ln}"
+        return ""
+
+    # Standard referenced blocks (InputBlock, OutputBlock, MarkerBlock, Timer, Counter, etc.)
+    if isinstance(num, int) and num > 0:
+        if short == "InputBlock":
+            return f"I{num}"
+        if short == "OutputBlock":
+            return f"Q{num}"
+        if short == "MarkerBlock":
+            return f"M{num}"
+        if short == "VirtualOutputBlock":
+            return f"X{num}"
+        if short == "AnalogInputBlock":
+            return f"AI{num}"
+        if short == "AnalogOutputBlock":
+            return f"AQ{num}"
+        if isinstance(prefix, str) and prefix and prefix != "?":
+            return f"{prefix}{num:03d}" if prefix == "B" and num < 1000 else f"{prefix}{num}"
+    return ""
+
+
 def _format_block_id(block_obj: JSerObject) -> str:
     prefix = block_obj.fields.get("fBlockNumberPrefix")
     num = block_obj.fields.get("fBlockNumber")
-    if isinstance(prefix, str) and isinstance(num, int):
+    if isinstance(prefix, str) and prefix and prefix != "?" and isinstance(num, int):
         if prefix == "B" and 0 <= num < 1000:
             return f"B{num:03d}"
         return f"{prefix}{num}"
@@ -462,13 +521,28 @@ def parse_lsc_bytes(data: bytes, *, path: str = "") -> ProjectDossier:
             attached_comment_ids.add(id(cfig))
         fblock = obj.fields.get("fBlock")
         if isinstance(fblock, JSerObject):
-            bid = _format_block_id(fblock) or str(len(diagram.blocks) + 1)
             opcode = _opcode_for_block_class(fblock.class_name)
+            kop_op = (
+                _resolve_kop_operand(fblock)
+                if opcode in ("COIL", "CONTACT", "NC_CONTACT")
+                else ""
+            )
+            bid = _format_block_id(fblock) or str(len(diagram.blocks) + 1)
+            if opcode == "COIL" and bid in ("?0", "B000", ""):
+                bid = kop_op or f"COIL{len(diagram.blocks) + 1}"
             user_name = _as_str(fblock.fields.get("fUserDefinedName"))
-            name = user_name or input_name_map.get(bid, "")
+            name = user_name or kop_op or input_name_map.get(bid, "")
             comment = _extract_comment_from_figure(obj) or comment_map.get(bid, "")
             if comment:
                 attached_comment_texts.add(comment.strip().lower())
+            # Ensure duplicate KOP CoilBlock / ContactBlock instances get unique diagram IDs
+            existing_ids = {b.id for b in diagram.blocks}
+            if opcode in ("COIL", "CONTACT", "NC_CONTACT", "POWER_RAIL") and bid in existing_ids:
+                seq = 2
+                base_bid = kop_op if (opcode == "COIL" and kop_op) else bid
+                while f"{base_bid}_{seq}" in existing_ids:
+                    seq += 1
+                bid = f"{base_bid}_{seq}"
             block_id_by_obj[id(fblock)] = bid
             block_id_by_obj[id(obj)] = bid
             block_objs.append((bid, fblock))

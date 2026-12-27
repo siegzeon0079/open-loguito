@@ -18,3 +18,25 @@
 - **`render_html.py`**: Self-contained single-file ISA-101.01 HTML dossier generator (offline-safe, Light/Dark, Classic/Compact, EN/ES, `hardware.csv` + `dossier.json` exports).
 - **`cli.py`**: `open-zba` command-line entrypoint (`--version`, `inspect <path> [--json]`, `report <path> -o <out.html> [--svg-dir <dir>]`).
 - **`web/` & `scripts/`**: Offline GitHub Pages 3-part shell (`index.html`, `styles.css`, `app.js`), 5 synthetic demos (`build_demos.py`), pure-stdlib headless Chromium CDP verifier (`visual_verify.py`), and HTTP smoke test (`smoke_test.py`).
+
+## Clean-Room Technical Notes (`v0.5.x`)
+
+### Native KOP (`.lld`) Object Model & IEC LAD Lowering
+- Native LOGO!Soft Comfort Ladder (`.lld`) diagrams serialize `DE.siemens.ad.kop.*` classes:
+  - `LeftPowerRailBlock` → normalized to `POWER_RAIL` (left power rail root; never emitted as a coil).
+  - `ContactBlock` / `NegativContactBlock` → normalized to `CONTACT` / `NC_CONTACT` (avoiding truncated `NEGATIVCONTA` opcodes). Operands are resolved by tracing `fValueSourceInConnector.fPreviousConnector.fOwner` (or `fPreviousConnectors[0].fOwner`) back to `InputBlock` (`I*`), `OutputBlock` (`Q*`), `MarkerBlock` (`M*`), `CoilBlock` (following `fReferencedOutputBlock`), timers (`T*`), and counters (`C*`), falling back to `fNumberPrefix` + `lastNumberString` when non-`?`.
+  - `CoilBlock` → normalized to `COIL`, resolving its real output/marker operand from `fReferencedOutputBlock` instead of emitting `?0`.
+- `fbd_to_lad.py` dispatches any diagram containing `POWER_RAIL`, `CONTACT`, `NC_CONTACT`, or `COIL` to `_lower_kop_to_lad()`, walking upstream power-flow edges into series contacts and parallel `OR` branches while breaking feedback cycles safely via contact references. `render_dossier_views()` renders native `.lld` diagrams directly through `render_lad_networks_svg()` with an `LAD | FBD` toggle.
+
+### Timer Presets & Wrapper Suppression
+- `format_timer_preset()` in `parser_lsc.py` formats `HighResolutionSeconds`, `Seconds`, `Minutes`, `Hours`, `UnlimitedHours`, `TimeUnit`, and `Reference` (unwrapping `fTimeUnit` and reading `fTime` ms) into readable preset strings without storing raw `JSerObject` instances in `TimerParam.param_time`.
+- `_as_str()` only accepts scalar primitives or explicitly unwrapped text fields (`iso`, `fText`, `fWholeText`, `fLineText`) — never calling `str()` on `SimulationParameter` / `CommentParameter` wrappers. `_esc()` in both `render_svg.py` and `render_html.py` enforces an additional guard against non-scalars and literal `"JSerObject("` strings.
+
+### Hardware-Target Protection Cutoff (`0x77 0x10` vs `0x77 0x71`)
+- Target hardware **`LOGO! 8.2` or earlier** writes cleartext `0x77 0x10` (even when saved from LOGO!Soft Comfort v9.0).
+- Target hardware **`LOGO! 8.3` / `8.4` / `9.0`+** writes protected `0x77 0x71` past offset 119; `open-zba` extracts only `(major, minor, zoom_percent, figure_count)` from `body[2:18]` and emits **`OA004`** (metadata-only by design; never decrypts or bypasses vendor protection).
+
+### FBD SVG Layout Invariants
+- Adaptive box widths (`124px` / `152px` / `180px`) with stage X-clearance relaxation (`>= 44px` forward gap).
+- Same-row cut-connector stub spacing (`>= 96px`) paired with a deterministic left-to-right horizontal cascade de-overlap pass (up to 16 iterations) and `seen_drawn_ids` duplicate-ID draw guard.
+- Obstacle-free vertical fan-out trunks placed past each X-band's right edge and `_pick_clear_channel()` inter-row detouring above or below intervening blocks.

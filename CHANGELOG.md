@@ -4,6 +4,12 @@ All notable changes to `open-loguito` (`open-zba`) are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.5.14] - 2026-12-27
+
+### Added
+- **Native KOP (`.lld`) operand resolution & IEC LAD lowering (`parser_lsc.py`, `fbd_to_lad.py`, `render_svg.py`):** Mapped `LeftPowerRailBlock` → `POWER_RAIL`, `ContactBlock` → `CONTACT`, `NegativContactBlock` → `NC_CONTACT`, and `CoilBlock` → `COIL`. Added `_resolve_kop_operand()` tracing `fReferencedOutputBlock` and `fValueSourceInConnector.fPreviousConnector.fOwner` so `?0` coils and `NEGATIVCONTA` opcodes are eliminated. Added `_lower_kop_to_lad()` so native `.lld` diagrams render numbered IEC LAD networks directly in `render_dossier_views()` with a `LAD | FBD` toggle.
+- **Clean-room architecture documentation (`docs/architecture.md`):** Documented the native KOP object model, `TimeUnit`/`Reference` timer presets, `JSerObject` wrapper suppression, `LOGO! 8.2` vs `8.3+` protection cutoff, and FBD layout invariants.
+
 ## [0.5.13] - 2026-12-27
 
 ### Fixed

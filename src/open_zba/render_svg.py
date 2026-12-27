@@ -1305,12 +1305,18 @@ def render_dossier_views(dossier: ProjectDossier) -> list[dict[str, str | None]]
         title = diagram.name or fallback
         has_blocks = bool(diagram.blocks)
         if diagram.kind == "kop":
+            lad_nets = translate_fbd_to_lad(diagram) if has_blocks else []
+            kop_svg = (
+                render_lad_networks_svg(diagram, title=title, networks=lad_nets)
+                if lad_nets
+                else render_kop_svg(diagram, title=title, native=True)
+            )
             views.append(
                 {
                     "fname": fname,
                     "title": title,
                     "kind": "LAD",
-                    "svg": render_kop_svg(diagram, title=title, native=True),
+                    "svg": kop_svg,
                     "alt_kind": "FBD" if has_blocks else None,
                     "alt_svg": render_fbd_svg(diagram, title=f"{title} (derived FBD)") if has_blocks else None,
                 }

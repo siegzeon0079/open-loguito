@@ -72,3 +72,8 @@ All tasks use the `L*` roadmap prefix.
 - [x] `L5.32` Cut-connector stub horizontal clearance polish + horizontal cascade de-overlap pass (`v0.5.12`, 0 corpus overlaps)
 - [x] `L5.33` Tests, rebuild, `v0.5.11` release & live smoke check
 - [x] `L5.33` Eliminate `JSerObject(...)` repr leaks, `TimeUnit`/`Reference` timer presets, `96px` cut-stub gap & obstacle wire detouring (`v0.5.13`)
+- [x] `L5.34` Native KOP (`.lld`) operand resolution, native LAD lowering & full architecture/docs sync (`v0.5.14`)
+
+## Known Limitations / Backlog
+- `MAX_CANVAS_WIDTH = 4096` caps ultra-dense 160-block mega-diagrams (causing minor right-edge clamp overlap on those outliers).
+- Protected `0x77 0x71` (LOGO! 8.3/8.4/9.0+) archives remain metadata-only (`OA004`) by clean-room policy.

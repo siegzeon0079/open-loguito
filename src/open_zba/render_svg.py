@@ -110,7 +110,7 @@ def _block_badge(diagram: Diagram, blk: BlockNode) -> str:
     for m in diagram.messages:
         if m.block_id and m.block_id == blk.id:
             plain = rtf_to_plain_text(m.message_line_rtf)
-            return _short(plain or f"MSG#{m.text_id}", 14)
+            return _short(plain or f"MSG#{m.text_id}", 44)
     return ""
 
 
@@ -123,9 +123,9 @@ def _draw_block_box(
     body_label: str,
     sub_label: str = "",
 ) -> str:
-    safe_t = _esc(_short(title or "BLK", 18))
-    safe_b = _esc(_short(body_label, 18))
-    safe_s = _esc(_short(sub_label, 18))
+    max_chars = max(18, (w - 16) // 7)
+    safe_t = _esc(_short(title or "BLK", max_chars))
+    safe_b = _esc(_short(body_label, max_chars))
     parts = [
         (f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="0" '
         'fill="var(--svg-box, #FFFFFF)" stroke="var(--svg-box-stroke, #525D6B)" stroke-width="1.5"/>'),
@@ -141,12 +141,32 @@ def _draw_block_box(
             f'font-family="{_esc(_MONO)}" font-size="11" font-weight="600" '
             f'fill="var(--svg-var-lbl, #1E242B)">{safe_b}</text>'
         )
-    if safe_s:
-        parts.append(
-            f'<text x="{x + w // 2}" y="{y + 52}" text-anchor="middle" '
-            f'font-family="{_esc(_MONO)}" font-size="10" '
-            f'fill="var(--svg-pin-lbl, #525D6B)">{safe_s}</text>'
-        )
+    if sub_label:
+        sub_max = max(20, (w - 14) // 6)
+        clean_sub = _CTRL_CHARS_RE.sub("", sub_label).strip()
+        if len(clean_sub) > sub_max and h >= 68:
+            # Wrap onto two lines cleanly
+            split_at = clean_sub.rfind(" ", 0, sub_max)
+            if split_at <= 0:
+                split_at = sub_max
+            line1 = _esc(clean_sub[:split_at].strip())
+            line2 = _esc(_short(clean_sub[split_at:].strip(), sub_max))
+            parts.append(
+                f'<text x="{x + w // 2}" y="{y + 52}" text-anchor="middle" '
+                f'font-family="{_esc(_MONO)}" font-size="10" '
+                f'fill="var(--svg-pin-lbl, #525D6B)">{line1}</text>'
+            )
+            parts.append(
+                f'<text x="{x + w // 2}" y="{y + 65}" text-anchor="middle" '
+                f'font-family="{_esc(_MONO)}" font-size="10" '
+                f'fill="var(--svg-pin-lbl, #525D6B)">{line2}</text>'
+            )
+        else:
+            parts.append(
+                f'<text x="{x + w // 2}" y="{y + 53}" text-anchor="middle" '
+                f'font-family="{_esc(_MONO)}" font-size="10" '
+                f'fill="var(--svg-pin-lbl, #525D6B)">{_esc(_short(clean_sub, sub_max))}</text>'
+            )
     return "".join(parts)
 
 
@@ -161,14 +181,14 @@ def render_fbd_svg(diagram: Diagram, *, title: str = "") -> str:
             detail="Cleartext stream parsed to EOF with 0 BlockFigure entries.",
         )
 
-    bw, bh = 136, 60
+    bw, bh = 180, 74
     cols = max(1, min(6, max(3, int(len(diagram.blocks) ** 0.5 + 0.99))))
-    gap_x, gap_y = 56, 36
-    pad_x, pad_y = 32, HEADER_HEIGHT + 28
+    gap_x, gap_y = 60, 44
+    pad_x, pad_y = 44, HEADER_HEIGHT + 28
 
     positions: dict[str, tuple[int, int]] = {}
     max_x = 760
-    max_y = HEADER_HEIGHT + 140
+    max_y = HEADER_HEIGHT + 160
     for idx, blk in enumerate(diagram.blocks):
         if blk.position is not None and (blk.position.x > 0 or blk.position.y > 0):
             # Clamp raw canvas coordinates into readable grid space when reasonable
@@ -206,10 +226,17 @@ def render_fbd_svg(diagram: Diagram, *, title: str = "") -> str:
         dst = positions.get(conn.target_block)
         if src is None or dst is None:
             continue
-        sx, sy = src[0] + bw, src[1] + 32
-        tx, ty = dst[0], dst[1] + 32
-        mx = (sx + tx) // 2
-        d = f"M {sx} {sy} L {mx} {sy} L {mx} {ty} L {tx} {ty}"
+        sx, sy = src[0] + bw, src[1] + 36
+        tx, ty = dst[0], dst[1] + 36
+        if tx > sx + 8:
+            mx = (sx + tx) // 2
+            d = f"M {sx} {sy} L {mx} {sy} L {mx} {ty} L {tx} {ty}"
+        else:
+            # Back-edge or wrap to next row: route cleanly in the inter-row channel
+            exit_x = sx + 18
+            entry_x = max(14, tx - 20)
+            ch_y = (src[1] + bh + dst[1]) // 2 if dst[1] > src[1] else max(HEADER_HEIGHT + 12, min(src[1], dst[1]) - 18)
+            d = f"M {sx} {sy} L {exit_x} {sy} L {exit_x} {ch_y} L {entry_x} {ch_y} L {entry_x} {ty} L {tx} {ty}"
         parts.append(
             f'<path d="{d}" fill="none" stroke="var(--svg-wire, #525D6B)" stroke-width="1.6"/>'
         )

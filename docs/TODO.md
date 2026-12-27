@@ -33,6 +33,9 @@ All tasks use the `L*` roadmap prefix.
 - [x] `L3.3` Headless Chromium CDP visual verification (`scripts/visual_verify.py`, `25/25` @ `1368×768`)
 - [x] `L3.4` Smoke test (`scripts/smoke_test.py` local + `--live`) and bump to `0.4.0`
 - [x] `L3.5` Docs sync and local commit on `main`
+- [x] `L3.6` GitHub Pages workflow (`.github/workflows/pages.yml`)
+- [x] `L3.7` Live GitHub Pages deploy & `smoke_test.py --live` (`9/9`)
+- [x] `L3.8`–`L3.12` `v0.4.1` Compact layout, embedded control dedupe, ES i18n, FBD SVG polish, and strengthened `visual_verify.py`
 
 ## Phase 4 — Verification & Corpus Sweep
 - [ ] `L4.1` Automated visual verification script for rendered HTML/SVG dossiers

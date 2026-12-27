@@ -23,6 +23,8 @@
       exportPlaceholder: "Export…",
       drop: "Drop a .lsc, .lld, .lma, .lnp, .mnp, or .zip archive here, or click to select",
       theme: "Toggle Theme",
+      classic: "Classic",
+      compact: "Compact",
       footer: "open-loguito / open-zba · Clean-room MIT offline inspector · Not affiliated with Siemens AG · Credentials redacted.",
     },
     es: {
@@ -32,6 +34,8 @@
       exportPlaceholder: "Exportar…",
       drop: "Arrastra un archivo .lsc, .lld, .lma, .lnp, .mnp o .zip aquí, o haz clic para seleccionar",
       theme: "Cambiar Tema",
+      classic: "Clásico",
+      compact: "Compacto",
       footer: "open-loguito / open-zba · Inspector offline clean-room MIT · Sin afiliación con Siemens AG · Credenciales redactadas.",
     },
   };
@@ -40,18 +44,26 @@
     try {
       const doc = viewer.contentDocument;
       if (!doc || !doc.documentElement) return;
-      doc.documentElement.setAttribute("data-theme", root.getAttribute("data-theme") || "light");
-      doc.documentElement.setAttribute("data-layout", root.getAttribute("data-layout") || "classic");
-      doc.documentElement.setAttribute("lang", root.lang || "en");
-      // Deduplicate inner footer when embedded
+      const theme = root.getAttribute("data-theme") || "light";
+      const layout = root.getAttribute("data-layout") || "classic";
+      const lang = root.lang || "en";
+      doc.documentElement.setAttribute("data-embedded", "true");
+      doc.documentElement.setAttribute("data-theme", theme);
+      doc.documentElement.setAttribute("data-layout", layout);
+      doc.documentElement.setAttribute("lang", lang);
+      // Hide redundant inner controls & footer when embedded in outer shell
+      const innerControls = doc.querySelector(".header-controls");
+      if (innerControls) innerControls.style.display = "none";
       const innerFooter = doc.querySelector(".footer");
       if (innerFooter) innerFooter.style.display = "none";
-      // Sync inner theme/lang labels
-      const lang = root.lang || "en";
-      const btn = doc.querySelector(`[data-set-lang="${lang}"]`);
-      if (btn) btn.click();
+      // Sync inner layout/lang active button classes and trigger inner i18n
+      const layoutBtn = doc.querySelector(`[data-set-layout="${layout}"]`);
+      if (layoutBtn) layoutBtn.click();
+      const langBtn = doc.querySelector(`[data-set-lang="${lang}"]`);
+      if (langBtn) langBtn.click();
+      viewer.style.visibility = "visible";
     } catch (_) {
-      // Ignore cross-origin edge cases
+      viewer.style.visibility = "visible";
     }
   }
 
@@ -66,6 +78,8 @@
     document.getElementById("lbl-demos").textContent = t.demos;
     document.getElementById("dropzone-text").textContent = t.drop;
     btnTheme.textContent = t.theme;
+    btnClassic.textContent = t.classic;
+    btnCompact.textContent = t.compact;
     document.getElementById("footer-disclaimer").textContent = t.footer;
     if (demoSel.options.length > 0) demoSel.options[0].textContent = t.demoPlaceholder;
     if (exportSel.options.length > 0) exportSel.options[0].textContent = t.exportPlaceholder;
@@ -97,6 +111,7 @@
       URL.revokeObjectURL(currentBlobUrl);
       currentBlobUrl = null;
     }
+    viewer.style.visibility = "hidden";
     fetch(demo.html, { cache: "no-store" })
       .then((res) => res.text())
       .then((htmlText) => {

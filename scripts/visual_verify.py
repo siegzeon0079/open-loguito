@@ -111,6 +111,35 @@ _CHECK_SCRIPT = """
     if (innerFooter && getComputedStyle(innerFooter).display !== "none") {
       errors.push("inner footer not hidden when embedded");
     }
+    const innerControls = idoc.querySelector(".header-controls");
+    if (innerControls && getComputedStyle(innerControls).display !== "none") {
+      errors.push("inner header controls not hidden when embedded");
+    }
+    if (mode.layout === "compact") {
+      const ws = idoc.querySelector(".workspace");
+      const iw = iframe.clientWidth || 1368;
+      if (ws && ws.getBoundingClientRect().width < iw * 0.75) {
+        errors.push(`compact workspace collapsed: ${Math.round(ws.getBoundingClientRect().width)} < ${Math.round(iw * 0.75)}`);
+      }
+      const firstSvg = svgs[0];
+      if (firstSvg && firstSvg.getBoundingClientRect().width < 400) {
+        errors.push(`compact SVG shrunk: ${Math.round(firstSvg.getBoundingClientRect().width)} < 400`);
+      }
+    }
+    if (mode.lang === "es") {
+      const bodyText = idoc.body.innerText || "";
+      if (bodyText.includes("Download SVG")) {
+        errors.push("untranslated 'Download SVG' in ES mode");
+      }
+      const ovBtn = idoc.querySelector('[data-tab="tab-overview"]');
+      if (ovBtn) ovBtn.click();
+      await wait(30);
+      const ovText = idoc.body.innerText || "";
+      if (ovText.includes("Project Summary")) {
+        errors.push("untranslated 'Project Summary' in ES mode");
+      }
+      if (diagBtn) diagBtn.click();
+    }
   }
 
   return { ok: errors.length === 0, errors };

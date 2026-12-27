@@ -4,6 +4,15 @@ All notable changes to `open-loguito` (`open-zba`) are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.4.1] - 2026-12-27
+
+### Fixed
+- Fixed Compact layout collapse in `render_html.py` (removed 2-column grid on `.workspace` so dossiers stay full width with tighter vertical spacing only).
+- Hidden duplicate inner `.header-controls` and `.footer` when embedded inside the outer shell `iframe#viewer` (`data-embedded="true"`), while preserving standalone `open-zba report` controls.
+- Completed Spanish (`ES`) translations for `Classic`/`Compact`, `Download SVG`/`hardware.csv`/`JSON`, Overview KPI/summary labels, and card headers across `render_html.py` and `web/app.js`.
+- Polished `render_svg.py` FBD rendering: widened block boxes with 2-line wrapping for `MSG` labels, full-width responsive SVG header/canvas, and clean inter-row back-edge routing so negated pins on left-column blocks (e.g. `PI`) approach cleanly from the left.
+- Strengthened `scripts/visual_verify.py` with Compact width (`>= 75%`), SVG width (`>= 400px`), embedded control deduplication, and `ES` translation assertions; hid iframe during demo switch to prevent blank flash.
+
 ## [0.4.0] - 2026-12-27
 
 ### Added

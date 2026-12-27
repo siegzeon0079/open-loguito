@@ -1,61 +1,100 @@
 # open-loguito (`open-zba`)
 
-**Clean-room offline inspector for Siemens LOGO!Soft Comfort archives (`.lsc`, `.lld`, `.lma`, `.lnp`, `.mnp`).**
+Pure-Python offline inspector & ISA-101.01 visualizer for Siemens LOGO!Soft Comfort (`.lsc`, `.lld`, `.lma`, `.lnp`, `.mnp`).
 
-*Pure Python `>=3.11` stdlib only · Zero runtime dependencies · MIT License · No vendor software required.*
+English | [Español](README.es.md)
+
+[![Version](https://img.shields.io/badge/version-v0.5.16-2563EB)](https://github.com/siegzeon0079/open-loguito/releases/tag/v0.5.16)
+[![Python](https://img.shields.io/badge/python-%3E%3D3.11-3776AB)](https://www.python.org/)
+[![Dependencies](https://img.shields.io/badge/dependencies-zero%20(stdlib)-16A34A)](#overview--key-features)
+[![License: MIT](https://img.shields.io/badge/license-MIT-0F172A)](LICENSE)
+[![Live Web App](https://img.shields.io/badge/web%20app-GitHub%20Pages-0EA5E9)](https://siegzeon0079.github.io/open-loguito/)
 
 ---
 
-## Supported Formats
+## Overview & Key Features
+
+- **Zero-Dependency Pure-Stdlib Core (`>=3.11`):** No third-party runtime packages. Runs locally via CLI or 100% client-side in the browser via **Pyodide** (zero server uploads — files stay in browser RAM).
+- **Multi-Format Offline Inspection:** Parses `.lsc` (FBD), `.lld` (native KOP/LAD), `.lma` (UDF macros), `.lnp`/`.mnp` (network projects), and wrapper `.zip` bundles (up to `MAX_ZIP_DEPTH = 3`).
+- **ISA-101.01 & IEC 61131-3 Visualizers:**
+  - Real-coordinate FBD SVG layout with adaptive box widths, obstacle-free bus corridors, `96px` cut-connector stub clearance, and `16384px` mega-diagram support.
+  - **Split FBD Networks Mode (`FBD | Networks | LAD`):** Automatically partitions large (`>= 40`-block) FBD sheets into compact, numbered network cards packed by topological depth.
+  - **Clean-Room FBD -> IEC 61131-3 LAD Translator** and **Native KOP (`.lld`) -> IEC LAD** lowering.
+- **Interactive ISA-101.01 HTML Dossier:** 6-tab layout (`Blocks & Diagrams`, `Symbol Table`, `Cross-Reference`, `Lint`, `Hardware`, `Export`), Block Explorer, Light/Dark theme, `EN | ES` language toggle, `Classic | Compact` density with `localStorage` persistence, `Fit | 100%` zoom, and `2x` HiDPI PNG export (`Save PNG` / `Copy PNG`).
+- **Security & Safety:** Bounded zip/zlib/JavaSer resource limits (`limits.py`), XXE/DOCTYPE XML rejection (`xml_io.py`), and mandatory credential redaction (`<set>` / `<none>` only).
+
+---
+
+## Supported & Protected Format Matrix
 
 | Format | Extension | Description | `v0.5.16` Status |
 | :--- | :--- | :--- | :--- |
-| LOGO! FBD Diagram | `.lsc` | Cleartext JavaSer v5 (`0x77 0x10`) | Full parser + ISA-101.01 HTML/SVG |
-| LOGO! LAD Diagram | `.lld` | Cleartext JavaSer v5 (`0x77 0x10`, `LogoDrawingKOP`) | Full parser + ISA-101.01 HTML/SVG |
-| LOGO! v8.4 / v9.0 Extended | `.lsc` | Encrypted header (`0x77 0x71`) | Metadata-only `(major, minor)` + `OA004` card (never decrypted) |
-| LOGO! UDF XML | `.lma` | Plain XML (`<LOGO ...>`) | Full UDF parser + SVG/HTML report |
-| LOGO! Network Project | `.lnp` / `.mnp` | ZIP containing `.lsc` + `<Project lscVersion="...">` | Full network parser + topology SVG/HTML |
-| Mixed Sample Archive | `.zip` | Bundle with LOGO! files + companion docs (e.g. `.pdf`) | Detected as `wrapper_zip` (companions skipped) |
+| **LOGO! FBD** | `.lsc` | Cleartext `0x77 0x10` (LOGO! 8.2 or earlier target) | Full FBD, Networks & IEC LAD |
+| **LOGO! KOP / LAD** | `.lld` | Cleartext `0x77 0x10` native Ladder | Full native KOP & IEC LAD |
+| **Protected `.lsc` / `.lld`** | `.lsc`, `.lld` | `0x77 0x71` (LOGO! 8.3 / 8.4 / 9.0+ target) | Metadata-only (`OA004`) |
+| **UDF Macro** | `.lma` | XML User-Defined Function block | Full UDF SVG, I/O & pins |
+| **Network Project** | `.lnp`, `.mnp` | ZIP container (`<Project>` XML + embedded diagrams) | Full topology + diagrams |
+| **Bundle Archive** | `.zip` | Wrapper archive containing LOGO! files | Recursive (`MAX_ZIP_DEPTH = 3`) |
+
+> [!NOTE]
+> **LOGO! 8.2 vs 8.3/8.4/9.0+ Cutoff (`OA004`):** LOGO!Soft Comfort v8.3/v8.4/v9.0 writes `0x77 0x71` protected containers when targeting **LOGO! 8.3+** hardware. `open-loguito` extracts only the cleartext `(major, minor, zoom_percent, figure_count)` header and emits `OA004` — it **never** attempts to decrypt or bypass vendor protection.
+>
+> **Tip:** If you own a cleartext project saved for LOGO! 8.3+ and want full offline inspection, open it in LOGO!Soft Comfort, switch the hardware target to **LOGO! 8.2** (or earlier), and save a copy.
 
 ---
-
-## Installation
-
-```bash
-pip install -e ".[dev]"
-```
 
 ## Quick Start
 
+### Live Browser App (Zero Install)
+Open **[https://siegzeon0079.github.io/open-loguito/](https://siegzeon0079.github.io/open-loguito/)** and drop any `.lsc`, `.lld`, `.lma`, `.lnp`, `.mnp`, or `.zip` file directly into the Drop Zone.
+
+### Local CLI
 ```bash
+git clone https://github.com/siegzeon0079/open-loguito.git
+cd open-loguito
+python3 -m venv .venv
+.venv/bin/pip install -e ".[dev]"
+
 open-zba --version
-open-zba inspect project.lsc
-open-zba inspect project.lsc --json
-open-zba report project.lsc -o report.html --svg-dir svgs/
+open-zba inspect path/to/project.lsc
+open-zba report path/to/project.lsc -o dossier.html
 ```
 
 ---
 
-## Supported Formats & Protected Files
+## Sibling Ecosystem
 
-- **Cleartext `.lsc` & `.lld` (`0x77 0x10`, optional `0xAC 0xED 0x00 0x05` prefix — older LOGO!Soft Comfort v5.0–v8.3):** Fully inspected offline (diagrams, blocks, wiring, timers/counters/PID, message texts, VM mappings, symbolic names, comments, hardware/settings with redacted credentials).
-- **Exact hardware cutoff:** a project whose target hardware is **`LOGO! 8.2` or earlier** is written as cleartext `0x77 0x10` (even when saved from LOGO!Soft Comfort v9.0); **`LOGO! 8.3` / `8.4` / `9.0`+** targets are written as protected `0x77 0x71`. **Tip:** if you own a protected file, open it in LOGO!Soft Comfort, switch the target hardware profile to `LOGO! 8.2` or earlier and save a copy to inspect it offline — no decryption or bypass involved. Protected files also expose `zoom_percent` and `figure_count` from the header.
-- **Protected `.lsc` & `.lld` (`0x77 0x71`, preceded by `0xAC 0xED 0x00 0x05` — LOGO!Soft Comfort v8.4 / v9.0+):** **Metadata-only** — extracts version tuple `(major, minor)` and emits diagnostic **`OA004`** with an explanation card. Newer LOGO!Soft Comfort releases (v8.4 and v9.0, especially `.lld` Ladder diagrams) apply extended container protection past offset 119; `open-loguito` intentionally does **not** attempt to decrypt or bypass vendor protection.
-- **`.lma` (UDF XML) & `.lnp`/`.mnp` (Network Project ZIP):** Fully inspected offline. If a `.lnp`/`.mnp` archive embeds a protected v8.4+/v9.0 `.lsc` diagram, the `<Project>` network XML and device IP topology are still extracted while the embedded diagram reports `OA004`.
-- **Mixed Sample ZIPs (e.g., vendor packs with `.pdf` docs):** Unpacked safely within `MAX_ZIP_DEPTH = 3`; non-LOGO! companion files (`.pdf`, images, Office docs, etc.) are skipped cleanly.
+| Repository | Target Platform | Formats |
+| :--- | :--- | :--- |
+| **[open-smc2](https://github.com/siegzeon0079/open-smc2)** | Schneider Electric EcoStruxure Machine Expert - Basic | `.smbp` |
+| **[open-awl](https://github.com/siegzeon0079/open-awl)** | Siemens STEP 7 Classic (S7-300/400) | `.zip`, `.s7p`, `.awl` |
+| **[open-zap](https://github.com/siegzeon0079/open-zap)** | Siemens TIA Portal (S7-1200/1500) | `.zap*`, `.ap*` |
+| **[open-ab](https://github.com/siegzeon0079/open-ab)** | Rockwell Automation Studio 5000 / RSLogix / CCW / PanelView | `.acd`, `.l5x`, `.l5k`, `.rss`, `.ccwarc`, `.apa`, `.mer` |
+| **[open-loguito](https://github.com/siegzeon0079/open-loguito)** | **Siemens LOGO!Soft Comfort** | **`.lsc`, `.lld`, `.lma`, `.lnp`, `.mnp`** |
+
+---
+
+## Development & Verification
+
+```bash
+.venv/bin/ruff check .
+.venv/bin/pytest -q
+.venv/bin/python3 scripts/visual_verify.py
+.venv/bin/python3 scripts/smoke_test.py
+```
 
 ---
 
 ## Disclaimers & Notices
 
 ### Trademark & Non-Affiliation
-`open-loguito` / `open-zba` is an independent, community-developed open-source project. It is **not** affiliated with, endorsed by, or sponsored by Siemens AG. Siemens, LOGO!, and LOGO!Soft Comfort are trademarks or registered trademarks of Siemens AG. All product names are used strictly for technical interoperability description.
+`open-loguito` (`open-zba`) is an independent, clean-room open-source project. Siemens, LOGO!, and LOGO!Soft Comfort are registered trademarks of Siemens AG. This project is not affiliated with, endorsed by, or sponsored by Siemens AG.
 
 ### Engineering & Industrial Safety
-This tool is provided for **read-only offline inspection and documentation** only. Do **not** rely on its output alone to commission, modify, or verify safety-critical industrial control systems. Always validate control logic with the vendor engineering suite and qualified automation engineers.
+This tool is provided for **read-only offline inspection, documentation, and educational review only**. It must **not** be used as the sole basis for safety-critical decisions, commissioning, or modifying live industrial control systems. Always verify logic in the official vendor engineering environment before deploying to physical hardware.
 
 ### Clean-Room & Privacy
-This repository is a clean-room MIT implementation built without vendor binaries, proprietary libraries, or decryption keys. Encrypted `0x77 0x71` archives (LSC v8.4/v9.0) are **never** decrypted; only the cleartext `(major, minor)` header is read and an `OA004` warning is emitted. Sensitive credential fields (`EmailSetting.password`, `DrawingProperties.fPassword`, `WiringDiagram.fPassword`, `Modular0.uploadPsw`) are always redacted to `<set>` or `<none>`.
+`open-loguito` is implemented in pure Python using clean-room analysis of public/cleartext structures. It never decrypts or bypasses protected `0x77 0x71` containers (`OA004`), automatically redacts stored passwords (`<set>` / `<none>`), and runs 100% locally in CLI or browser RAM with zero telemetry or file uploads.
 
 ### AI-Assisted Development
-Portions of this codebase, test suite, and documentation were authored with AI assistance and reviewed under strict clean-room, pure-stdlib, and automated test constraints.
+Portions of this codebase, documentation, and test suite were developed with AI coding assistance and reviewed, tested, and verified by the maintainer.

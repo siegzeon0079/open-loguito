@@ -129,7 +129,7 @@ def test_topology_svg_and_hardware_html_and_csv() -> None:
     assert "PLC_Main" in svg
     assert "PLC_Aux" in svg
     assert "--svg-box-hdr" in svg
-    assert "--svg-wire" in svg
+    assert "net-link-s7" in svg
     assert "JSerObject(" not in svg
 
     panel = render_hardware_panel_html(dossier)

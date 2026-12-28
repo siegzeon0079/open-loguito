@@ -9,6 +9,7 @@ import io
 import json
 
 from open_zba.fbd_to_st import lower_diagram_to_st
+from open_zba.lint import lint_dossier
 from open_zba.model import ProjectDossier, rtf_to_plain_text
 from open_zba.render_hardware import render_hardware_panel_html
 from open_zba.render_hmi import render_hmi_panel_html
@@ -1073,9 +1074,17 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
             f'<td>Subnet {_esc(dev.subnet or "-")} · GW {_esc(dev.gateway or "-")}</td></tr>'
         )
 
-    # Diagnostics rows
+    # Diagnostics rows (parser diagnostics + static lint advisories)
+    all_diagnostics = list(dossier.diagnostics)
+    seen_diags = {(d.code, d.location, d.message) for d in all_diagnostics}
+    for d in lint_dossier(dossier):
+        key = (d.code, d.location, d.message)
+        if key not in seen_diags:
+            seen_diags.add(key)
+            all_diagnostics.append(d)
+
     diag_rows: list[str] = []
-    for d in dossier.diagnostics:
+    for d in all_diagnostics:
         sev_cls = f"sev-{d.severity.lower()}" if d.severity.lower() in ("warning", "error", "info") else ""
         diag_rows.append(
             f'<tr><td><span class="badge {sev_cls}">{_esc(d.severity)}</span></td>'
@@ -1110,9 +1119,9 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
     n_xref_tab = len(xref_rows)
     n_lint_tab = len(diag_rows)
     n_hw_tab = len(hw_rows)
-    n_err = sum(1 for d in dossier.diagnostics if d.severity.lower() == "error")
-    n_warn = sum(1 for d in dossier.diagnostics if d.severity.lower() in ("warning", "warn"))
-    n_info = len(dossier.diagnostics) - n_err - n_warn
+    n_err = sum(1 for d in all_diagnostics if d.severity.lower() == "error")
+    n_warn = sum(1 for d in all_diagnostics if d.severity.lower() in ("warning", "warn"))
+    n_info = len(all_diagnostics) - n_err - n_warn
     project_stem = title_name.rsplit(".", 1)[0] if "." in title_name else title_name
     meta_extra = f" &middot; {_esc(dossier.hardware)}" if dossier.hardware else f" &middot; {_esc(dossier.format_id.upper())}"
 

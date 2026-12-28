@@ -4,6 +4,16 @@ All notable changes to `open-loguito` (`open-zba`) are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.8.1] - 2026-12-27
+
+### Added
+- **0BA8 VM & Modbus TCP Reference (`render_hardware.py`):** Collapsible bilingual EN/ES card in the Hardware tab documenting the fixed `0BA8` VM address map (`V0–V850`, `984` diagnostics, `985–990` RTC, `I`/`AI`/`Q`/`AQ`/`M`/`AM`/`NI`/`NAI`/`NQ`/`NAQ`), Modbus TCP ports (`502–510`, dynamic `510`), and S7 TSAP ranges (`20.00–27.00` physical, `00.01–18.FF` dynamic, `02.00` SIMATIC HMI).
+- **V9.1 Network View Link Colors (`render_hardware.py`):** ISA-101 muted link color coding and compact legend in the Hardware SVG Network Topology diagram (green = PC ↔ device, blue = LOGO!/S7/HMI/CIM, amber = Modbus TCP, gray = read-only NI/NQ).
+- **On-Board AI/DI Pin-Overlap Lint (`lint.py`):** New `OA010` warning advisory when a diagram uses both `AI1`/`AI2` and `I7`/`I8`, or both `AI3`/`AI4` and `I1`/`I2` (shared terminals on `12/24RCE` and `24CE` base modules), wired into the HTML Lint tab.
+
+### Fixed
+- **SFC ISA-101 Theme & GRAFCET Geometry (`render_sfc.py`):** Switched SFC SVGs to the exact `--svg-bg`, `--svg-box`, `--svg-box-hdr`, `--svg-box-stroke`, `--svg-wire`, `--svg-var-lbl`, and `--svg-pin-lbl` tokens for native dark/light theme support; formatted real target IDs/names inside GRAFCET action boxes with horizontal step→action stubs and vertical qualifier dividers; routed the `loop / complete` return line cleanly above `S0` into its top center.
+
 ## [0.8.0] - 2026-12-27
 ### Added
 - **IEC 61131-3 Instruction List (`IL`) Visualizer & Export (`L7.3`):** Added `src/open_zba/render_il.py` (`render_diagram_il()`, `export_project_il()`) supporting FBD, native KOP/LAD, and `.lma` UDF diagrams with standard mnemonics (`LD`, `LDN`, `AND`, `ANDN`, `OR`, `ORN`, `XOR`, `XORN`, `ST`, `S`, `R`, `CAL`, `(* ... *)`), topological ordering, parameter comments, and zero `JSerObject`/`DE.siemens.ad.` leaks.

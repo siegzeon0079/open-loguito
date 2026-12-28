@@ -148,3 +148,39 @@ def test_unrelated_m_flags_sharing_input_do_not_qualify():
         ],
     )
     assert extract_sfc_model(diagram) is None
+
+
+def test_sfc_isa101_theme_targets_and_loop_geometry():
+    diagram = Diagram(
+        blocks=[
+            BlockNode(id="I1", opcode="I", name="Start"),
+            BlockNode(id="B001", opcode="RS", name="Stage 1"),
+            BlockNode(id="B002", opcode="RS", name="Stage 2"),
+            BlockNode(id="Q1", opcode="Q"),
+        ],
+        connections=[
+            ConnectionEdge(source_block="I1", target_block="B001"),
+            ConnectionEdge(source_block="B001", target_block="B002"),
+            ConnectionEdge(source_block="B002", target_block="Q1"),
+        ],
+    )
+    model = extract_sfc_model(diagram)
+    assert model is not None
+    # Action uses real target ID Q1, never bare "S Q"
+    all_actions = [a for s in model.steps for a in s.actions]
+    assert any("Q1" in a for a in all_actions)
+    assert all(a != "S Q" for a in all_actions)
+
+    svg = render_diagram_sfc_svg(diagram)
+    assert svg is not None
+    # Native ISA-101 CSS custom properties (no stark --svg-canvas fallback)
+    assert "var(--svg-bg" in svg
+    assert "var(--svg-box" in svg
+    assert "var(--svg-wire" in svg
+    assert "var(--svg-var-lbl" in svg
+    assert "--svg-canvas" not in svg
+    # Step -> Action horizontal connector stub (x1=392 to x2=422)
+    assert 'x1="392"' in svg and 'x2="422"' in svg
+    # Loop return line stays cleanly above S0 (top=114, s0_top=87, loop_y=69)
+    assert "V 69 H 330 V 87" in svg
+    assert "loop / complete" in svg

@@ -11,6 +11,25 @@ from open_zba.model import EthernetConnection, NetworkDevice, ProjectDossier
 _MONO = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
 _SANS = "ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
 
+# ISA-101 muted palette matching official V9.1 Network View link colors
+_NET_LINK_COLORS = {
+    "pc": "#2E7D5B",      # Green: PC <-> device
+    "s7": "#2563EB",      # Blue: LOGO! <-> LOGO!/S7/HMI/CIM
+    "modbus": "#D97706",  # Amber/Yellow: LOGO! <-> Modbus TCP
+    "ro": "#64748B",      # Gray: read-only NI/NQ
+}
+
+
+def _classify_link_kind(label: str) -> str:
+    low = (label or "").lower()
+    if "modbus" in low:
+        return "modbus"
+    if "pc" in low or "pg" in low:
+        return "pc"
+    if any(tok in low for tok in ("ni", "nq", "readonly", "read-only", "read only")):
+        return "ro"
+    return "s7"
+
 
 def _esc(val: Any) -> str:
     if val is None or isinstance(val, (dict, list, tuple)):
@@ -139,8 +158,9 @@ def render_topology_svg(dossier: ProjectDossier) -> str:
 
     max_x = max(px + box_w for px, _ in placed) + pad_x
     max_y = max(py + box_h for _, py in placed) + pad_y
-    w = max(480, max_x)
-    h = max(180, max_y)
+    legend_h = 26
+    w = max(560, max_x)
+    h = max(180, max_y) + legend_h
 
     parts: list[str] = [
         (
@@ -165,9 +185,11 @@ def render_topology_svg(dossier: ProjectDossier) -> str:
         y2 = dy + box_h // 2
         mx = (x1 + x2) // 2
         my = (y1 + y2) // 2 - 6
+        link_kind = _classify_link_kind(lbl)
+        stroke_color = _NET_LINK_COLORS[link_kind]
         parts.append(
-            f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" '
-            'stroke="var(--svg-wire, #2563EB)" stroke-width="1.8"/>'
+            f'<line class="net-link net-link-{link_kind}" x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" '
+            f'stroke="{stroke_color}" stroke-width="2"/>'
         )
         if lbl:
             parts.append(
@@ -195,8 +217,65 @@ def render_topology_svg(dossier: ProjectDossier) -> str:
             '</g>'
         )
 
+    # Compact V9.1 link color legend
+    ly = h - 12
+    legend_items = [
+        ("pc", "PC ↔ Device", 16),
+        ("s7", "LOGO!/S7/HMI/CIM", 118),
+        ("modbus", "Modbus TCP", 254),
+        ("ro", "Read-only NI/NQ", 356),
+    ]
+    parts.append('<g class="net-legend">')
+    for lkind, ltext, lx in legend_items:
+        lcol = _NET_LINK_COLORS[lkind]
+        parts.append(
+            f'<line x1="{lx}" y1="{ly - 3}" x2="{lx + 18}" y2="{ly - 3}" stroke="{lcol}" stroke-width="2.5"/>'
+            f'<text x="{lx + 24}" y="{ly}" font-family="{_esc(_SANS)}" font-size="9.5" '
+            f'fill="var(--svg-pin-lbl, #525D6B)">{_esc(ltext)}</text>'
+        )
+    parts.append("</g>")
     parts.append("</svg>")
     return "".join(parts)
+
+
+def render_vm_modbus_reference_card_html() -> str:
+    """Render a compact collapsible 0BA8 VM & Modbus TCP/TSAP reference card (EN/ES)."""
+    vm_rows = [
+        ("V0–V850", "User VM / VM de usuario"),
+        ("984", "Diagnostic Bits (1B) / Bits de diagnóstico"),
+        ("985–990", "RTC Y/M/D/H/m/s"),
+        ("1024–1031", "I (Digital Inputs / Entradas digitales)"),
+        ("1032–1063", "AI (Analog Inputs / Entradas analógicas)"),
+        ("1064–1071", "Q (Digital Outputs / Salidas digitales)"),
+        ("1072–1103", "AQ (Analog Outputs / Salidas analógicas)"),
+        ("1104–1117", "M (Flags / Marcas)"),
+        ("1118–1245", "AM (Analog Flags / Marcas analógicas)"),
+        ("1246–1261", "NI (Network Inputs / Entradas de red)"),
+        ("1262–1389", "NAI (Network Analog Inputs / Ent. analóg. red)"),
+        ("1390–1405", "NQ (Network Outputs / Salidas de red)"),
+        ("1406–1469", "NAQ (Network Analog Outputs / Sal. analóg. red)"),
+    ]
+    rows_html = "".join(
+        f'<tr><td class="mono" style="width:120px;font-weight:600;">{_esc(addr)}</td>'
+        f"<td>{_esc(desc)}</td></tr>"
+        for addr, desc in vm_rows
+    )
+    return (
+        '<div class="card">'
+        '<details class="vm-ref-details">'
+        '<summary class="card-head" style="cursor:pointer;user-select:none;" '
+        'data-i18n="card_vm_modbus_ref">0BA8 VM &amp; Modbus TCP Reference / Referencia VM y Modbus TCP</summary>'
+        '<div style="padding:8px 10px;">'
+        '<table style="margin-bottom:8px;"><thead><tr><th>VM Address</th><th>Area / Área</th></tr></thead>'
+        f"<tbody>{rows_html}</tbody></table>"
+        '<table><thead><tr><th>Protocol / Protocolo</th><th>Ports / TSAP Ranges</th></tr></thead><tbody>'
+        '<tr><td class="mono" style="width:120px;font-weight:600;">Modbus TCP</td>'
+        '<td class="mono">Ports 502–510 (dynamic 510)</td></tr>'
+        '<tr><td class="mono" style="font-weight:600;">S7 TSAP</td>'
+        '<td class="mono">20.00–27.00 physical &middot; 00.01–18.FF dynamic &middot; 02.00 SIMATIC HMI</td></tr>'
+        "</tbody></table>"
+        "</div></details></div>"
+    )
 
 
 def render_hardware_panel_html(dossier: ProjectDossier) -> str:
@@ -293,6 +372,7 @@ def render_hardware_panel_html(dossier: ProjectDossier) -> str:
             f'<div style="padding:10px;">{topo_svg}</div></div>'
         )
 
+    sections.append(render_vm_modbus_reference_card_html())
     return "".join(sections)
 
 

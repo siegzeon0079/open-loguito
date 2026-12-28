@@ -91,6 +91,18 @@ def _lad_coil_pairs(diagram: Diagram) -> list[list[BlockNode]]:
     return []
 
 
+def _format_target_label(block: BlockNode) -> str:
+    """Format an action target using real ID/name and opcode without bare duplication."""
+    op = (block.opcode or "").upper()
+    bid = block.id or op
+    name = (block.name or "").strip()
+    if op in {"Q", "M", "AQ", "AM", "NQ", "NAQ"}:
+        return f"{bid} ({name})" if name and name.upper() != bid.upper() else bid
+    if op and bid.upper() != op:
+        return f"{bid} ({op})"
+    return name or bid
+
+
 def extract_sfc_model(diagram: Diagram) -> SfcModel | None:
     rs = [b for b in diagram.blocks if _opcode(b) in {"RS", "SR"}]
     shifts = [b for b in diagram.blocks if _opcode(b) in {"SHREG", "SHIFT_REG"}]
@@ -135,10 +147,11 @@ def extract_sfc_model(diagram: Diagram) -> SfcModel | None:
             target_block = next((b for b in diagram.blocks if b.id == target), None)
             if target_block:
                 action_kind = kind
-                step_actions.append(f"{action_kind} {target_block.opcode or target_block.id}")
+                target_label = _format_target_label(target_block)
+                step_actions.append(f"{action_kind} | {target_label}")
                 actions.append(SfcAction(step_id, action_kind, target_block.id))
         if not step_actions:
-            step_actions.append(f"{kind} {block.name or block.id}")
+            step_actions.append(f"{kind} | {_format_target_label(block)}")
         steps.append(SfcStep(id=step_id, label=block.name or block.id, actions=step_actions))
 
     transitions: list[SfcTransition] = []
@@ -172,21 +185,22 @@ def render_diagram_sfc_svg(diagram: Diagram) -> str | None:
 
     width = 760
     step_height = 58
-    top = 86
+    top = 114
     gap = 118
     height = top + gap * max(0, len(model.steps) - 1) + 110
     center_x = 330
 
     parts = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" role="img">',
-        '<rect x="0" y="0" width="100%" height="100%" fill="var(--svg-canvas, #fff)"/>',
-        '<style>',
-        '.sfc-title{font:700 16px sans-serif;fill:var(--ink-primary,#1e242b)}',
-        '.sfc-sub{font:11px sans-serif;fill:var(--ink-secondary,#525d6b)}',
-        '.sfc-step{font:700 13px sans-serif;fill:var(--ink-primary,#1e242b)}',
-        '.sfc-text{font:11px sans-serif;fill:var(--ink-primary,#1e242b)}',
-        '.sfc-line{stroke:var(--svg-wire,#525d6b);stroke-width:2;fill:none}',
-        '</style>',
+        f'<svg xmlns="http://www.w3.org/2000/svg" class="logic-svg sfc-svg" viewBox="0 0 {width} {height}" role="img" style="background:var(--svg-bg, #FFFFFF);">',
+        '<rect x="0" y="0" width="100%" height="100%" fill="var(--svg-bg, #FFFFFF)"/>',
+        "<style>",
+        ".sfc-title{font:700 16px ui-sans-serif,system-ui,sans-serif;fill:var(--svg-var-lbl, #1E242B)}",
+        ".sfc-sub{font:11px ui-sans-serif,system-ui,sans-serif;fill:var(--svg-pin-lbl, #525D6B)}",
+        ".sfc-step{font:700 13px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;fill:var(--svg-var-lbl, #1E242B)}",
+        ".sfc-text{font:11px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;fill:var(--svg-var-lbl, #1E242B)}",
+        ".sfc-qual{font:700 11px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;fill:var(--svg-var-lbl, #1E242B)}",
+        ".sfc-line{stroke:var(--svg-wire, #525D6B);stroke-width:2;fill:none}",
+        "</style>",
         '<text x="24" y="28" class="sfc-title">SFC (Inferred) / SFC (Inferido)</text>',
         '<text x="24" y="48" class="sfc-sub">Derived sequential inference (latches/timers); not native LOGO! SFC</text>',
     ]
@@ -197,25 +211,50 @@ def render_diagram_sfc_svg(diagram: Diagram) -> str | None:
         positions[step.id] = (center_x, y)
         if step.id == model.initial_step:
             parts.append(
-                f'<rect x="{center_x - 62}" y="{y - 27}" width="124" height="{step_height}" rx="3" fill="var(--svg-box,#fff)" stroke="var(--svg-wire,#525d6b)" stroke-width="2"/>'
-                f'<rect x="{center_x - 57}" y="{y - 22}" width="114" height="{step_height - 10}" rx="2" fill="none" stroke="var(--svg-wire,#525d6b)" stroke-width="1"/>'
+                f'<rect x="{center_x - 62}" y="{y - 27}" width="124" height="{step_height}" rx="3" fill="var(--svg-box, #FFFFFF)" stroke="var(--svg-box-stroke, #525D6B)" stroke-width="2"/>'
+                f'<rect x="{center_x - 57}" y="{y - 22}" width="114" height="{step_height - 10}" rx="2" fill="none" stroke="var(--svg-box-stroke, #525D6B)" stroke-width="1"/>'
                 f'<text x="{center_x}" y="{y + 7}" text-anchor="middle" class="sfc-step">{_esc(step.id)} · {_esc(step.label)}</text>'
             )
         else:
             parts.append(
-                f'<rect x="{center_x - 62}" y="{y - 27}" width="124" height="{step_height}" rx="3" fill="var(--svg-box,#fff)" stroke="var(--svg-wire,#525d6b)" stroke-width="2"/>'
+                f'<rect x="{center_x - 62}" y="{y - 27}" width="124" height="{step_height}" rx="3" fill="var(--svg-box, #FFFFFF)" stroke="var(--svg-box-stroke, #525D6B)" stroke-width="2"/>'
                 f'<text x="{center_x}" y="{y + 7}" text-anchor="middle" class="sfc-step">{_esc(step.id)} · {_esc(step.label)}</text>'
             )
         action_text = step.actions[:3]
         if action_text:
             action_x = center_x + 92
-            action_y = y - 24
-            action_h = 24 + 18 * len(action_text)
+            qual_w = 26
+            row_h = 22
+            action_h = row_h * len(action_text)
+            action_y = y - action_h // 2
+            # Determine dynamic width based on longest target label
+            parsed_actions: list[tuple[str, str]] = []
+            for action in action_text:
+                if " | " in action:
+                    q, lbl = action.split(" | ", 1)
+                elif " " in action:
+                    q, lbl = action.split(" ", 1)
+                else:
+                    q, lbl = "N", action
+                parsed_actions.append((q.strip(), lbl.strip()))
+            max_lbl = max((len(lbl) for _, lbl in parsed_actions), default=8)
+            action_w = max(166, qual_w + 18 + max_lbl * 7)
+            # Standard GRAFCET horizontal connector stub from Step box to Action box
             parts.append(
-                f'<rect x="{action_x}" y="{action_y}" width="166" height="{action_h}" rx="3" fill="var(--svg-box,#fff)" stroke="var(--svg-wire,#525d6b)" stroke-width="1"/>'
+                f'<line x1="{center_x + 62}" y1="{y}" x2="{action_x}" y2="{y}" class="sfc-line"/>'
+                f'<rect x="{action_x}" y="{action_y}" width="{action_w}" height="{action_h}" rx="2" fill="var(--svg-box, #FFFFFF)" stroke="var(--svg-box-stroke, #525D6B)" stroke-width="1.2"/>'
+                f'<rect x="{action_x}" y="{action_y}" width="{qual_w}" height="{action_h}" rx="1" fill="var(--svg-box-hdr, #E2E8F0)" stroke="var(--svg-box-stroke, #525D6B)" stroke-width="1"/>'
             )
-            for aindex, action in enumerate(action_text):
-                parts.append(f'<text x="{action_x + 8}" y="{action_y + 18 + aindex * 18}" class="sfc-text">{_esc(action)}</text>')
+            for aindex, (qual, lbl) in enumerate(parsed_actions):
+                ry = action_y + aindex * row_h
+                if aindex > 0:
+                    parts.append(
+                        f'<line x1="{action_x}" y1="{ry}" x2="{action_x + action_w}" y2="{ry}" stroke="var(--svg-box-stroke, #525D6B)" stroke-width="1"/>'
+                    )
+                parts.append(
+                    f'<text x="{action_x + qual_w // 2}" y="{ry + 15}" text-anchor="middle" class="sfc-qual">{_esc(qual)}</text>'
+                    f'<text x="{action_x + qual_w + 8}" y="{ry + 15}" class="sfc-text">{_esc(lbl)}</text>'
+                )
 
     for index, transition in enumerate(model.transitions):
         if transition.target == "S0":
@@ -231,17 +270,19 @@ def render_diagram_sfc_svg(diagram: Diagram) -> str | None:
         box_x = label_cx - box_w // 2
         parts.append(
             f'<path d="M {center_x} {top + source_index * gap + 31} V {y - 7}" class="sfc-line"/>'
-            f'<line x1="{center_x - 48}" y1="{y}" x2="{center_x + 48}" y2="{y}" stroke="var(--svg-wire,#525d6b)" stroke-width="4"/>'
-            f'<rect x="{box_x}" y="{y - 12}" width="{box_w}" height="24" rx="3" fill="var(--svg-canvas,#fff)" stroke="var(--svg-wire,#525d6b)"/>'
+            f'<line x1="{center_x - 48}" y1="{y}" x2="{center_x + 48}" y2="{y}" stroke="var(--svg-wire, #525D6B)" stroke-width="4"/>'
+            f'<rect x="{box_x}" y="{y - 12}" width="{box_w}" height="24" rx="3" fill="var(--svg-bg, #FFFFFF)" stroke="var(--svg-box-stroke, #525D6B)"/>'
             f'<text x="{label_cx}" y="{y + 4}" text-anchor="middle" class="sfc-text">{_esc(label)}</text>'
-            f'<path d="M {center_x} {y + 7} V {top + target_index * gap - 31}" class="sfc-line"/>'
+            f'<path d="M {center_x} {y + 7} V {top + target_index * gap - 27}" class="sfc-line"/>'
         )
 
     if len(model.steps) > 1:
         last_y = top + (len(model.steps) - 1) * gap
+        loop_y = top - 45
+        s0_top = top - 27
         parts.append(
-            f'<path d="M {center_x} {last_y + 31} V {last_y + 55} H 100 V {top - 15} H {center_x}" class="sfc-line"/>'
-            '<text x="106" y="' + str(top - 20) + '" class="sfc-text">loop / complete</text>'
+            f'<path d="M {center_x} {last_y + 31} V {last_y + 55} H 100 V {loop_y} H {center_x} V {s0_top}" class="sfc-line"/>'
+            f'<text x="106" y="{loop_y - 6}" class="sfc-text">loop / complete</text>'
         )
     parts.append("</svg>")
     return "".join(parts)

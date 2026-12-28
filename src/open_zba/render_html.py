@@ -355,6 +355,7 @@ html[data-layout="compact"] .be-layout {
   padding: 8px 10px 4px; color: var(--ink-secondary);
 }
 .be-list { overflow-y: auto; max-height: 600px; }
+.blk-jump:hover rect:first-of-type { stroke: #2563EB; stroke-width: 2.2; }
 .be-item {
   width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
   text-align: left; font-family: inherit; font-size: 13px; font-weight: 400;
@@ -647,6 +648,24 @@ _JS = r"""
       }
     });
   });
+  // Click-to-jump from embedded UDF block nodes to their extracted sub-diagram
+  document.querySelectorAll('[data-jump-diagram]').forEach(function (el) {
+    el.addEventListener('click', function () {
+      var name = el.getAttribute('data-jump-diagram');
+      if (!name) return;
+      var targetCard = null;
+      document.querySelectorAll('.card[data-diagram-name]').forEach(function (c) {
+        if (c.getAttribute('data-diagram-name') === name) targetCard = c;
+      });
+      if (targetCard) {
+        targetCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        var tid = targetCard.id;
+        document.querySelectorAll('.be-item').forEach(function (x) {
+          x.classList.toggle('active', x.getAttribute('data-target-card') === tid);
+        });
+      }
+    });
+  });
   // FBD <-> Networks <-> LAD <-> ST view toggle per diagram card
   document.querySelectorAll('[data-toggle-view]').forEach(function (btn) {
     btn.addEventListener('click', function () {
@@ -922,7 +941,7 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
                 '</div>'
             )
         svg_cards.append(
-            f'<div class="card" id="{card_id}">'
+            f'<div class="card" id="{card_id}" data-diagram-name="{_esc(vtitle)}">'
             f'<div class="card-head"><span class="mono">{_esc(vtitle)}</span>'
             '<div class="card-actions">'
             f'{toggle_html}'

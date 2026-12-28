@@ -4,6 +4,12 @@ All notable changes to `open-loguito` (`open-zba`) are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.8.2] - 2026-12-27
+
+### Added
+- **Embedded UDF Sub-Diagram Extraction (`parser_lsc.py`):** Automatically extracts unique embedded UDF definitions (`DE.siemens.ad.udf.UDFBlock`: `fInDeputies`, `fOutDeputies`, `children`, internal wires, and decoded parameters) as first-class `udf` sub-diagrams in `dossier.diagrams`, deduplicated by `(name, topology_signature)`. Never emits `password`, `encryptedPassword`, or `udfFilePath`, and gracefully keeps black-box UDF nodes intact when internal payloads are absent.
+- **Click-to-Jump UDF Drill-Down (`render_svg.py`, `render_html.py`):** Renders extracted embedded UDF sub-diagrams with the full viewer switcher (`FBD` / `LAD` / `ST` / `IL` + conditional `SFC (Inferred)`) and adds clickable `data-jump-diagram` attributes, pointer cursors, and subtle `↗` indicators on parent `UDF` blocks to jump directly to the sub-diagram and sync Block Explorer selection.
+
 ## [0.8.1] - 2026-12-27
 
 ### Added

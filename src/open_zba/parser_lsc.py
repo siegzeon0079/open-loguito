@@ -1358,6 +1358,9 @@ def parse_lsc_bytes(data: bytes, *, path: str = "") -> ProjectDossier:
         io_summary=compute_io_summary(dossier.diagrams, hw_model),
     )
 
+    # Extract embedded UDF sub-diagrams from UDFBlock.children / fInDeputies / fOutDeputies
+    _extract_embedded_udf_diagrams(block_objs, diagram, dossier)
+
     # Mark ConnectionEdge.is_cut from extracted cut-connector labels (e.g. "B029/2")
     if diagram.cut_connectors and diagram.connections:
         cut_src_ids: set[str] = set()
@@ -1488,6 +1491,159 @@ def _extract_ethernet_connection(obj: JSerObject, idx: int) -> EthernetConnectio
         protocol=protocol,
         transfers=transfers,
     )
+
+
+def _extract_embedded_udf_diagrams(
+    block_objs: list[tuple[str, JSerObject]],
+    parent_diagram: Diagram,
+    dossier: ProjectDossier,
+) -> None:
+    """Extract unique embedded UDF sub-diagrams from ``UDFBlock`` objects in ``.lsc`` files.
+
+    Deduplicates identical UDF definitions by ``(name, topology_signature)`` so multiple
+    instances share one sub-diagram, and links each parent ``UDF`` block via
+    ``params["udf_diagram"]``. Gracefully skips black-box UDFs with no internal children.
+    Never exposes ``password``, ``encryptedPassword``, or ``udfFilePath``.
+    """
+    parent_by_id = {b.id: b for b in parent_diagram.blocks}
+    seen_defs: dict[tuple[str, tuple[Any, ...]], str] = {}
+    used_names: set[str] = {d.name for d in dossier.diagrams if d.name}
+
+    for parent_bid, fblock in block_objs:
+        if _short_class(fblock.class_name) not in ("UDFBlock", "UdfBlock"):
+            continue
+        raw_children = fblock.fields.get("children")
+        children = [c for c in raw_children if isinstance(c, JSerObject)] if isinstance(raw_children, list) else []
+        if not children:
+            # Missing or protected internal payload — keep black-box UDF node intact.
+            continue
+
+        raw_in_deps = fblock.fields.get("fInDeputies")
+        in_deps = [d for d in raw_in_deps if isinstance(d, JSerObject)] if isinstance(raw_in_deps, list) else []
+        raw_out_deps = fblock.fields.get("fOutDeputies")
+        out_deps = [d for d in raw_out_deps if isinstance(d, JSerObject)] if isinstance(raw_out_deps, list) else []
+
+        udf_label = (
+            _as_str(fblock.fields.get("identifier"))
+            or _as_str(fblock.fields.get("fUserDefinedName"))
+            or _as_str(fblock.fields.get("realHWType"))
+            or parent_bid
+        ).strip()
+        if not udf_label or "JSerObject(" in udf_label or "DE.siemens.ad." in udf_label:
+            udf_label = f"UDF_{parent_bid}"
+
+        child_ops = tuple(_opcode_for_block_class(c.class_name) for c in children)
+        sig = (udf_label, (child_ops, len(in_deps), len(out_deps)))
+        parent_node = parent_by_id.get(parent_bid)
+        if sig in seen_defs:
+            if parent_node is not None:
+                parent_node.params["udf_diagram"] = seen_defs[sig]
+            continue
+
+        diag_name = udf_label
+        if diag_name in used_names:
+            seq = 2
+            while f"{udf_label}_{seq}" in used_names:
+                seq += 1
+            diag_name = f"{udf_label}_{seq}"
+        used_names.add(diag_name)
+        seen_defs[sig] = diag_name
+
+        udf_diag = Diagram(kind="udf", name=diag_name)
+        member_id_by_obj: dict[int, str] = {}
+        used_block_ids: set[str] = set()
+        edge_sources: list[tuple[str, JSerObject]] = []
+
+        for idx, dep in enumerate(in_deps, start=1):
+            if id(dep) in member_id_by_obj:
+                continue
+            bid = f"IN{idx}"
+            used_block_ids.add(bid)
+            member_id_by_obj[id(dep)] = bid
+            dname = _as_str(dep.fields.get("fUserDefinedName")) or bid
+            udf_diag.blocks.append(BlockNode(id=bid, opcode="UDF_IN", name=dname))
+
+        for idx, child in enumerate(children, start=1):
+            if id(child) in member_id_by_obj:
+                continue
+            op = _opcode_for_block_class(child.class_name)
+            base_id = _format_block_id(child) or f"B{idx:03d}"
+            bid = base_id
+            seq = 2
+            while bid in used_block_ids:
+                bid = f"{base_id}_{seq}"
+                seq += 1
+            used_block_ids.add(bid)
+            member_id_by_obj[id(child)] = bid
+            cname = _as_str(child.fields.get("fUserDefinedName"))
+            cparams, _ = _decode_block_params(child)
+            # Strip any accidental repr leaks
+            clean_params = {
+                k: v
+                for k, v in cparams.items()
+                if isinstance(v, (str, int, float, bool))
+                and "JSerObject(" not in str(v)
+                and "DE.siemens.ad." not in str(v)
+            }
+            udf_diag.blocks.append(BlockNode(id=bid, opcode=op, name=cname, params=clean_params))
+            edge_sources.append((bid, child))
+
+        for idx, dep in enumerate(out_deps, start=1):
+            if id(dep) in member_id_by_obj:
+                continue
+            bid = f"OUT{idx}"
+            used_block_ids.add(bid)
+            member_id_by_obj[id(dep)] = bid
+            dname = _as_str(dep.fields.get("fUserDefinedName")) or bid
+            udf_diag.blocks.append(BlockNode(id=bid, opcode="UDF_OUT", name=dname))
+            edge_sources.append((bid, dep))
+
+        seen_edges: set[tuple[str, str, str, bool]] = set()
+        for dst_id, jobj in edge_sources:
+            in_conns = jobj.fields.get("fInConnectors")
+            if not isinstance(in_conns, list):
+                continue
+            for conn in in_conns:
+                if not isinstance(conn, JSerObject):
+                    continue
+                dst_pin = _as_str(conn.fields.get("fConnectorName"))
+                negate = bool(conn.fields.get("fNegated", False))
+                prev_list: list[JSerObject] = []
+                prev_ids: set[int] = set()
+                prev = conn.fields.get("fPreviousConnector")
+                if isinstance(prev, JSerObject):
+                    prev_list.append(prev)
+                    prev_ids.add(id(prev))
+                prevs = conn.fields.get("fPreviousConnectors")
+                if isinstance(prevs, list):
+                    for p in prevs:
+                        if isinstance(p, JSerObject) and id(p) not in prev_ids:
+                            prev_list.append(p)
+                            prev_ids.add(id(p))
+                for pconn in prev_list:
+                    owner = pconn.fields.get("fOwner")
+                    if not isinstance(owner, JSerObject):
+                        continue
+                    src_id = member_id_by_obj.get(id(owner))
+                    if not src_id or src_id == dst_id:
+                        continue
+                    src_pin = _as_str(pconn.fields.get("fConnectorName"))
+                    ekey = (src_id, dst_id, dst_pin, negate)
+                    if ekey not in seen_edges:
+                        seen_edges.add(ekey)
+                        udf_diag.connections.append(
+                            ConnectionEdge(
+                                source_block=src_id,
+                                source_pin=src_pin,
+                                target_block=dst_id,
+                                target_pin=dst_pin,
+                                negate=negate,
+                            )
+                        )
+
+        dossier.diagrams.append(udf_diag)
+        if parent_node is not None:
+            parent_node.params["udf_diagram"] = diag_name
 
 
 def parse_lsc_file(path: str | Path) -> ProjectDossier:

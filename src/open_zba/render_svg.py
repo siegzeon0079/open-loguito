@@ -210,18 +210,26 @@ def _draw_block_box(
     title: str,
     body_label: str,
     sub_label: str = "",
+    jump_target: str = "",
 ) -> str:
     max_chars = max(18, (w - 16) // 7)
     safe_t = _esc(_short(title or "BLK", max_chars))
     safe_b = _esc(_short(body_label, max_chars))
     tooltip_parts = [p for p in (title, body_label, sub_label) if p]
+    if jump_target:
+        tooltip_parts.append(f"Open UDF: {jump_target}")
     tooltip = _esc(" — ".join(tooltip_parts))
     sub_max = max(20, (w - 14) // 6)
     clean_sub = _CTRL_CHARS_RE.sub("", sub_label).strip() if sub_label else ""
     wrapped = len(clean_sub) > sub_max
     box_h = max(h, 82 if wrapped else 74)
+    g_open = (
+        f'<g class="blk-node blk-jump" data-jump-diagram="{_esc(jump_target)}" style="cursor:pointer;">'
+        if jump_target
+        else '<g class="blk-node">'
+    )
     parts = [
-        '<g class="blk-node">',
+        g_open,
         f"<title>{tooltip}</title>",
         (f'<rect x="{x}" y="{y}" width="{w}" height="{box_h}" rx="0" '
         'fill="var(--svg-box, #FFFFFF)" stroke="var(--svg-box-stroke, #525D6B)" stroke-width="1.5"/>'),
@@ -231,6 +239,12 @@ def _draw_block_box(
         f'font-family="{_esc(_MONO)}" font-size="11" font-weight="700" '
         f'fill="var(--svg-var-lbl, #1E242B)">{safe_t}</text>'),
     ]
+    if jump_target:
+        parts.append(
+            f'<text x="{x + w - 9}" y="{y + 14}" text-anchor="middle" '
+            f'font-family="{_esc(_SANS)}" font-size="11" font-weight="700" '
+            'fill="var(--accent-active, #2563EB)">&#8599;</text>'
+        )
     if safe_b:
         parts.append(
             f'<text x="{x + w // 2}" y="{y + 37}" text-anchor="middle" '
@@ -709,6 +723,11 @@ def _layout_and_draw_fbd_fragment(
         if by + bh_cur > MAX_CANVAS_HEIGHT:
             break
         badge = badges[blk.id]
+        jump_target = (
+            str(blk.params.get("udf_diagram") or "")
+            if (blk.opcode or "").upper() == "UDF" and isinstance(blk.params, dict)
+            else ""
+        )
         parts.append(
             _draw_block_box(
                 bx,
@@ -718,6 +737,7 @@ def _layout_and_draw_fbd_fragment(
                 title=blk.opcode or blk.id,
                 body_label=_display_block_title(blk),
                 sub_label=badge or blk.comment,
+                jump_target=jump_target,
             )
         )
         pin_names = _MULTI_PIN_LABELS.get(blk.opcode)
@@ -1820,7 +1840,7 @@ def render_dossier_views(dossier: ProjectDossier) -> list[dict[str, str | None]]
                 {
                     "fname": fname,
                     "title": title,
-                    "kind": "FBD",
+                    "kind": "UDF" if diagram.kind == "udf" else "FBD",
                     "svg": render_fbd_svg(diagram, title=title),
                     "alt_kind": "LAD" if lad_ok else None,
                     "alt_svg": (

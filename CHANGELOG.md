@@ -6,6 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Documentation
+- **Doc & Screenshot Parity (`L9.9`):** Added `1280×800` ISA-101 Web UI demo screenshots (`docs/assets/isa101_web_ui.png`, `isa101_lcd_preview.png`, `isa101_hardware_dark.png`) and synced bilingual README embeds and `docs/architecture.md` links.
+
 ### Added
 - **Clean-Room Technical Guides (`L9.3`):** Added source-verified `docs/LOGO_FORMAT.md` (containers, `0x77 0x71` → `OA004` cutoff, `limits.py` bounds, stackless JavaSer v5 reader, redaction, `.lma`/`.lnp`/`.mnp`, hardware/VM/LCD/`OA010`) and `docs/LOGO_PROGRAMMING_GUIDE.md` (block opcodes, parameter decoding, and `FBD`/`LAD`/`ST`/`IL`/`SFC` view mappings).
 - **Demo SFC Exercise (`L9.3`):** Added chained `B006` (`TON`, `RampDelay`) to `pump_control_fbd` in `scripts/build_demos.py` (keeping the 5-demo shell count) so `scripts/visual_verify.py` actively runs its `.sfc-svg` `getBBox()` overflow and single-language title checks in both EN and ES.

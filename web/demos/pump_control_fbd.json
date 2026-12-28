@@ -14,8 +14,8 @@
   "hardware": "LOGO!8.3",
   "counts": {
     "diagrams": 1,
-    "blocks": 7,
-    "connections": 4,
+    "blocks": 8,
+    "connections": 5,
     "comments": 1,
     "vm_mappings": 2,
     "udfs": 0,
@@ -52,12 +52,23 @@
           "params": {}
         },
         {
+          "id": "B006",
+          "opcode": "TON",
+          "name": "RampDelay",
+          "comment": "",
+          "position": {
+            "x": 320,
+            "y": 60
+          },
+          "params": {}
+        },
+        {
           "id": "B003",
           "opcode": "CTU",
           "name": "CycleCounter",
           "comment": "",
           "position": {
-            "x": 400,
+            "x": 440,
             "y": 60
           },
           "params": {}
@@ -120,6 +131,15 @@
         {
           "source_block": "B002",
           "source_pin": "",
+          "target_block": "B006",
+          "target_pin": "",
+          "negate": false,
+          "kind": "wire",
+          "is_cut": false
+        },
+        {
+          "source_block": "B006",
+          "source_pin": "",
           "target_block": "B003",
           "target_pin": "",
           "negate": false,
@@ -157,6 +177,12 @@
         {
           "block_id": "B002",
           "param_time": "5s",
+          "passed_time": "0s",
+          "available_time_units": "s"
+        },
+        {
+          "block_id": "B006",
+          "param_time": "3s",
           "passed_time": "0s",
           "available_time_units": "s"
         }

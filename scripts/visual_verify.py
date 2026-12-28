@@ -299,6 +299,11 @@ _CHECK_SCRIPT = """
           if (titleTxt.includes("SFC (Inferred) / SFC (Inferido)")) {
             errors.push(`sfc[${sIdx}] mixed-language title in ${mode.lang}: ${titleTxt}`);
           }
+          // Skip getBBox() when an ancestor tab/pane is hidden (e.g. Classic pane in Compact mode)
+          const svgBounds = svg.getBoundingClientRect();
+          if (svgBounds.width <= 0 || svgBounds.height <= 0) {
+            return;
+          }
           svg.querySelectorAll(".sfc-step").forEach((txtEl) => {
             let rectEl = txtEl.previousElementSibling;
             while (rectEl && rectEl.tagName.toLowerCase() !== "rect") {

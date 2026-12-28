@@ -90,6 +90,8 @@ All tasks use the `L*` roadmap prefix.
 - [x] `L7.4` 0BA8 VM & Modbus TCP reference card, V9.1 Network View link colors & legend, `OA010` on-board AI/DI pin-overlap lint (`lint.py`), and SFC ISA-101 theme/GRAFCET geometry fixes (`v0.8.1`, `5fd3f72`)
 - [x] `L7.5` Embedded UDF sub-diagram extraction (`parser_lsc.py`) and click-to-jump drill-down (`render_svg.py`, `render_html.py`) (`v0.8.2`, `ef41a85`)
 - [x] `L9.1` SFC SVG bilingual `data-en`/`data-es` live switching (`render_sfc.py`, `render_html.py`) and dynamic even `step_w` step-box sizing (`v0.8.3`, `15ede68`, `15f8862`)
+- [x] `L9.2` Backfill `docs/TODO.md` (`v0.7.2`–`v0.8.3`) and add `.sfc-svg` overflow & mixed-language title guard to `scripts/visual_verify.py` (`f881603`)
+- [x] `L9.3` Add clean-room `docs/LOGO_FORMAT.md` and `docs/LOGO_PROGRAMMING_GUIDE.md`, and chain a second `TON` timer (`B006`) in `pump_control_fbd` so `visual_verify.py` actively exercises `.sfc-svg` in EN & ES
 
 ## Known Limitations / Backlog
 - Protected `0x77 0x71` (LOGO! 8.3/8.4/9.0+) archives remain metadata-only (`OA004`) by clean-room policy.

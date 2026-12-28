@@ -42,7 +42,8 @@ def _demo_pump_control_fbd() -> tuple[str, str, ProjectDossier]:
         blocks=[
             BlockNode(id="B001", opcode="AND", name="StartPermissive", position=Position(40, 60)),
             BlockNode(id="B002", opcode="TON", name="StartDelay", position=Position(220, 60)),
-            BlockNode(id="B003", opcode="CTU", name="CycleCounter", position=Position(400, 60)),
+            BlockNode(id="B006", opcode="TON", name="RampDelay", position=Position(320, 60)),
+            BlockNode(id="B003", opcode="CTU", name="CycleCounter", position=Position(440, 60)),
             BlockNode(id="B004", opcode="PI", name="PressureLoop", position=Position(220, 180)),
             BlockNode(id="B005", opcode="MSG", name="OperatorBanner", position=Position(400, 180)),
             BlockNode(id="M25", opcode="M", name="BMBacklight", position=Position(520, 180)),
@@ -50,12 +51,16 @@ def _demo_pump_control_fbd() -> tuple[str, str, ProjectDossier]:
         ],
         connections=[
             ConnectionEdge(source_block="B001", target_block="B002", negate=False),
-            ConnectionEdge(source_block="B002", target_block="B003", negate=False),
+            ConnectionEdge(source_block="B002", target_block="B006", negate=False),
+            ConnectionEdge(source_block="B006", target_block="B003", negate=False),
             ConnectionEdge(source_block="B001", target_block="B004", negate=True),
             ConnectionEdge(source_block="B003", target_block="B005", negate=False),
         ],
         comments=[CommentNote(text="Synthetic FBD pump control demo with redacted secrets.")],
-        timers=[TimerParam(block_id="B002", param_time="5s", passed_time="0s", available_time_units="s")],
+        timers=[
+            TimerParam(block_id="B002", param_time="5s", passed_time="0s", available_time_units="s"),
+            TimerParam(block_id="B006", param_time="3s", passed_time="0s", available_time_units="s"),
+        ],
         counters=[CounterParam(block_id="B003", count=10, min_value=0, max_value=100, mode="UP")],
         pids=[PidParam(block_id="B004", loop_gain=2.5, integral_timer=10, sample_timer=1, setpoint=50)],
         messages=[

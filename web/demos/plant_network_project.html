@@ -828,6 +828,10 @@ END_PROGRAM
       var key = el.getAttribute('data-i18n');
       if (dict[key]) el.textContent = dict[key];
     });
+    document.querySelectorAll('[data-en][data-es]').forEach(function (el) {
+      var val = el.getAttribute(lang === 'es' ? 'data-es' : 'data-en');
+      if (val !== null) el.textContent = val;
+    });
     document.querySelectorAll('[data-i18n-title]').forEach(function (el) {
       var key = el.getAttribute('data-i18n-title');
       if (dict[key]) el.setAttribute('title', dict[key]);

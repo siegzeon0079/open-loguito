@@ -91,3 +91,60 @@ def test_html_only_adds_sfc_toggle_for_qualified_diagrams():
     )
     doc = render_html_dossier(ProjectDossier(path="synthetic", format_id="lsc", diagrams=[combinational]))
     assert 'data-toggle-view="sfc"' not in doc
+
+
+def test_unconnected_timers_do_not_qualify():
+    diagram = Diagram(
+        blocks=[
+            BlockNode(id="I1", opcode="I"),
+            BlockNode(id="T1", opcode="TON"),
+            BlockNode(id="Q1", opcode="Q"),
+            BlockNode(id="I2", opcode="I"),
+            BlockNode(id="T2", opcode="TON"),
+            BlockNode(id="Q2", opcode="Q"),
+        ],
+        connections=[
+            ConnectionEdge(source_block="I1", target_block="T1"),
+            ConnectionEdge(source_block="T1", target_block="Q1"),
+            ConnectionEdge(source_block="I2", target_block="T2"),
+            ConnectionEdge(source_block="T2", target_block="Q2"),
+        ],
+    )
+    assert extract_sfc_model(diagram) is None
+
+
+def test_three_timer_chain_keeps_all_stages():
+    diagram = Diagram(
+        blocks=[
+            BlockNode(id="I1", opcode="I"),
+            BlockNode(id="T1", opcode="TON"),
+            BlockNode(id="T2", opcode="TON"),
+            BlockNode(id="T3", opcode="TON"),
+            BlockNode(id="Q1", opcode="Q"),
+        ],
+        connections=[
+            ConnectionEdge(source_block="I1", target_block="T1"),
+            ConnectionEdge(source_block="T1", target_block="T2"),
+            ConnectionEdge(source_block="T2", target_block="T3"),
+            ConnectionEdge(source_block="T3", target_block="Q1"),
+        ],
+    )
+    model = extract_sfc_model(diagram)
+    assert model is not None
+    # S0 + T1 + T2 + T3
+    assert len(model.steps) == 4
+
+
+def test_unrelated_m_flags_sharing_input_do_not_qualify():
+    diagram = Diagram(
+        blocks=[
+            BlockNode(id="I1", opcode="I"),
+            BlockNode(id="M1", opcode="M"),
+            BlockNode(id="M2", opcode="M"),
+        ],
+        connections=[
+            ConnectionEdge(source_block="I1", target_block="M1"),
+            ConnectionEdge(source_block="I1", target_block="M2"),
+        ],
+    )
+    assert extract_sfc_model(diagram) is None

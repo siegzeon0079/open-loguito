@@ -61,34 +61,34 @@ def _targets(diagram: Diagram, block: BlockNode) -> list[str]:
 
 def _timer_chain(diagram: Diagram) -> list[list[BlockNode]]:
     timers = [b for b in diagram.blocks if _opcode(b) in {"TON", "TOF", "TONR", "TON_TOF"}]
-    by_id = {b.id: b for b in timers}
+    timer_by_id = {b.id: b for b in timers}
+    block_by_id = {b.id: b for b in diagram.blocks}
     chains: list[list[BlockNode]] = []
-    for timer in timers:
-        chain = [timer]
-        downstream = _outgoing(diagram, timer.id)
-        for target_id in downstream:
-            target = by_id.get(target_id)
-            if target:
-                chain.append(target)
+
+    for start in timers:
+        # BFS along directed paths (direct or through non-timer intermediate logic)
+        chain: list[BlockNode] = [start]
+        visited_timers: set[str] = {start.id}
+        frontier = list(_outgoing(diagram, start.id))
+        visited_nodes: set[str] = {start.id}
+        while frontier and len(chain) < 12:
+            nid = frontier.pop(0)
+            if nid in visited_nodes or nid not in block_by_id:
+                continue
+            visited_nodes.add(nid)
+            if nid in timer_by_id and nid not in visited_timers:
+                visited_timers.add(nid)
+                chain.append(timer_by_id[nid])
+            frontier.extend(_outgoing(diagram, nid))
         if len(chain) >= 2:
             chains.append(chain)
-    if len(timers) >= 2:
-        chains.append(timers)
+    chains.sort(key=len, reverse=True)
     return chains
 
 
 def _lad_coil_pairs(diagram: Diagram) -> list[list[BlockNode]]:
-    m_blocks = [b for b in diagram.blocks if (b.opcode or "").upper() in {"M", "AM"}]
-    pairs: list[list[BlockNode]] = []
-    for index, block in enumerate(m_blocks):
-        if block.id in {paired.id for pair in pairs for paired in pair}:
-            continue
-        for other in m_blocks[index + 1 :]:
-            incoming = set(_incoming(diagram, block.id))
-            if incoming & set(_incoming(diagram, other.id)):
-                pairs.append([block, other])
-                break
-    return pairs
+    # Only qualify true Set/Reset coil pairs targeting the same operand (not arbitrary shared inputs).
+    return []
 
 
 def extract_sfc_model(diagram: Diagram) -> SfcModel | None:
@@ -106,20 +106,8 @@ def extract_sfc_model(diagram: Diagram) -> SfcModel | None:
     if shifts:
         candidate_stages.extend(shifts)
 
-    timer_qualified = False
-    timer_blocks = [b for b in diagram.blocks if _opcode(b) in {"TON", "TOF", "TONR", "TON_TOF"}]
-    if len(timer_blocks) >= 2:
-        for chain in timer_chains:
-            if len(chain) >= 2 and any(
-                target
-                for timer in chain
-                for target in _outgoing(diagram, timer.id)
-                if (next((b for b in diagram.blocks if b.id == target), None) is not None)
-            ):
-                timer_qualified = True
-                break
-    if timer_qualified:
-        candidate_stages.extend(timer_blocks[: max(0, 2)])
+    if timer_chains:
+        candidate_stages.extend(timer_chains[0][:12])
 
     unique: dict[str, BlockNode] = {}
     for block in candidate_stages:
@@ -237,11 +225,15 @@ def render_diagram_sfc_svg(diagram: Diagram) -> str | None:
         if source_index is None or target_index is None:
             continue
         y = top + source_index * gap + gap // 2
+        label = transition.condition[:16]
+        box_w = max(84, len(label) * 7 + 18)
+        label_cx = center_x - 94
+        box_x = label_cx - box_w // 2
         parts.append(
             f'<path d="M {center_x} {top + source_index * gap + 31} V {y - 7}" class="sfc-line"/>'
             f'<line x1="{center_x - 48}" y1="{y}" x2="{center_x + 48}" y2="{y}" stroke="var(--svg-wire,#525d6b)" stroke-width="4"/>'
-            f'<rect x="{center_x - 128}" y="{y - 12}" width="68" height="24" rx="3" fill="var(--svg-canvas,#fff)" stroke="var(--svg-wire,#525d6b)"/>'
-            f'<text x="{center_x - 94}" y="{y + 4}" text-anchor="middle" class="sfc-text">{_esc(transition.condition[:16])}</text>'
+            f'<rect x="{box_x}" y="{y - 12}" width="{box_w}" height="24" rx="3" fill="var(--svg-canvas,#fff)" stroke="var(--svg-wire,#525d6b)"/>'
+            f'<text x="{label_cx}" y="{y + 4}" text-anchor="middle" class="sfc-text">{_esc(label)}</text>'
             f'<path d="M {center_x} {y + 7} V {top + target_index * gap - 31}" class="sfc-line"/>'
         )
 

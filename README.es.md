@@ -14,6 +14,12 @@ Inspector offline en Python puro y visualizador ISA-101.01 para Siemens LOGO!Sof
 
 ## Descripción y Características Principales
 
+![Interfaz web ISA-101.01 de open-loguito mostrando el diagrama FBD Pump Control en modo claro](docs/assets/isa101_web_ui.png)
+
+| Vista Previa de Mensajes LCD / TDE (Claro) | Proyecto de Red y Topología (Oscuro) |
+| --- | --- |
+| ![Vista previa LCD BM/TDE de texto de mensaje LOGO! renderizada por open-loguito](docs/assets/isa101_lcd_preview.png) | ![Proyecto de red en modo oscuro de open-loguito mostrando topología Ethernet y lógica FBD](docs/assets/isa101_hardware_dark.png) |
+
 - **Núcleo en Python Puro (`>=3.11`, sin dependencias):** Cero paquetes de terceros en tiempo de ejecución. Funciona localmente por CLI o 100% del lado del cliente en el navegador mediante **Pyodide** (sin subir archivos — todo permanece en la RAM del navegador).
 - **Inspección Offline Multiformato:** Analiza `.lsc` (FBD), `.lld` (KOP/LAD nativo), `.lma` (macros UDF), `.lnp`/`.mnp` (proyectos de red) y archivos `.zip` contenedores (hasta `MAX_ZIP_DEPTH = 3`).
 - **Visualizadores ISA-101.01 e IEC 61131-3:**
@@ -84,6 +90,7 @@ open-zba report ruta/al/proyecto.lsc -o dossier.html --st-out programa.st
 .venv/bin/python3 scripts/smoke_test.py
 ```
 
+- [docs/architecture.md](docs/architecture.md) — arquitectura del pipeline, decodificadores y renderizado multivista.
 - [docs/LOGO_FORMAT.md](docs/LOGO_FORMAT.md) — especificación *clean-room* de contenedores, JavaSer v5, `0x77 0x71` (`OA004`) y formatos `.lsc`/`.lld`/`.lma`/`.lnp`/`.mnp`.
 - [docs/LOGO_PROGRAMMING_GUIDE.md](docs/LOGO_PROGRAMMING_GUIDE.md) — códigos de operación LOGO!, decodificación de parámetros, levas `CLOCK`, UDFs y mapeo de vistas `FBD`/`LAD`/`ST`/`IL`/`SFC`.
 

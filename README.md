@@ -14,6 +14,12 @@ English | [Español](README.es.md)
 
 ## Overview & Key Features
 
+![open-loguito ISA-101.01 Web UI showing Pump Control FBD diagram in light mode](docs/assets/isa101_web_ui.png)
+
+| LOGO! LCD / TDE Message Preview (Light) | Network Project & Topology (Dark) |
+| --- | --- |
+| ![LOGO! BM/TDE Message Text LCD preview rendered by open-loguito](docs/assets/isa101_lcd_preview.png) | ![open-loguito dark-mode plant network project showing Ethernet topology and FBD logic](docs/assets/isa101_hardware_dark.png) |
+
 - **Zero-Dependency Pure-Stdlib Core (`>=3.11`):** No third-party runtime packages. Runs locally via CLI or 100% client-side in the browser via **Pyodide** (zero server uploads — files stay in browser RAM).
 - **Multi-Format Offline Inspection:** Parses `.lsc` (FBD), `.lld` (native KOP/LAD), `.lma` (UDF macros), `.lnp`/`.mnp` (network projects), and wrapper `.zip` bundles (up to `MAX_ZIP_DEPTH = 3`).
 - **ISA-101.01 & IEC 61131-3 Visualizers:**
@@ -84,6 +90,7 @@ open-zba report path/to/project.lsc -o dossier.html --st-out program.st
 .venv/bin/python3 scripts/smoke_test.py
 ```
 
+- [docs/architecture.md](docs/architecture.md) — pipeline architecture, decoders, and multi-view rendering overview.
 - [docs/LOGO_FORMAT.md](docs/LOGO_FORMAT.md) — clean-room container, JavaSer v5, `0x77 0x71` (`OA004`), and `.lsc`/`.lld`/`.lma`/`.lnp`/`.mnp` format specification.
 - [docs/LOGO_PROGRAMMING_GUIDE.md](docs/LOGO_PROGRAMMING_GUIDE.md) — LOGO! block opcodes, parameter decoding, `CLOCK` cams, UDFs, and `FBD`/`LAD`/`ST`/`IL`/`SFC` view mappings.
 

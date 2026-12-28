@@ -13,6 +13,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - **Clean-Room Technical Guides (`L9.3`):** Added source-verified `docs/LOGO_FORMAT.md` (containers, `0x77 0x71` → `OA004` cutoff, `limits.py` bounds, stackless JavaSer v5 reader, redaction, `.lma`/`.lnp`/`.mnp`, hardware/VM/LCD/`OA010`) and `docs/LOGO_PROGRAMMING_GUIDE.md` (block opcodes, parameter decoding, and `FBD`/`LAD`/`ST`/`IL`/`SFC` view mappings).
 - **Demo SFC Exercise (`L9.3`):** Added chained `B006` (`TON`, `RampDelay`) to `pump_control_fbd` in `scripts/build_demos.py` (keeping the 5-demo shell count) so `scripts/visual_verify.py` actively runs its `.sfc-svg` `getBBox()` overflow and single-language title checks in both EN and ES.
 
+## [0.9.1] - 2026-12-28
+
+### Fixed
+- **Legacy Network I/O `KeyError: 'NAI'` (`L9.7`):** Handled `NI`/`NQ`/`NAI`/`NAQ` defensively on `0BA7`/`0BA6`/`0BA4` series in `compute_io_summary()` (`src/open_zba/parser_lsc.py`) with synthetic regression coverage.
+- **Parallel Local Sample Runner (`scripts/test_samples.py`):** Added pure-stdlib `ProcessPoolExecutor` sample-archive runner with `-j`/`--workers` (`--workers 1` sequential mode) and `ProjectDossier.summary_counts()` alignment.
+
+## [0.9.0] - 2026-12-28
+
+### Added
+- **Clean-Room Guides & Visual Parity (`L9.6`):** Consolidated `L9.3` technical guides and `L9.4`–`L9.5` visual verification updates.
+
 ## [0.8.3] - 2026-12-28
 
 ### Fixed

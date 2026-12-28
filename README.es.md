@@ -90,6 +90,8 @@ open-zba report ruta/al/proyecto.lsc -o dossier.html --st-out programa.st
 .venv/bin/python3 scripts/smoke_test.py
 ```
 
+- Pruebas paralelas de corpus local: `python scripts/test_samples.py` (con `-j`/`--workers`; `Samples/` es solo local y está en `.gitignore`).
+
 - [docs/architecture.md](docs/architecture.md) — arquitectura del pipeline, decodificadores y renderizado multivista.
 - [docs/LOGO_FORMAT.md](docs/LOGO_FORMAT.md) — especificación *clean-room* de contenedores, JavaSer v5, `0x77 0x71` (`OA004`) y formatos `.lsc`/`.lld`/`.lma`/`.lnp`/`.mnp`.
 - [docs/LOGO_PROGRAMMING_GUIDE.md](docs/LOGO_PROGRAMMING_GUIDE.md) — códigos de operación LOGO!, decodificación de parámetros, levas `CLOCK`, UDFs y mapeo de vistas `FBD`/`LAD`/`ST`/`IL`/`SFC`.

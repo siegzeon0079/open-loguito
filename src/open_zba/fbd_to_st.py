@@ -313,6 +313,11 @@ def _param_sort_key(key: str) -> tuple[Any, ...]:
     return (2, 0, lower)
 
 
+def _natural_ident_key(name: str) -> tuple[tuple[int, Any], ...]:
+    parts = re.split(r"(\d+)", name.lower())
+    return tuple((0, int(p)) if p.isdigit() else (1, p) for p in parts if p)
+
+
 def _diagram_fallback_params(diagram: Diagram, block: BlockNode) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for timer in diagram.timers:
@@ -498,6 +503,17 @@ class _StLowerer:
                 return "INT"
         return "BOOL"
 
+    def _contact_instance_ref(self, raw_operand: str) -> str:
+        base = _sanitize_ident(raw_operand, fallback="V").lower()
+        for block_id, inst_name in self.block_instance.items():
+            if inst_name.lower() != base:
+                continue
+            block = self.by_id.get(block_id)
+            if block is None:
+                return f"{inst_name}.Q"
+            return f"{inst_name}.{self._output_pin(block, '')}"
+        return ""
+
     def _register_block(self, block: BlockNode) -> None:
         op = _opcode(block)
         if not op and block.id not in self.by_id:
@@ -507,6 +523,17 @@ class _StLowerer:
 
         if op in _KOP_CONTACT_OPCODES:
             raw = _compound_operand(block)
+            instance_ref = self._contact_instance_ref(raw)
+            if instance_ref:
+                self.kop_operand[block.id] = instance_ref
+                return
+            base_name = _sanitize_ident(raw, fallback="V")
+            existing = self.symbol_by_lower.get(base_name.lower())
+            if existing is not None:
+                for ann in _block_annotations(self.diagram, block, existing.name):
+                    existing.add_annotation(ann)
+                self.kop_operand[block.id] = existing.name
+                return
             section, typ = _operand_section_type(
                 raw, default_output=False, analog=op == "ANALOG_CONTACT"
             )
@@ -567,8 +594,13 @@ class _StLowerer:
         self.block_symbol[block.id] = sym.name
 
     def register_declarations(self) -> None:
-        for block in sorted(self.by_id.values(), key=lambda b: b.id):
-            self._register_block(block)
+        ordered = sorted(self.by_id.values(), key=lambda b: b.id)
+        for block in ordered:
+            if _opcode(block) not in _KOP_CONTACT_OPCODES:
+                self._register_block(block)
+        for block in ordered:
+            if _opcode(block) in _KOP_CONTACT_OPCODES:
+                self._register_block(block)
 
     def _source_ref(self, block_id: str, source_pin: str = "", visiting: frozenset[str] = frozenset()) -> str:
         block = self.by_id.get(block_id)
@@ -605,7 +637,13 @@ class _StLowerer:
         return expr
 
     def _combine(self, op: str, exprs: list[str]) -> str:
-        flat = [e for e in exprs if e]
+        flat: list[str] = []
+        seen: set[str] = set()
+        for expr in exprs:
+            if not expr or expr in seen:
+                continue
+            seen.add(expr)
+            flat.append(expr)
         if not flat:
             return "TRUE" if op == "AND" else "FALSE"
         if len(flat) == 1:
@@ -696,13 +734,17 @@ class _StLowerer:
         raw_pin = _scalar_text(edge.target_pin)
         mapping = _PIN_ALIASES.get(op, {})
         defaults = _PIN_DEFAULTS.get(op, ())
+        if raw_pin.strip().isdigit():
+            pin_idx = int(raw_pin.strip())
+            if pin_idx < len(defaults):
+                return defaults[pin_idx]
+            return f"IN{pin_idx + 1}"
         if raw_pin:
             cleaned = _sanitize_ident(raw_pin, fallback="").upper()
             if cleaned:
                 if cleaned in mapping:
                     return mapping[cleaned]
-                if not cleaned.isdigit():
-                    return cleaned
+                return cleaned
         if idx < len(defaults):
             return defaults[idx]
         return f"IN{idx + 1}"
@@ -798,7 +840,7 @@ class _StLowerer:
         if not syms:
             return []
         lines = [section]
-        for sym in sorted(syms, key=lambda s: s.name.lower()):
+        for sym in sorted(syms, key=lambda s: _natural_ident_key(s.name)):
             ann = f" (* {'; '.join(sym.annotations)} *)" if sym.annotations else ""
             lines.append(f"    {sym.name} : {sym.type_name};{ann}")
         lines.append("END_VAR")

@@ -296,3 +296,105 @@ def test_export_project_st_contains_headers_and_all_diagrams() -> None:
     empty_project = ProjectDossier(path="empty.lnp", format_id="lnp")
     empty_export = export_project_st(empty_project)
     assert "(* No diagrams found in project *)" in empty_export
+
+
+def test_numeric_lma_pins_map_to_defaults_without_bogus_in() -> None:
+    diag = Diagram(
+        kind="fbd",
+        name="NumericPinUDF",
+        blocks=[
+            BlockNode(id="IN1", opcode="UDF_IN", name="Start"),
+            BlockNode(id="IN2", opcode="UDF_IN", name="Preset"),
+            BlockNode(id="T001", opcode="TON", name="Delay0"),
+            BlockNode(id="T002", opcode="TON", name="Delay1"),
+            BlockNode(id="OUT1", opcode="UDF_OUT", name="Done"),
+        ],
+        connections=[
+            ConnectionEdge(source_block="IN1", target_block="T001", target_pin="0"),
+            ConnectionEdge(source_block="IN1", target_block="T002", target_pin="1"),
+            ConnectionEdge(source_block="T001", target_block="OUT1"),
+        ],
+        timers=[TimerParam(block_id="T001", param_time="2s")],
+    )
+    st = lower_diagram_to_st(diag)
+    assert "FUNCTION_BLOCK NumericPinUDF" in st
+    assert "T001(IN := IN1, PT := T#2s);" in st
+    assert "T001(IN := FALSE" not in st
+    assert "T002(IN := FALSE, PT := IN1);" in st
+    assert "V_0" not in st
+    assert "V_1" not in st
+    assert "OUT1 := T001.Q;" in st
+
+
+def test_kop_contacts_referencing_fb_instances() -> None:
+    diag = Diagram(
+        kind="kop",
+        name="KopTimerContact",
+        blocks=[
+            BlockNode(id="I1", opcode="I", name="Start"),
+            BlockNode(id="T1", opcode="TON", name="Delay"),
+            BlockNode(id="C2", opcode="CTUD", name="Counter", params={"on": 4}),
+            BlockNode(id="B000", opcode="POWER_RAIL", name="L+"),
+            BlockNode(id="B001", opcode="CONTACT", name="T1"),
+            BlockNode(id="B002", opcode="NC_CONTACT", name="C2"),
+            BlockNode(id="Q1", opcode="COIL", name="Q1"),
+        ],
+        connections=[
+            ConnectionEdge(source_block="I1", target_block="T1", target_pin="IN"),
+            ConnectionEdge(source_block="I1", target_block="C2", target_pin="Cnt"),
+            ConnectionEdge(source_block="B000", target_block="B001"),
+            ConnectionEdge(source_block="B001", target_block="B002"),
+            ConnectionEdge(source_block="B002", target_block="Q1"),
+        ],
+        timers=[TimerParam(block_id="T1", param_time="3s")],
+    )
+    st = lower_diagram_to_st(diag)
+    assert "T1 : TON;" in st
+    assert "C2 : CTUD;" in st
+    assert "T1 : BOOL" not in st
+    assert "C2 : BOOL" not in st
+    assert "T1_2" not in st
+    assert "C2_2" not in st
+    assert "T1(IN := I1, PT := T#3s);" in st
+    assert "C2(CU := I1, PV := 4);" in st
+    assert "Q1 := T1.Q AND NOT (C2.QU);" in st
+
+
+def test_combine_deduplicates_repeated_expressions_in_order() -> None:
+    diag = Diagram(
+        kind="fbd",
+        name="DedupeDemo",
+        blocks=[
+            BlockNode(id="I1", opcode="I", name="A"),
+            BlockNode(id="I2", opcode="I", name="B"),
+            BlockNode(id="B001", opcode="AND"),
+            BlockNode(id="Q1", opcode="Q"),
+        ],
+        connections=[
+            ConnectionEdge(source_block="I1", target_block="B001", target_pin="0"),
+            ConnectionEdge(source_block="I1", target_block="B001", target_pin="1"),
+            ConnectionEdge(source_block="I2", target_block="B001", target_pin="2"),
+            ConnectionEdge(source_block="B001", target_block="Q1"),
+        ],
+    )
+    st = lower_diagram_to_st(diag)
+    assert "B001 := I1 AND I2;" in st
+    assert "I1 AND I1" not in st
+
+
+def test_var_sections_use_natural_numeric_sorting() -> None:
+    diag = Diagram(
+        kind="fbd",
+        name="NaturalSortDemo",
+        blocks=[
+            BlockNode(id="I10", opcode="I"),
+            BlockNode(id="I2", opcode="I"),
+            BlockNode(id="I1", opcode="I"),
+            BlockNode(id="Q10", opcode="Q"),
+            BlockNode(id="Q2", opcode="Q"),
+            BlockNode(id="Q1", opcode="Q"),
+        ],
+    )
+    st = lower_diagram_to_st(diag)
+    assert st.index("I1 : BOOL;") < st.index("I2 : BOOL;") < st.index("I10 : BOOL;")
+    assert st.index("Q1 : BOOL;") < st.index("Q2 : BOOL;") < st.index("Q10 : BOOL;")

@@ -54,6 +54,30 @@ def test_hardware_profile_io_utilization_base_vs_expansion() -> None:
     assert exp_summary["AQ"]["expansion_required"] is True
 
 
+def test_compute_io_summary_network_io_on_legacy_series() -> None:
+    """L9.7: NI, NQ, NAI, NAQ blocks must not raise KeyError on 0BA7/0BA6/0BA4 series."""
+    net_diag = Diagram(
+        kind="fbd",
+        name="LegacyNetIO",
+        blocks=[
+            BlockNode(id="NI1", opcode="NI"),
+            BlockNode(id="NQ1", opcode="NQ"),
+            BlockNode(id="NAI1", opcode="NAI"),
+            BlockNode(id="NAI2", opcode="NAI"),
+            BlockNode(id="NAQ1", opcode="NAQ"),
+            BlockNode(id="UNK1", opcode="UNKNOWN_OP"),
+        ],
+    )
+    for hw in ("0BA7", "0BA6", "0BA4"):
+        summary = compute_io_summary([net_diag], hw)
+        assert summary["NI"]["used"] == 1
+        assert summary["NQ"]["used"] == 1
+        assert summary["NAI"]["used"] == 2
+        assert summary["NAQ"]["used"] == 1
+        assert summary["NAI"]["expansion_required"] is False
+        assert summary["NAQ"]["expansion_required"] is False
+
+
 def test_ethernet_connection_and_transfer_extraction() -> None:
     """Extract EthernetConnection role, TSAPs, remote IP, and VM Read/Write transfers."""
     tx_read = JSerObject(

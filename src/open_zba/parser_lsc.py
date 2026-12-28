@@ -1436,10 +1436,12 @@ def compute_io_summary(diagrams: list[Diagram], hardware: str = "") -> dict[str,
         for blk in diag.blocks:
             key = _IO_OPCODE_TO_KEY.get((blk.opcode or "").upper())
             if key is not None:
-                used_ids[key].add(blk.id)
+                used_ids.setdefault(key, set()).add(blk.id)
     summary: dict[str, dict[str, Any]] = {}
-    for key, (base_cap, max_cap) in limits.items():
-        used = len(used_ids[key])
+    all_keys = list(limits.keys()) + [k for k in used_ids if k not in limits]
+    for key in all_keys:
+        base_cap, max_cap = limits.get(key, (0, 0))
+        used = len(used_ids.get(key, ()))
         summary[key] = {
             "used": used,
             "base": base_cap,

@@ -20,6 +20,7 @@
     "vm_mappings": 0,
     "udfs": 1,
     "network_devices": 0,
+    "ethernet_connections": 0,
     "diagnostics": 0
   },
   "diagnostics": [],
@@ -75,5 +76,7 @@
   "network_connectors": [],
   "settings": {},
   "vm_mappings": [],
-  "history": []
+  "history": [],
+  "hardware_profile": null,
+  "ethernet_connections": []
 }

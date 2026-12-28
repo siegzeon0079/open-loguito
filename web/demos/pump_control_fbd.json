@@ -20,6 +20,7 @@
     "vm_mappings": 2,
     "udfs": 0,
     "network_devices": 0,
+    "ethernet_connections": 0,
     "diagnostics": 0
   },
   "diagnostics": [],
@@ -203,5 +204,7 @@
       "comment": "Initial release",
       "raw": {}
     }
-  ]
+  ],
+  "hardware_profile": null,
+  "ethernet_connections": []
 }

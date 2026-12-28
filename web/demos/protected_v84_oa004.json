@@ -20,6 +20,7 @@
     "vm_mappings": 0,
     "udfs": 0,
     "network_devices": 0,
+    "ethernet_connections": 0,
     "diagnostics": 1
   },
   "diagnostics": [
@@ -38,5 +39,7 @@
     "encrypted": true
   },
   "vm_mappings": [],
-  "history": []
+  "history": [],
+  "hardware_profile": null,
+  "ethernet_connections": []
 }

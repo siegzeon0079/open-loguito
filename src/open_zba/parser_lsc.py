@@ -16,6 +16,8 @@ from open_zba.model import (
     CounterParam,
     Diagram,
     DrawingHistoryEntry,
+    EthernetConnection,
+    HardwareProfile,
     MessageText,
     PidParam,
     Position,
@@ -1126,6 +1128,48 @@ def parse_lsc_bytes(data: bytes, *, path: str = "") -> ProjectDossier:
                     comment=_as_str(obj.fields.get("fComment") or obj.fields.get("comment") or ""),
                 )
             )
+        elif sname == "NetworkConfiguration":
+            hw_cfg = _as_str(obj.fields.get("fHardware") or "") or dossier.hardware
+            if hw_cfg and not dossier.hardware:
+                dossier.hardware = hw_cfg
+            dossier.settings["NetworkConfiguration"] = {
+                "hardware": hw_cfg,
+                "ip": _as_str(obj.fields.get("fIPAddress") or ""),
+                "subnet": _as_str(obj.fields.get("fSubnetMask") or ""),
+                "gateway": _as_str(obj.fields.get("fGateWay") or obj.fields.get("fGateway") or ""),
+            }
+            raw_conns = obj.fields.get("fEthernetConnections")
+            if isinstance(raw_conns, list):
+                for c_idx, conn_obj in enumerate(raw_conns, start=1):
+                    if isinstance(conn_obj, JSerObject):
+                        dossier.ethernet_connections.append(
+                            _extract_ethernet_connection(conn_obj, c_idx)
+                        )
+        elif sname == "CloudTransferSetting":
+            cloud_info: dict[str, Any] = {
+                "enableSyncTime": bool(obj.fields.get("enableSyncTime", False)),
+                "formatStyle": obj.fields.get("formatStyle") if isinstance(obj.fields.get("formatStyle"), int) else 0,
+                "syncInterval": obj.fields.get("syncInterval") if isinstance(obj.fields.get("syncInterval"), int) else 0,
+                "dataRecordCount": len(obj.fields.get("dataRecords")) if isinstance(obj.fields.get("dataRecords"), list) else 0,
+            }
+            for secret_key in ("password", "fPassword", "token", "secret", "accessKey"):
+                if secret_key in obj.fields:
+                    cloud_info[secret_key] = redact_secret(obj.fields.get(secret_key))
+            dossier.settings["CloudTransferSetting"] = cloud_info
+
+    # Build HardwareProfile from collected NetworkConfiguration + CloudTransferSetting + I/O counts
+    net_cfg = dossier.settings.get("NetworkConfiguration")
+    cloud_cfg = dossier.settings.get("CloudTransferSetting")
+    hw_model = dossier.hardware or (net_cfg.get("hardware", "") if isinstance(net_cfg, dict) else "")
+    dossier.hardware_profile = HardwareProfile(
+        model=hw_model,
+        family=_classify_logo_family(hw_model),
+        ip=net_cfg.get("ip", "") if isinstance(net_cfg, dict) else "",
+        subnet=net_cfg.get("subnet", "") if isinstance(net_cfg, dict) else "",
+        gateway=net_cfg.get("gateway", "") if isinstance(net_cfg, dict) else "",
+        cloud_enabled=bool(isinstance(cloud_cfg, dict)),
+        io_summary=compute_io_summary(dossier.diagrams, hw_model),
+    )
 
     # Mark ConnectionEdge.is_cut from extracted cut-connector labels (e.g. "B029/2")
     if diagram.cut_connectors and diagram.connections:
@@ -1145,6 +1189,113 @@ def parse_lsc_bytes(data: bytes, *, path: str = "") -> ProjectDossier:
                 conn.is_cut = True
 
     return dossier
+
+
+_IO_LIMITS_BASE: dict[str, tuple[int, int]] = {
+    # (base_unit_capacity, series_max_capacity)
+    "DI": (8, 24),
+    "DQ": (4, 20),
+    "AI": (4, 8),
+    "AQ": (0, 8),
+    "M": (64, 64),
+    "AM": (64, 64),
+    "NI": (64, 64),
+    "NQ": (64, 64),
+    "NAI": (32, 32),
+    "NAQ": (16, 16),
+}
+
+_IO_OPCODE_TO_KEY: dict[str, str] = {
+    "I": "DI",
+    "Q": "DQ",
+    "AI": "AI",
+    "AQ": "AQ",
+    "M": "M",
+    "AM": "AM",
+    "NI": "NI",
+    "NQ": "NQ",
+    "NAI": "NAI",
+    "NAQ": "NAQ",
+}
+
+
+def _classify_logo_family(hw: str) -> str:
+    low = (hw or "").lower()
+    if "logo8" in low or "0ba8" in low or "8." in low:
+        return "LOGO! 8 (0BA8)"
+    if "logo7" in low or "0ba7" in low or "7." in low:
+        return "LOGO! 7 (0BA7)"
+    if "logo6" in low or "0ba6" in low or "6." in low:
+        return "LOGO! 6 (0BA6)"
+    if "logo5" in low or "0ba5" in low or "5." in low:
+        return "LOGO! 5 (0BA5)"
+    if "logo4" in low or "0ba4" in low:
+        return "LOGO! 4 (0BA4)"
+    return "LOGO! Series" if hw else "Unknown"
+
+
+def compute_io_summary(diagrams: list[Diagram], hardware: str = "") -> dict[str, dict[str, Any]]:
+    """Compute used vs. base/max I/O capacity across diagrams."""
+    used_ids: dict[str, set[str]] = {k: set() for k in _IO_LIMITS_BASE}
+    for diag in diagrams:
+        for blk in diag.blocks:
+            key = _IO_OPCODE_TO_KEY.get((blk.opcode or "").upper())
+            if key is not None:
+                used_ids[key].add(blk.id)
+    summary: dict[str, dict[str, Any]] = {}
+    for key, (base_cap, max_cap) in _IO_LIMITS_BASE.items():
+        used = len(used_ids[key])
+        summary[key] = {
+            "used": used,
+            "base": base_cap,
+            "max": max_cap,
+            "expansion_required": key in ("DI", "DQ", "AI", "AQ") and used > base_cap,
+        }
+    return summary
+
+
+def _extract_transfer_list(raw: Any, direction: str) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    if not isinstance(raw, list):
+        return out
+    for item in raw:
+        if not isinstance(item, JSerObject):
+            continue
+        f = item.fields
+        local_addr = _as_str(f.get("fLocalAddress") or f.get("localAddress") or "")
+        remote_addr = _as_str(f.get("fRemoteAddress") or f.get("remoteAddress") or "")
+        length = _unwrap_int_or_ref(f.get("fLength") if "fLength" in f else f.get("length"))
+        out.append(
+            {
+                "direction": direction,
+                "local_address": local_addr,
+                "remote_address": remote_addr,
+                "length": int(length) if length is not None else 0,
+            }
+        )
+    return out
+
+
+def _extract_ethernet_connection(obj: JSerObject, idx: int) -> EthernetConnection:
+    f = obj.fields
+    is_client = bool(f.get("fClient", False))
+    role = "Client" if is_client else "Server"
+    local_tsap = _as_str(f.get("fLocalTsap") or f.get("fLocalTSAP") or "")
+    remote_tsap = _as_str(f.get("fRemoteTsap") or f.get("fRemoteTSAP") or "")
+    remote_ip = _as_str(f.get("fRemoteIP") or f.get("fRemoteIp") or f.get("fIPAddress") or "")
+    protocol = _as_str(f.get("fProtocol") or "") or "S7"
+    name = _as_str(f.get("fName") or f.get("name") or "") or f"Conn {idx}"
+    transfers = _extract_transfer_list(f.get("fVMReadTransactions"), "Read")
+    transfers.extend(_extract_transfer_list(f.get("fVMWriteTransactions"), "Write"))
+    return EthernetConnection(
+        name=name,
+        role=role,
+        local_tsap=local_tsap,
+        remote_tsap=remote_tsap,
+        remote_ip=remote_ip,
+        protocol=protocol,
+        transfers=transfers,
+    )
 
 
 def parse_lsc_file(path: str | Path) -> ProjectDossier:

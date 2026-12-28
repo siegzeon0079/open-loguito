@@ -20,6 +20,7 @@
     "vm_mappings": 0,
     "udfs": 0,
     "network_devices": 0,
+    "ethernet_connections": 0,
     "diagnostics": 0
   },
   "diagnostics": [],
@@ -91,5 +92,7 @@
     "DrawingProperties.fPassword": "<none>"
   },
   "vm_mappings": [],
-  "history": []
+  "history": [],
+  "hardware_profile": null,
+  "ethernet_connections": []
 }

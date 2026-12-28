@@ -10,6 +10,7 @@ import json
 
 from open_zba.fbd_to_st import lower_diagram_to_st
 from open_zba.model import ProjectDossier, rtf_to_plain_text
+from open_zba.render_hardware import render_hardware_panel_html
 from open_zba.render_svg import render_dossier_views
 
 
@@ -45,6 +46,16 @@ def build_hardware_csv(dossier: ProjectDossier) -> str:
                 "DEVICE",
                 dev.ip or "-",
                 f"Subnet: {dev.subnet or '-'} Gateway: {dev.gateway or '-'}",
+            ]
+        )
+    for ec in dossier.ethernet_connections:
+        writer.writerow(
+            [
+                ec.name or "Conn",
+                ec.protocol or "S7",
+                f"ETH_{ec.role.upper() or 'PEER'}",
+                ec.remote_ip or "-",
+                f"Local TSAP: {ec.local_tsap or '-'} Remote TSAP: {ec.remote_tsap or '-'} Transfers: {len(ec.transfers)}",
             ]
         )
     return buf.getvalue()
@@ -496,6 +507,11 @@ _JS = r"""
       card_xref: 'Cross-Reference (Wires & Connections)',
       card_history: 'Drawing History',
       card_hw: 'DEVICES & MODULES', card_diagnostics: 'Diagnostics & Lint',
+      card_ctrl_profile: 'CONTROLLER & I/O UTILIZATION', lbl_family: 'Family',
+      lbl_ip: 'IP Address', lbl_subnet_gw: 'Subnet / Gateway',
+      hw_expansion: 'Expansion Required', hw_base_unit: 'Base Unit',
+      hw_cloud_on: 'Cloud Enabled', hw_cloud_off: 'Cloud Off',
+      card_eth_s7: 'ETHERNET / S7 CONNECTIONS', card_topology: 'NETWORK TOPOLOGY',
       be_title: 'BLOCK EXPLORER', be_filter: 'Filter blocks...',
       be_diagrams: 'Diagrams', be_blocks: 'Blocks', be_udfs: 'UDFs',
       be_devices: 'Network Devices',
@@ -527,6 +543,11 @@ _JS = r"""
       card_xref: 'Referencias Cruzadas (Cables y Conexiones)',
       card_history: 'Historial del Proyecto',
       card_hw: 'DISPOSITIVOS Y MÓDULOS', card_diagnostics: 'Diagnóstico y Lint',
+      card_ctrl_profile: 'CONTROLADOR Y USO DE E/S', lbl_family: 'Familia',
+      lbl_ip: 'Dirección IP', lbl_subnet_gw: 'Subred / Puerta de enlace',
+      hw_expansion: 'Requiere Expansión', hw_base_unit: 'Unidad Base',
+      hw_cloud_on: 'Nube Activa', hw_cloud_off: 'Nube Inactiva',
+      card_eth_s7: 'CONEXIONES ETHERNET / S7', card_topology: 'TOPOLOGÍA DE RED',
       be_title: 'EXPLORADOR DE BLOQUES', be_filter: 'Filtrar bloques...',
       be_diagrams: 'Diagramas', be_blocks: 'Bloques', be_udfs: 'UDFs',
       be_devices: 'Dispositivos de Red',
@@ -1143,6 +1164,7 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
         '</tbody></table></div></section>',
         # 5. Hardware tab
         '<section id="tab-hardware" class="panel">',
+        render_hardware_panel_html(dossier),
         ('<div class="card"><div class="card-head"><span data-i18n="card_hw">DEVICES &amp; MODULES</span>'
         f'<a class="btn btn-primary" download="hardware.csv" data-i18n="download_csv" '
         f'href="data:text/csv;base64,{hw_csv_b64}">Download hardware.csv</a></div>'
@@ -1222,6 +1244,7 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
         + ("".join(diag_rows) or '<tr><td colspan="4">No diagnostics emitted.</td></tr>')
         + '</tbody></table></div></section>',
         f'<section id="compact-hardware" class="compact-section"><h2><span data-i18n="tab_hardware">Hardware</span> ({n_hw_tab})</h2>'
+        f'{render_hardware_panel_html(dossier)}'
         f'<div style="margin-bottom:8px"><a class="btn btn-primary" download="hardware.csv" data-i18n="download_csv" '
         f'href="data:text/csv;base64,{hw_csv_b64}">Download hardware.csv</a></div>'
         '<div style="overflow-x:auto"><table><thead><tr><th>Name</th><th>Model</th><th>Category</th><th>Address</th><th>Details</th></tr></thead><tbody>'

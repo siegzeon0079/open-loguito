@@ -362,6 +362,7 @@ def _lower_kop_to_lad(diagram: Diagram) -> list[LadNetwork]:
                 param_badge=badge,
                 expr=primary,
                 extra_pins=extra_pins,
+                primary_pin=_primary_pin_name(title_op),
             )
         )
     return networks

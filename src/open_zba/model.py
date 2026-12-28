@@ -385,6 +385,56 @@ class NetworkDevice:
 
 
 @dataclass(slots=True)
+class HardwareProfile:
+    """Controller hardware profile, IP configuration, and I/O utilization summary."""
+
+    model: str = ""
+    family: str = ""
+    ip: str = ""
+    subnet: str = ""
+    gateway: str = ""
+    mac: str = ""
+    cloud_enabled: bool = False
+    io_summary: dict[str, dict[str, Any]] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "model": self.model,
+            "family": self.family,
+            "ip": self.ip,
+            "subnet": self.subnet,
+            "gateway": self.gateway,
+            "mac": self.mac,
+            "cloud_enabled": bool(self.cloud_enabled),
+            "io_summary": _json_safe(self.io_summary),
+        }
+
+
+@dataclass(slots=True)
+class EthernetConnection:
+    """Configured Ethernet / S7 / Modbus TCP connection and VM transfers."""
+
+    name: str = ""
+    role: str = ""  # "Client" | "Server"
+    local_tsap: str = ""
+    remote_tsap: str = ""
+    remote_ip: str = ""
+    protocol: str = "S7"
+    transfers: list[dict[str, Any]] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "name": self.name,
+            "role": self.role,
+            "local_tsap": self.local_tsap,
+            "remote_tsap": self.remote_tsap,
+            "remote_ip": self.remote_ip,
+            "protocol": self.protocol,
+            "transfers": _json_safe(self.transfers),
+        }
+
+
+@dataclass(slots=True)
 class DrawingHistoryEntry:
     """A single drawing revision history record."""
 
@@ -419,6 +469,8 @@ class ProjectDossier:
     settings: dict[str, Any] = field(default_factory=dict)
     vm_mappings: list[VmMapping] = field(default_factory=list)
     history: list[DrawingHistoryEntry] = field(default_factory=list)
+    hardware_profile: HardwareProfile | None = None
+    ethernet_connections: list[EthernetConnection] = field(default_factory=list)
 
     def summary_counts(self) -> dict[str, int]:
         """Compute summary entity counts across diagrams, UDFs, and network devices."""
@@ -433,6 +485,7 @@ class ProjectDossier:
             "vm_mappings": len(self.vm_mappings),
             "udfs": len(self.udfs),
             "network_devices": len(self.network_devices),
+            "ethernet_connections": len(self.ethernet_connections),
             "diagnostics": len(self.diagnostics),
         }
 
@@ -462,4 +515,6 @@ class ProjectDossier:
             "settings": safe_settings,
             "vm_mappings": [v.to_dict() for v in self.vm_mappings],
             "history": [h.to_dict() for h in self.history],
+            "hardware_profile": self.hardware_profile.to_dict() if self.hardware_profile else None,
+            "ethernet_connections": [e.to_dict() for e in self.ethernet_connections],
         }

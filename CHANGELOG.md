@@ -4,6 +4,15 @@ All notable changes to `open-loguito` (`open-zba`) are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.7.0] - 2026-12-27
+### Added
+- **Hardware Profile, I/O Utilization & Ethernet/S7 Network (`L7.1`):**
+  - Added `HardwareProfile` and `EthernetConnection` domain dataclasses in `model.py` (included in `to_dict()` and `summary_counts()`).
+  - Extracted `NetworkConfiguration` (hardware model, IP, subnet, gateway, `fEthernetConnections`), `EthernetConnection` (`fClient`, TSAPs, remote IP, VM Read/Write transfers), and `CloudTransferSetting` (`cloud_enabled`, credentials redacted via `redact.py`) in `parser_lsc.py`, plus `Connector` endpoints/points merging in `parser_network.py`.
+  - Computed `io_summary` (used vs. base/max capacity for `DI`/`DQ`/`AI`/`AQ`/`M`/`AM`/`NI`/`NQ`/`NAI`/`NAQ`, flagging `expansion_required`).
+  - Added `src/open_zba/render_hardware.py` implementing ISA-101.01 Section 3g panels: Controller & I/O Utilization Card, Ethernet/S7 Connection Table, and dark/light-theme-aware SVG Network Topology Diagram (EN/ES labels synced + `hardware.csv` rows).
+- **Carry-Over Fix:** Passed `primary_pin=_primary_pin_name(title_op)` inside `_lower_kop_to_lad()` so native `.lld` KOP FB boxes display real pin names (`IN`, `CU`, etc.) instead of defaulting to `EN`.
+
 ## [0.6.5] - 2026-12-27
 ### Added & Fixed
 - **100% FBD Opcode & Parameter Coverage (`L6.5`):** Mapped all remaining `.lsc` opcodes (`FREQ`, `RAND`, `NAI`, `NI`, `ARAMP`, `NQ`, `STAIR`, `CLOCK`, `SHREG`, `DEPUTY`) and `.lma` opcodes (`44` -> `FREQ`, `16777344` -> `M`, `16777664` -> `X`), and decoded remaining parameter classes (`WipingRelayPECParameter`, `WipingRelayParameter`, `MessageParameter`, `PulseRelayParameter`, `AsymPulseGeneratorParameter`, `TriggerParameter`, `RandomParameter`, `StairsSwitchParameter`, `RampControlParameter`, `ShiftRegisterParameter`, `HoursCounterParameter`, `AstronomicalClockParameter`, `AverageValueParameter`, `MaxMinParameter`, `AnalogFilterParameter`, `StopWatchParameter`, `AnalogNetworkNodeParameter`/`NetworkNodeParameter` omitting `fIPAddress`).

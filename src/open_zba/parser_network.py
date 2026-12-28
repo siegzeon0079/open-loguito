@@ -14,7 +14,7 @@ from open_zba.limits import (
     read_zip_member_bounded,
 )
 from open_zba.model import NetworkDevice, Position, ProjectDossier, VersionInfo
-from open_zba.parser_lsc import parse_lsc_bytes
+from open_zba.parser_lsc import compute_io_summary, parse_lsc_bytes
 from open_zba.xml_io import local_name, parse_xml_bytes_safe
 
 
@@ -117,7 +117,23 @@ def parse_network_bytes(
                     )
                 )
             elif tag == "Connector":
-                dossier.network_connectors.append(dict(elem.attrib))
+                conn_data: dict[str, object] = dict(elem.attrib)
+                points: list[dict[str, int]] = []
+                for child in elem:
+                    ctag = local_name(child.tag)
+                    if ctag == "Points":
+                        for pt in child:
+                            if local_name(pt.tag) == "Point":
+                                points.append(
+                                    {"x": _parse_int(pt.attrib.get("x")), "y": _parse_int(pt.attrib.get("y"))}
+                                )
+                    elif ctag == "Point":
+                        points.append(
+                            {"x": _parse_int(child.attrib.get("x")), "y": _parse_int(child.attrib.get("y"))}
+                        )
+                if points:
+                    conn_data["points"] = points
+                dossier.network_connectors.append(conn_data)
 
         for lsc_name in lsc_entries:
             raw_lsc = read_zip_member_bounded(zf, lsc_name)
@@ -131,6 +147,16 @@ def parse_network_bytes(
             dossier.diagrams.extend(sub_dossier.diagrams)
             dossier.vm_mappings.extend(sub_dossier.vm_mappings)
             dossier.history.extend(sub_dossier.history)
+            dossier.ethernet_connections.extend(sub_dossier.ethernet_connections)
+            if dossier.hardware_profile is None and sub_dossier.hardware_profile is not None:
+                dossier.hardware_profile = sub_dossier.hardware_profile
+                if not dossier.hardware and sub_dossier.hardware:
+                    dossier.hardware = sub_dossier.hardware
+
+        if dossier.hardware_profile is not None:
+            dossier.hardware_profile.io_summary = compute_io_summary(
+                dossier.diagrams, dossier.hardware_profile.model
+            )
 
     return dossier
 

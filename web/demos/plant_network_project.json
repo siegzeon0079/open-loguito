@@ -20,6 +20,7 @@
     "vm_mappings": 0,
     "udfs": 0,
     "network_devices": 2,
+    "ethernet_connections": 0,
     "diagnostics": 0
   },
   "diagnostics": [],
@@ -117,5 +118,7 @@
     "lscVersion": "8.3.0"
   },
   "vm_mappings": [],
-  "history": []
+  "history": [],
+  "hardware_profile": null,
+  "ethernet_connections": []
 }

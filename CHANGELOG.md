@@ -4,6 +4,12 @@ All notable changes to `open-loguito` (`open-zba`) are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.8.3] - 2026-12-28
+
+### Fixed
+- **SFC SVG Bilingual Switching (`render_sfc.py`, `render_html.py`):** Added `lang: str = "en"` parameter to `extract_sfc_model()` and `render_diagram_sfc_svg()`, replacing hardcoded bilingual strings (`SFC (Inferred) / SFC (Inferido)`) with single-language EN/ES text backed by `data-en` / `data-es` attributes wired into the live `applyLang()` toggle.
+- **SFC Step Box Dynamic Width (`render_sfc.py`):** Computed even dynamic `step_w = max(168, max_chars * 9 + 36)` across EN/ES initial-step labels and all step labels so `S0 · Initial step` / `S0 · Paso inicial` and long step labels fit cleanly inside the inner double border with `>= 14px` horizontal padding; updated `center_x`, `action_x`, connector stub, and SVG `viewBox` width dynamically so no step, action, or transition box clips or collides.
+
 ## [0.8.2] - 2026-12-27
 
 ### Added

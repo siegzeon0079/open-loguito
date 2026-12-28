@@ -44,10 +44,24 @@ def test_rs_sequence_qualifies_and_renders():
     assert len(model.steps) >= 3
     svg = render_diagram_sfc_svg(diagram)
     assert svg is not None
-    assert "SFC (Inferred)" in svg
-    assert "SFC (Inferido)" in svg
+    assert ">SFC (Inferred)</text>" in svg
+    assert ">SFC (Inferido)</text>" not in svg
+    assert ">S0 · Initial step</text>" in svg
+    assert ">S0 · Paso inicial</text>" not in svg
+    assert 'data-en="SFC (Inferred)"' in svg
+    assert 'data-es="SFC (Inferido)"' in svg
     root = ET.fromstring(svg)
     assert root.attrib["viewBox"]
+
+    svg_es = render_diagram_sfc_svg(diagram, lang="es")
+    assert svg_es is not None
+    assert ">SFC (Inferido)</text>" in svg_es
+    assert ">SFC (Inferred)</text>" not in svg_es
+    assert ">S0 · Paso inicial</text>" in svg_es
+    assert ">S0 · Initial step</text>" not in svg_es
+    assert ">bucle / completo</text>" in svg_es
+    assert ">loop / complete</text>" not in svg_es
+    ET.fromstring(svg_es)
 
 
 def test_timer_chain_qualifies():
@@ -179,8 +193,53 @@ def test_sfc_isa101_theme_targets_and_loop_geometry():
     assert "var(--svg-wire" in svg
     assert "var(--svg-var-lbl" in svg
     assert "--svg-canvas" not in svg
-    # Step -> Action horizontal connector stub (x1=392 to x2=422)
-    assert 'x1="392"' in svg and 'x2="422"' in svg
+    # Dynamic step box width clears S0 · Initial step / S0 · Paso inicial with >= 14px padding
+    root = ET.fromstring(svg)
+    ns = {"s": "http://www.w3.org/2000/svg"}
+    rects = root.findall("s:rect", ns)
+    # rects[0] = background, rects[1] = S0 outer border, rects[2] = S0 inner double border
+    s0_outer_w = int(rects[1].attrib["width"])
+    s0_inner_w = int(rects[2].attrib["width"])
+    s0_text_len = max(len("S0 · Initial step"), len("S0 · Paso inicial"))
+    assert s0_outer_w >= max(168, s0_text_len * 9 + 36)
+    # Approximate 13px bold monospace char width ~8px -> >= 14px padding on each side inside inner border
+    assert (s0_inner_w - s0_text_len * 8) / 2 >= 14
+    # Step -> Action horizontal connector stub (30px wide)
+    s0_right = int(rects[1].attrib["x"]) + s0_outer_w
+    assert f'x1="{s0_right}"' in svg and f'x2="{s0_right + 30}"' in svg
     # Loop return line stays cleanly above S0 (top=114, s0_top=87, loop_y=69)
     assert "V 69 H 330 V 87" in svg
-    assert "loop / complete" in svg
+    assert ">loop / complete</text>" in svg
+
+
+def test_sfc_long_step_label_expands_step_box_and_viewbox():
+    long_name = "Very Long Compressor Sequence Stage Alpha"
+    diagram = Diagram(
+        blocks=[
+            BlockNode(id="I1", opcode="I", name="Start"),
+            BlockNode(id="B001", opcode="RS", name=long_name),
+            BlockNode(id="B002", opcode="RS", name="Done"),
+            BlockNode(id="Q1", opcode="Q"),
+        ],
+        connections=[
+            ConnectionEdge(source_block="I1", target_block="B001"),
+            ConnectionEdge(source_block="B001", target_block="B002"),
+            ConnectionEdge(source_block="B002", target_block="Q1"),
+        ],
+    )
+    svg = render_diagram_sfc_svg(diagram)
+    assert svg is not None
+    root = ET.fromstring(svg)
+    ns = {"s": "http://www.w3.org/2000/svg"}
+    vb_parts = [int(v) for v in root.attrib["viewBox"].split()]
+    vb_w = vb_parts[2]
+    rects = root.findall("s:rect", ns)
+    step_w = int(rects[1].attrib["width"])
+    expected_chars = len(f"S1 · {long_name}")
+    assert step_w >= expected_chars * 9 + 36
+    # Verify every rect stays strictly within viewBox width
+    for r in rects[1:]:
+        rx = int(r.attrib["x"])
+        rw = int(r.attrib["width"])
+        assert rx >= 0
+        assert rx + rw <= vb_w

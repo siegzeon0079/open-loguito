@@ -279,7 +279,7 @@ _MULTI_PIN_LABELS: dict[str, tuple[str, ...]] = {
 def _block_box_width(blk: BlockNode, badge: str) -> int:
     """Adaptive block box width: 124px compact, up to 180px for long names/comments/messages."""
     sub = badge or blk.comment
-    name = blk.name or blk.id
+    name = _display_block_title(blk)
     max_len = max(len(name), len(sub))
     if max_len <= 14:
         return 124
@@ -296,8 +296,18 @@ def _block_box_height(w: int, base_h: int, sub_label: str) -> int:
     return max(base_h, 82 if wrapped else 74)
 
 
-_SOURCE_HUB_OPCODES = frozenset({"I", "AI", "NI", "NAI", "CLOCK", "HI", "LO", "KEY", "TD_KEY", "ANALOG_CONTACT"})
-_SINK_OPCODES = frozenset({"Q", "M", "AQ", "AM", "ANALOG_COIL", "MSG"})
+_SOURCE_HUB_OPCODES = frozenset({"I", "AI", "NI", "NAI", "CLOCK", "HI", "LO", "KEY", "TD_KEY", "ANALOG_CONTACT", "UDF_IN"})
+_SINK_OPCODES = frozenset({"Q", "M", "AQ", "AM", "ANALOG_COIL", "MSG", "UDF_OUT"})
+_IO_ADDR_OPCODES = frozenset({"I", "Q", "M", "AI", "AQ", "AM", "NI", "NQ", "NAI", "NAQ", "X"})
+
+
+def _display_block_title(blk: BlockNode) -> str:
+    """Return block header label preserving physical I/O terminal address when named."""
+    if blk.name and blk.name != blk.id:
+        if (blk.opcode or "").upper() in _IO_ADDR_OPCODES:
+            return f"{blk.id} · {blk.name}"
+        return blk.name
+    return blk.id
 
 
 def _layout_and_draw_fbd_fragment(
@@ -705,7 +715,7 @@ def _layout_and_draw_fbd_fragment(
                 bw_cur,
                 bh_cur,
                 title=blk.opcode or blk.id,
-                body_label=blk.name or blk.id,
+                body_label=_display_block_title(blk),
                 sub_label=badge or blk.comment,
             )
         )

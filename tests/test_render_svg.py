@@ -517,3 +517,75 @@ def test_render_fbd_decoded_param_badges_no_leak_no_overlap() -> None:
         for j in range(i + 1, len(rects)):
             x2, y2, w2, h2 = rects[j]
             assert not (x1 < x2 + w2 and x2 < x1 + w1 and y1 < y2 + h2 and y2 < y1 + h1)
+
+
+def test_io_terminal_address_always_visible_with_symbol_name() -> None:
+    """Named I/O block id='AI1' name='SENSOR' must render both AI1 and SENSOR in FBD SVG."""
+    diag = Diagram(
+        kind="fbd",
+        name="NamedIO",
+        blocks=[
+            BlockNode(id="AI1", opcode="AI", name="SENSOR", position=Position(x=20, y=40)),
+            BlockNode(id="AQ1", opcode="AQ", name="VALVE", position=Position(x=280, y=40)),
+        ],
+        connections=[ConnectionEdge(source_block="AI1", target_block="AQ1")],
+    )
+    svg = render_fbd_svg(diag, title="NamedIO")
+    _assert_valid_svg(svg)
+    assert "AI1" in svg and "SENSOR" in svg
+    assert "AQ1" in svg and "VALVE" in svg
+
+
+def test_lma_udf_parses_wired_fbd_and_lowers_to_lad() -> None:
+    """Synthetic .lma XML UDF builds wired FBD with mapped opcodes, params, comments & IEC LAD."""
+    from open_zba.fbd_to_lad import translate_fbd_to_lad
+    from open_zba.parser_lma import parse_lma_bytes
+
+    xml = b"""<LOGO hardware="Logo8Update1UDF" version="8.2">
+      <UDFBlock guidValue="1" identifier="TEST_UDF" version="1.0.0" inCounter="2" outCounter="1">
+        <Blocks>
+          <Block opcode="16777216" blockNumber="1" name="" />
+          <Block opcode="16777216" blockNumber="2" name="" />
+          <Block opcode="1" blockNumber="10" name="">
+            <InConnector negate="false" opcode="16777216" blockNumber="1" index="0" />
+            <InConnector negate="true" opcode="16777216" blockNumber="2" index="1" />
+            <InConnector negate="false" opcode="255" blockNumber="-1" index="2" />
+          </Block>
+          <Block opcode="43" blockNumber="11" name="">
+            <InConnector negate="false" opcode="1" blockNumber="10" index="0" />
+            <Parameter index="1"><On>5</On><Off>2</Off><SV>0</SV></Parameter>
+          </Block>
+          <Block opcode="16777280" blockNumber="1" name="">
+            <InConnector negate="false" opcode="43" blockNumber="11" index="0" />
+          </Block>
+        </Blocks>
+        <Figures>
+          <Figure type="1" opcode="16777216" blockNumber="1" position="40,80" />
+          <Figure type="1" opcode="16777216" blockNumber="2" position="40,200" />
+          <Figure type="1" opcode="1" blockNumber="10" position="240,120" />
+          <Figure type="1" opcode="43" blockNumber="11" position="440,120" />
+          <Figure type="1" opcode="16777280" blockNumber="1" position="640,120" />
+          <Figure type="3" opcode="43" blockNumber="11" isBlockComment="true"><Content>Batch cnt</Content></Figure>
+        </Figures>
+      </UDFBlock>
+    </LOGO>"""
+    dossier = parse_lma_bytes(xml, path="test_udf.lma")
+    assert len(dossier.diagrams) == 1
+    diag = dossier.diagrams[0]
+    ops = {b.id: b.opcode for b in diag.blocks}
+    assert ops["IN1"] == "UDF_IN"
+    assert ops["OUT1"] == "UDF_OUT"
+    assert ops["B010"] == "AND"
+    assert ops["B011"] == "CTUD"
+    assert not any(op.isdigit() for op in ops.values())
+    assert len(diag.connections) == 4
+    cnt_blk = next(b for b in diag.blocks if b.id == "B011")
+    assert cnt_blk.comment == "Batch cnt"
+    assert cnt_blk.params == {"on": 5, "off": 2, "start": 0}
+    nets = translate_fbd_to_lad(diag)
+    assert len(nets) >= 1
+    assert not any(n.target_opcode == "UDF_IN" for n in nets)
+    svg = render_fbd_svg(diag, title=diag.name)
+    _assert_valid_svg(svg)
+    assert "ON=5 OFF=2" in svg
+    assert "JSerObject(" not in svg

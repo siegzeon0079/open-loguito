@@ -202,9 +202,10 @@ _MATH_OP_MAP: dict[int, str] = {0: "+", 1: "-", 2: "*", 3: "/"}
 
 def _find_block_param(fblock: JSerObject) -> JSerObject | None:
     """Locate the primary ``*Parameter`` object on ``fblock`` or its ``fInConnectors``."""
-    param = fblock.fields.get("fParameter")
-    if isinstance(param, JSerObject):
-        return param
+    for key in ("fParameter", "fClockParameter"):
+        param = fblock.fields.get(key)
+        if isinstance(param, JSerObject):
+            return param
     in_conns = fblock.fields.get("fInConnectors")
     if isinstance(in_conns, list):
         for conn in in_conns:
@@ -215,6 +216,68 @@ def _find_block_param(fblock: JSerObject) -> JSerObject | None:
     return None
 
 
+_CAM_DEFAULT_MODES: tuple[str, ...] = (
+    "Mo",
+    "Tu",
+    "We",
+    "Th",
+    "Fr",
+    "Sa",
+    "Su",
+    "Mo-Fr",
+    "Mo-Sa",
+    "Mo-Su",
+    "Sa-Su",
+    "",
+)
+
+
+def _format_clock_hours(ch: Any) -> str:
+    if not isinstance(ch, JSerObject):
+        return ""
+    if ch.fields.get("fInactive", False):
+        return ""
+    raw_ms = ch.fields.get("fTime")
+    if not isinstance(raw_ms, (int, float)) or isinstance(raw_ms, bool):
+        return ""
+    total_min = round(max(0.0, float(raw_ms)) / 60000.0) % (24 * 60)
+    hh, mm = divmod(total_min, 60)
+    return f"{hh:02d}:{mm:02d}"
+
+
+def _decode_clock_cams(param: JSerObject) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    cams = param.fields.get("fCam")
+    if not isinstance(cams, list):
+        return out
+    cam_idx = 0
+    for cam in cams:
+        if not isinstance(cam, JSerObject):
+            continue
+        on_s = "" if cam.fields.get("fOnTimeInactive", False) else _format_clock_hours(cam.fields.get("fOnTime"))
+        off_s = "" if cam.fields.get("fOffTimeInactive", False) else _format_clock_hours(cam.fields.get("fOffTime"))
+        if not on_s and not off_s:
+            continue
+        days = ""
+        cur_mode = cam.fields.get("fCurrentMode")
+        avail = cam.fields.get("fAvailableModes")
+        if isinstance(cur_mode, int) and isinstance(avail, list) and 0 <= cur_mode < len(avail):
+            mobj = avail[cur_mode]
+            if isinstance(mobj, JSerObject):
+                abbr = mobj.fields.get("fAbbreviation")
+                if isinstance(abbr, str):
+                    days = abbr.replace("..", "-").replace("So", "Su").strip()
+        elif isinstance(cur_mode, int) and 0 <= cur_mode < len(_CAM_DEFAULT_MODES):
+            days = _CAM_DEFAULT_MODES[cur_mode]
+        if on_s and off_s:
+            sched = f"{days} {on_s}-{off_s}".strip()
+        else:
+            sched = f"{days} {on_s or off_s}".strip()
+        cam_idx += 1
+        out[f"cam{cam_idx}"] = sched
+    return out
+
+
 def _decode_block_params(fblock: JSerObject) -> tuple[dict[str, Any], JSerObject | None]:
     """Decode scalar-only parameter summary from ``fblock`` or its ``fInConnectors``."""
     param = _find_block_param(fblock)
@@ -222,7 +285,9 @@ def _decode_block_params(fblock: JSerObject) -> tuple[dict[str, Any], JSerObject
         return {}, None
     sname = _short_class(param.class_name)
     out: dict[str, Any] = {}
-    if sname == "CounterParameter":
+    if sname == "ClockParameter":
+        out.update(_decode_clock_cams(param))
+    elif sname == "CounterParameter":
         on_v = _unwrap_int_or_ref(param.fields.get("fOn"))
         off_v = _unwrap_int_or_ref(param.fields.get("fOff"))
         st_v = param.fields.get("fStartValue")

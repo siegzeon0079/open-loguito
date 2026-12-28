@@ -4,6 +4,12 @@ All notable changes to `open-loguito` (`open-zba`) are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.6.2] - 2026-12-27
+### Added & Fixed
+- **Always-Visible I/O Terminal Addresses (`L6.2`):** Named I/O and marker blocks (`I`, `Q`, `M`, `AI`, `AQ`, `AM`, `NI`, `NQ`, `NAI`, `NAQ`, `X`) now display both their physical terminal address and symbolic name (e.g., `AI1 · SENSOR`, `AQ1 · VALVE`) in FBD boxes and LAD contacts/coils.
+- **Full Wired `.lma` UDF FBD & IEC LAD Rendering:** Upgraded `parser_lma.py` to decode Siemens numeric opcodes (`UDF_IN`, `UDF_OUT`, `AND`, `OR`, `NAND`, `TON`, `RS`, `CTUD`, etc.), `<InConnector>` wires, `<Figures>` coordinates/comments, and `<Parameter>` tags into a full wired `Diagram` lowering cleanly to both FBD and IEC LAD (`12/12` corpus UDFs wired, `12/12` LAD OK, `0` raw numeric opcodes).
+- **Weekly Timer (`CLOCK`) Cam Schedules:** Decoded `ClockBlock.fClockParameter` (`ClockParameter.fCam`) day/time schedules (`54/54` corpus `CLOCK` blocks decoded) into scalar `BlockNode.params` (`cam1`, `cam2`, …) with inline FBD/LAD badges and Block Explorer details.
+
 ## [0.6.1] - 2026-12-27
 ### Fixed & Added
 - **Opcode Normalization & KOP Analog Blocks (`L6.1`):** Normalized 12 truncated/unmapped opcodes (`ATHR`, `WIPE`, `TD_KEY`, `KEY`, `SHREG`, `AMATH`, `APULSE`, `AND_EDGE`, `NAND_EDGE`, `AM`, `ANALOG_COIL`, `ANALOG_CONTACT`) with `0` remaining truncated opcodes across the `134`-diagram corpus. `TD_KEY`, `KEY`, and `ANALOG_CONTACT` are strictly source-only in LAD; `ANALOG_COIL` resolves output operands (`AQ1`, etc.) via `_resolve_kop_operand()`.

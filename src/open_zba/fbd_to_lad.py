@@ -20,11 +20,12 @@ SOURCE_ONLY_OPCODES: frozenset[str] = frozenset(
         "TD_KEY",
         "CKEY",
         "ANALOG_CONTACT",
+        "UDF_IN",
     }
 )
 
 COIL_OPCODES: frozenset[str] = frozenset(
-    {"Q", "M", "X", "NQ", "AQ", "NAQ", "AM", "COIL", "ANALOG_COIL"}
+    {"Q", "M", "X", "NQ", "AQ", "NAQ", "AM", "COIL", "ANALOG_COIL", "UDF_OUT"}
 )
 
 KOP_OPCODES: frozenset[str] = frozenset(
@@ -127,6 +128,10 @@ def format_params_badge(blk: BlockNode) -> str:
         return str(p["formula"])
     if op in ("TON", "TOF", "TONR", "TON/TOF", "TP") and "time" in p:
         return f"T={p['time']}"
+    if op == "CLOCK":
+        cams = [str(v) for k, v in p.items() if k.startswith("cam") and v]
+        if cams:
+            return f"{cams[0]} +{len(cams) - 1}" if len(cams) > 1 else cams[0]
     return ""
 
 
@@ -159,8 +164,15 @@ def _param_badge(diagram: Diagram, blk: BlockNode) -> str:
     return ""
 
 
+_IO_ADDR_OPCODES: frozenset[str] = frozenset(
+    {"I", "Q", "M", "AI", "AQ", "AM", "NI", "NQ", "NAI", "NAQ", "X"}
+)
+
+
 def _contact_label(blk: BlockNode) -> str:
     if blk.name and blk.name != blk.id:
+        if (blk.opcode or "").upper() in _IO_ADDR_OPCODES:
+            return f"{blk.id} · {blk.name}"
         return blk.name
     return blk.id
 

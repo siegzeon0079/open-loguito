@@ -314,3 +314,33 @@ def test_decode_counter_amplifier_pi_and_athr_params() -> None:
     )
     p, _ = _decode_block_params(athr_blk)
     assert p == {"on": 600, "off": 400, "gain": 1.0, "offset": 0}
+
+
+def test_decode_clock_parameter_cam_schedules() -> None:
+    from open_zba.javaser import JSerObject
+    from open_zba.parser_lsc import _decode_block_params
+
+    cam1 = JSerObject(
+        class_name="DE.siemens.ad.logo.model.CamParameter",
+        fields={
+            "fCurrentMode": 7,
+            "fAvailableModes": [
+                JSerObject(class_name=f"Mode{i}", fields={"fAbbreviation": "Mo..Fr" if i == 7 else ""})
+                for i in range(12)
+            ],
+            "fOnTimeInactive": False,
+            "fOffTimeInactive": False,
+            "fOnTime": JSerObject(class_name="ClockHours", fields={"fInactive": False, "fTime": 8 * 3600 * 1000}),
+            "fOffTime": JSerObject(class_name="ClockHours", fields={"fInactive": False, "fTime": (8 * 60 + 1) * 60 * 1000}),
+        },
+    )
+    clock_param = JSerObject(
+        class_name="DE.siemens.ad.logo.model.ClockParameter",
+        fields={"fCam": [cam1]},
+    )
+    clk_blk = JSerObject(
+        class_name="DE.siemens.ad.logo.model.block.ClockBlock",
+        fields={"fClockParameter": clock_param},
+    )
+    p, _ = _decode_block_params(clk_blk)
+    assert p == {"cam1": "Mo-Fr 08:00-08:01"}

@@ -83,6 +83,13 @@ All tasks use the `L*` roadmap prefix.
 - [x] `L6.5` 100% FBD opcode/parameter coverage (`FREQ`, `RAND`, `NAI`, `NI`, `ARAMP`, `NQ`, `STAIR`, `CLOCK`, `SHREG`, `DEPUTY`, `.lma` `44`/`16777344`/`16777664`, remaining parameter classes) + LAD/ST `R_TRIG`/`F_TRIG`, real FB primary pins, inline analog LAD, 0-wire `M`/`AM` suppression, deduplicated contact labels, `KEY`/`TD_KEY`/`CKEY` & `MSG` badge (`v0.6.5`)
 - [x] `L7.1` LOGO! Hardware profile, I/O utilization bars, Ethernet/S7 connections & Section 3g SVG network topology (`v0.7.0`)
 - [x] `L7.2` LOGO! Built-In LCD & TDE HMI visualizer + V9.1 series capacities (`v0.7.1`)
+- [x] `L7.2.1` UDFBlockFigure recovery, `MessageLineRTF` decoding, linked message blocks, HMI enum mapping, top-level LCD/TDE tab, and LAD pin wiring (`v0.7.2`, `06e97ea`)
+- [x] `L7.2.2` Real message dynamic control-code reference resolution and actual-size FBD SVG de-overlap padding (`v0.7.3`, `b1882cb`)
+- [x] `L7.2.3` Legacy `MessageLine` 4x12 decoding, dynamic LCD backlights, and clickable LCD tint previews (`v0.7.4`, `fe1af4d`, `30b5b41`)
+- [x] `L7.3` IEC 61131-3 `IL` visualizer & `.il` export (`render_il.py`), conditional `SFC (Inferred)` / `SFC (Inferido)` GRAFCET views (`render_sfc.py`), Copy ST/IL buttons, and `smoke_test.py` `--local`/`--live` modes (`v0.8.0`, `cdaa637`, `d8110c7`, `805b9d3`)
+- [x] `L7.4` 0BA8 VM & Modbus TCP reference card, V9.1 Network View link colors & legend, `OA010` on-board AI/DI pin-overlap lint (`lint.py`), and SFC ISA-101 theme/GRAFCET geometry fixes (`v0.8.1`, `5fd3f72`)
+- [x] `L7.5` Embedded UDF sub-diagram extraction (`parser_lsc.py`) and click-to-jump drill-down (`render_svg.py`, `render_html.py`) (`v0.8.2`, `ef41a85`)
+- [x] `L9.1` SFC SVG bilingual `data-en`/`data-es` live switching (`render_sfc.py`, `render_html.py`) and dynamic even `step_w` step-box sizing (`v0.8.3`, `15ede68`, `15f8862`)
 
 ## Known Limitations / Backlog
 - Protected `0x77 0x71` (LOGO! 8.3/8.4/9.0+) archives remain metadata-only (`OA004`) by clean-room policy.

@@ -287,6 +287,40 @@ _CHECK_SCRIPT = """
     if (demoId === "protected_v84_oa004" && idoc.querySelector('[data-toggle-view="alt"]')) {
       errors.push("FBD/LAD toggle should not appear on OA004 metadata-only view");
     }
+    const sfcSvgs = Array.from(idoc.querySelectorAll("svg.sfc-svg"));
+    if (sfcSvgs.length > 0 && (mode.lang === "en" || mode.lang === "es")) {
+      sfcSvgs.forEach((svg, sIdx) => {
+        const card = svg.closest(".card");
+        const prevClasses = card ? card.className : "";
+        if (card) card.classList.add("show-sfc");
+        try {
+          const titleEl = svg.querySelector(".sfc-title");
+          const titleTxt = titleEl ? (titleEl.textContent || "").trim() : "";
+          if (titleTxt.includes("SFC (Inferred) / SFC (Inferido)")) {
+            errors.push(`sfc[${sIdx}] mixed-language title in ${mode.lang}: ${titleTxt}`);
+          }
+          svg.querySelectorAll(".sfc-step").forEach((txtEl) => {
+            let rectEl = txtEl.previousElementSibling;
+            while (rectEl && rectEl.tagName.toLowerCase() !== "rect") {
+              rectEl = rectEl.previousElementSibling;
+            }
+            if (!rectEl) {
+              errors.push(`sfc[${sIdx}] step text missing enclosing rect: ${txtEl.textContent}`);
+              return;
+            }
+            const tb = txtEl.getBBox();
+            const rb = rectEl.getBBox();
+            if (tb.x < rb.x + 4 || tb.x + tb.width > rb.x + rb.width - 4) {
+              errors.push(
+                `sfc[${sIdx}] step overflow (${mode.lang}): "${txtEl.textContent}" text=[${tb.x.toFixed(1)},${(tb.x + tb.width).toFixed(1)}] innerRect=[${rb.x.toFixed(1)},${(rb.x + rb.width).toFixed(1)}]`
+              );
+            }
+          });
+        } finally {
+          if (card) card.className = prevClasses;
+        }
+      });
+    }
   }
 
   return { ok: errors.length === 0, errors };

@@ -82,6 +82,7 @@ All tasks use the `L*` roadmap prefix.
 - [x] `L6.3.1` Normalize colon-formatted LOGO! timer presets to IEC `TIME` literals and harden ST generation (`v0.6.4`)
 - [x] `L6.5` 100% FBD opcode/parameter coverage (`FREQ`, `RAND`, `NAI`, `NI`, `ARAMP`, `NQ`, `STAIR`, `CLOCK`, `SHREG`, `DEPUTY`, `.lma` `44`/`16777344`/`16777664`, remaining parameter classes) + LAD/ST `R_TRIG`/`F_TRIG`, real FB primary pins, inline analog LAD, 0-wire `M`/`AM` suppression, deduplicated contact labels, `KEY`/`TD_KEY`/`CKEY` & `MSG` badge (`v0.6.5`)
 - [x] `L7.1` LOGO! Hardware profile, I/O utilization bars, Ethernet/S7 connections & Section 3g SVG network topology (`v0.7.0`)
+- [x] `L7.2` LOGO! Built-In LCD & TDE HMI visualizer + V9.1 series capacities (`v0.7.1`)
 
 ## Known Limitations / Backlog
 - Protected `0x77 0x71` (LOGO! 8.3/8.4/9.0+) archives remain metadata-only (`OA004`) by clean-room policy.

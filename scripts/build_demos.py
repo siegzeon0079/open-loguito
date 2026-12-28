@@ -45,6 +45,8 @@ def _demo_pump_control_fbd() -> tuple[str, str, ProjectDossier]:
             BlockNode(id="B003", opcode="CTU", name="CycleCounter", position=Position(400, 60)),
             BlockNode(id="B004", opcode="PI", name="PressureLoop", position=Position(220, 180)),
             BlockNode(id="B005", opcode="MSG", name="OperatorBanner", position=Position(400, 180)),
+            BlockNode(id="M25", opcode="M", name="BMBacklight", position=Position(520, 180)),
+            BlockNode(id="M28", opcode="M", name="BMAmberAlarm", position=Position(520, 220)),
         ],
         connections=[
             ConnectionEdge(source_block="B001", target_block="B002", negate=False),
@@ -60,7 +62,11 @@ def _demo_pump_control_fbd() -> tuple[str, str, ProjectDossier]:
             MessageText(
                 block_id="B005",
                 text_id=1,
-                message_line_rtf=r"{\rtf1\ansi {\fonttbl{\f0 Arial;}} Pump Station OK\par Pressure Normal}",
+                message_line_rtf=r"{\rtf1\ansi PUMP STATION 01\par STATUS: RUNNING\par FLOW: [B004] L/m\par TIMER: [B003] s}",
+                lines=["PUMP STATION 01", "STATUS: RUNNING", "FLOW: [B004] L/m", "TIMER: [B003] s"],
+                priority=1,
+                show_dest="BM+TDE",
+                show_on_web_server=True,
             )
         ],
     )

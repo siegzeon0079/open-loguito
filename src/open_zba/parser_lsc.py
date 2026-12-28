@@ -25,6 +25,7 @@ from open_zba.model import (
     TimerParam,
     VersionInfo,
     VmMapping,
+    rtf_to_plain_text,
 )
 from open_zba.redact import redact_secret
 
@@ -789,6 +790,14 @@ def _record_param(param: Any, block_id: str, diagram: Diagram) -> None:
             )
         )
     elif sname == "MessageParameter$MessageText":
+        owner = param.fields.get("fOwner")
+        parent_fields = owner.fields if isinstance(owner, JSerObject) else {}
+        priority = _unwrap_int_or_ref(parent_fields.get("fPriority"))
+        ack = parent_fields.get("fReceipt")
+        if not isinstance(ack, bool):
+            ack = parent_fields.get("fAck")
+        rtf = param.fields.get("fMessageLineRTF")
+        lines = [line.strip() for line in rtf_to_plain_text(rtf).splitlines() if line.strip()]
         diagram.messages.append(
             MessageText(
                 block_id=block_id or _as_str(param.fields.get("fBlockNumber") or param.fields.get("fID") or ""),
@@ -797,7 +806,10 @@ def _record_param(param: Any, block_id: str, diagram: Diagram) -> None:
                 show_dest=param.fields.get("fShowDest"),
                 show_on_web_server=param.fields.get("fShowOnWebServer"),
                 ticker_type=param.fields.get("fTickerType"),
-                message_line_rtf=param.fields.get("fMessageLineRTF"),
+                message_line_rtf=rtf,
+                priority=priority,
+                ack=ack,
+                lines=lines,
             )
         )
 
@@ -1191,19 +1203,22 @@ def parse_lsc_bytes(data: bytes, *, path: str = "") -> ProjectDossier:
     return dossier
 
 
-_IO_LIMITS_BASE: dict[str, tuple[int, int]] = {
-    # (base_unit_capacity, series_max_capacity)
-    "DI": (8, 24),
-    "DQ": (4, 20),
-    "AI": (4, 8),
-    "AQ": (0, 8),
-    "M": (64, 64),
-    "AM": (64, 64),
-    "NI": (64, 64),
-    "NQ": (64, 64),
-    "NAI": (32, 32),
-    "NAQ": (16, 16),
+_SERIES_IO_LIMITS: dict[str, dict[str, tuple[int, int]]] = {
+    "LOGO! 9.0 / 9.1 (0BA3)": {
+        "DI": (8, 64), "DQ": (4, 60), "AI": (4, 16), "AQ": (0, 16),
+        "M": (128, 128), "AM": (128, 128), "NI": (512, 512), "NQ": (480, 480),
+        "NAI": (128, 128), "NAQ": (128, 128),
+    },
+    "LOGO! 8 (0BA8)": {
+        "DI": (8, 24), "DQ": (4, 20), "AI": (4, 8), "AQ": (0, 8),
+        "M": (64, 64), "AM": (64, 64), "NI": (64, 64), "NQ": (64, 64),
+        "NAI": (32, 32), "NAQ": (16, 16),
+    },
+    "LOGO! 7 (0BA7)": {"DI": (8, 24), "DQ": (4, 16), "AI": (4, 8), "AQ": (0, 2), "M": (27, 27), "AM": (16, 16)},
+    "LOGO! 6 (0BA6)": {"DI": (8, 24), "DQ": (4, 16), "AI": (4, 8), "AQ": (0, 2), "M": (27, 27), "AM": (6, 6)},
+    "LOGO! 4/5 (0BA4/0BA5)": {"DI": (8, 24), "DQ": (4, 16), "AI": (4, 8), "AQ": (0, 2), "M": (24, 24), "AM": (6, 6)},
 }
+_IO_LIMITS_BASE = _SERIES_IO_LIMITS["LOGO! 8 (0BA8)"]
 
 _IO_OPCODE_TO_KEY: dict[str, str] = {
     "I": "DI",
@@ -1221,29 +1236,31 @@ _IO_OPCODE_TO_KEY: dict[str, str] = {
 
 def _classify_logo_family(hw: str) -> str:
     low = (hw or "").lower()
+    if "9.1" in low or "9.0" in low or "0ba3" in low:
+        return "LOGO! 9.0 / 9.1 (0BA3)"
     if "logo8" in low or "0ba8" in low or "8." in low:
         return "LOGO! 8 (0BA8)"
     if "logo7" in low or "0ba7" in low or "7." in low:
         return "LOGO! 7 (0BA7)"
     if "logo6" in low or "0ba6" in low or "6." in low:
         return "LOGO! 6 (0BA6)"
-    if "logo5" in low or "0ba5" in low or "5." in low:
-        return "LOGO! 5 (0BA5)"
-    if "logo4" in low or "0ba4" in low:
-        return "LOGO! 4 (0BA4)"
-    return "LOGO! Series" if hw else "Unknown"
+    if "logo5" in low or "0ba5" in low or "5." in low or "logo4" in low or "0ba4" in low or "4." in low:
+        return "LOGO! 4/5 (0BA4/0BA5)"
+    return "LOGO! 8 (0BA8)"
 
 
 def compute_io_summary(diagrams: list[Diagram], hardware: str = "") -> dict[str, dict[str, Any]]:
     """Compute used vs. base/max I/O capacity across diagrams."""
-    used_ids: dict[str, set[str]] = {k: set() for k in _IO_LIMITS_BASE}
+    family = _classify_logo_family(hardware)
+    limits = _SERIES_IO_LIMITS.get(family, _SERIES_IO_LIMITS["LOGO! 8 (0BA8)"])
+    used_ids: dict[str, set[str]] = {k: set() for k in limits}
     for diag in diagrams:
         for blk in diag.blocks:
             key = _IO_OPCODE_TO_KEY.get((blk.opcode or "").upper())
             if key is not None:
                 used_ids[key].add(blk.id)
     summary: dict[str, dict[str, Any]] = {}
-    for key, (base_cap, max_cap) in _IO_LIMITS_BASE.items():
+    for key, (base_cap, max_cap) in limits.items():
         used = len(used_ids[key])
         summary[key] = {
             "used": used,

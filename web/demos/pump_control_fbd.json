@@ -14,7 +14,7 @@
   "hardware": "LOGO!8.3",
   "counts": {
     "diagrams": 1,
-    "blocks": 5,
+    "blocks": 7,
     "connections": 4,
     "comments": 1,
     "vm_mappings": 2,
@@ -81,6 +81,28 @@
           "position": {
             "x": 400,
             "y": 180
+          },
+          "params": {}
+        },
+        {
+          "id": "M25",
+          "opcode": "M",
+          "name": "BMBacklight",
+          "comment": "",
+          "position": {
+            "x": 520,
+            "y": 180
+          },
+          "params": {}
+        },
+        {
+          "id": "M28",
+          "opcode": "M",
+          "name": "BMAmberAlarm",
+          "comment": "",
+          "position": {
+            "x": 520,
+            "y": 220
           },
           "params": {}
         }
@@ -169,11 +191,19 @@
           "block_id": "B005",
           "text_id": 1,
           "char_set": null,
-          "show_dest": null,
-          "show_on_web_server": null,
+          "show_dest": "BM+TDE",
+          "show_on_web_server": true,
           "ticker_type": null,
-          "message_line_rtf": "{\\rtf1\\ansi {\\fonttbl{\\f0 Arial;}} Pump Station OK\\par Pressure Normal}",
-          "plain_text": "Pump Station OK\nPressure Normal"
+          "message_line_rtf": "{\\rtf1\\ansi PUMP STATION 01\\par STATUS: RUNNING\\par FLOW: [B004] L/m\\par TIMER: [B003] s}",
+          "priority": 1,
+          "ack": null,
+          "lines": [
+            "PUMP STATION 01",
+            "STATUS: RUNNING",
+            "FLOW: [B004] L/m",
+            "TIMER: [B003] s"
+          ],
+          "plain_text": "PUMP STATION 01\nSTATUS: RUNNING\nFLOW: [B004] L/m\nTIMER: [B003] s"
         }
       ]
     }

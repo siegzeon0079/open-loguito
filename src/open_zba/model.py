@@ -202,6 +202,9 @@ class MessageText:
     show_on_web_server: Any = None
     ticker_type: Any = None
     message_line_rtf: Any = None
+    priority: Any = None
+    ack: Any = None
+    lines: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -212,6 +215,9 @@ class MessageText:
             "show_on_web_server": _json_safe(self.show_on_web_server),
             "ticker_type": _json_safe(self.ticker_type),
             "message_line_rtf": _json_safe(self.message_line_rtf),
+            "priority": _json_safe(self.priority),
+            "ack": _json_safe(self.ack),
+            "lines": list(self.lines),
             "plain_text": rtf_to_plain_text(self.message_line_rtf),
         }
 

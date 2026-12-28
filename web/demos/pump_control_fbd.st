@@ -12,12 +12,14 @@ VAR
     B002 : TON; (* StartDelay; time=5s *)
     B003 : CTU; (* CycleCounter *)
     B004 : INT; (* PressureLoop; sp=50; kc=2.5; ti=10 *)
-    B005 : MSG; (* OperatorBanner; text=Pump Station OK Pressure Normal *)
+    B005 : MSG; (* OperatorBanner; text=PUMP STATION 01 STATUS: RUNNING FLOW: [B004] L/m TIMER: [B003] s *)
+    M25 : BOOL; (* BMBacklight *)
+    M28 : BOOL; (* BMAmberAlarm *)
 END_VAR
 
     B001 := TRUE;
     B002(IN := B001, PT := T#5s); (* time=5s *)
     B003(CU := B002.Q);
     B004 := (NOT (B001) * 2.5) + 50; (* sp=50; kc=2.5; ti=10 *)
-    B005(IN1 := B003.Q); (* text=Pump Station OK Pressure Normal *)
+    B005(IN1 := B003.Q); (* text=PUMP STATION 01 STATUS: RUNNING FLOW: [B004] L/m TIMER: [B003] s *)
 END_PROGRAM

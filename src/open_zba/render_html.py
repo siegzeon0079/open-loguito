@@ -11,6 +11,7 @@ import json
 from open_zba.fbd_to_st import lower_diagram_to_st
 from open_zba.model import ProjectDossier, rtf_to_plain_text
 from open_zba.render_hardware import render_hardware_panel_html
+from open_zba.render_hmi import render_hmi_panel_html
 from open_zba.render_svg import render_dossier_views
 
 
@@ -426,6 +427,23 @@ pre.code-well {
   font-size: 11px; color: var(--ink-secondary); padding: 8px 14px;
   background: var(--bg-surface); border-top: 1px solid var(--border);
 }
+.hmi-bezel-card { border: 1px solid #6b7280; border-radius: 8px; background: #34393f; color: #eef2f7; padding: 10px; margin: 8px 0; }
+.hmi-bezel-head, .hmi-meta, .hmi-controls { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.hmi-bezel-head { justify-content:space-between; }
+.hmi-family { margin-left:6px; font:700 11px var(--font-mono); color:#cbd5e1; }
+.hmi-pill { border:1px solid #64748b; border-radius:999px; padding:2px 7px; font:11px var(--font-mono); background:#252b33; }
+.hmi-device { border:1px solid #64748b; background:#252b33; color:#fff; border-radius:4px; padding:3px 8px; cursor:pointer; }
+.hmi-device.hmi-active { background:#2563eb; }
+.hmi-screen { max-width:180px; }
+.hmi-lcd-wrap { margin:10px auto; width:max-content; max-width:100%; padding:10px 14px; background:#20242a; border:3px solid #111827; border-radius:12px; box-shadow:inset 0 0 16px #0009; overflow:auto; }
+.hmi-lcd { background:var(--hmi-tint); color:#17202a; padding:5px 8px; border:1px solid #718096; font:700 14px/1.25 var(--font-mono); letter-spacing:.08em; white-space:pre; }
+.hmi-lcd-row { height:1.25em; }
+.hmi-tde-lcd { display:none; }
+.hmi-tde-mode .hmi-lcd[data-hmi-bm] { display:none; }
+.hmi-tde-mode .hmi-tde-lcd { display:block; }
+.hmi-geometry { text-align:center; font:11px var(--font-mono); color:#cbd5e1; }
+.hmi-fallback { margin-top:8px; color:#cbd5e1; }
+.hmi-fallback table { color:var(--ink-primary); background:var(--bg-elevated); }
 """
 
 _JS = r"""
@@ -1124,10 +1142,9 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
         '<table><thead><tr><th>ID</th><th>Opcode</th><th>Name</th><th>Comment</th></tr></thead><tbody>'),
         "".join(block_rows) or '<tr><td colspan="4">No blocks extracted.</td></tr>',
         '</tbody></table></div>',
-        ('<div class="card"><div class="card-head" data-i18n="card_messages">Message Texts (Plain)</div>'
-        '<table><thead><tr><th>Block</th><th>Text ID</th><th>Plain Text</th></tr></thead><tbody>'),
-        "".join(msg_rows) or '<tr><td colspan="3">No message texts.</td></tr>',
-        '</tbody></table></div>',
+        ('<div class="card"><div class="card-head" data-i18n="card_messages">Message Texts (LCD / TDE)</div>'
+        + (render_hmi_panel_html(dossier) or '<div data-i18n="hmi_empty">No message texts or backlight flags.</div>')
+        + '</div>'),
         ('<div class="card"><div class="card-head" data-i18n="card_vm">VM Mappings</div>'
         '<table><thead><tr><th>Address</th><th>Length</th><th>Param Item</th></tr></thead><tbody>'),
         "".join(vm_rows) or '<tr><td colspan="3">No VM mappings.</td></tr>',
@@ -1197,6 +1214,7 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
         '<a href="#compact-overview" data-i18n="nav_overview">Overview</a>',
         f'<a href="#compact-blocks"><span data-i18n="tab_blocks">Blocks &amp; Diagrams</span> ({n_blocks_tab})</a>',
         f'<a href="#compact-symbols"><span data-i18n="tab_symbols">Symbol Table</span> ({n_symbols_tab})</a>',
+        '<a href="#compact-hmi" data-i18n="card_messages">LCD / TDE</a>',
         f'<a href="#compact-xref"><span data-i18n="tab_xref">Cross-Reference</span> ({n_xref_tab})</a>',
         f'<a href="#compact-lint"><span data-i18n="tab_lint">Lint</span> ({n_lint_tab})</a>',
         f'<a href="#compact-hardware"><span data-i18n="tab_hardware">Hardware</span> ({n_hw_tab})</a>',
@@ -1234,6 +1252,9 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
         '<div style="overflow-x:auto"><table><thead><tr><th>ID</th><th>Opcode</th><th>Name</th><th>Comment</th></tr></thead><tbody>'
         + ("".join(block_rows) or '<tr><td colspan="4">No blocks extracted.</td></tr>')
         + '</tbody></table></div></section>',
+        '<section id="compact-hmi" class="compact-section"><h2 data-i18n="card_messages">Message Texts (LCD / TDE)</h2>'
+        + (render_hmi_panel_html(dossier) or '<div data-i18n="hmi_empty">No message texts or backlight flags.</div>')
+        + '</section>',
         f'<section id="compact-xref" class="compact-section"><h2><span data-i18n="tab_xref">Cross-Reference</span> ({n_xref_tab})</h2>'
         '<div style="overflow-x:auto"><table><thead><tr><th>Source Block</th><th>Source Pin</th><th>Target Block</th>'
         '<th>Target Pin</th><th>Negated</th><th>Kind</th></tr></thead><tbody>'

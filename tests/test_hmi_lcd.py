@@ -1,0 +1,50 @@
+"""Tests for LOGO! LCD/TDE HMI rendering."""
+
+from open_zba.model import BlockNode, Diagram, MessageText, ProjectDossier
+from open_zba.parser_lsc import compute_io_summary
+from open_zba.render_hmi import detect_backlight_flags, render_hmi_panel_html
+from open_zba.render_html import render_html_dossier
+
+
+def _dossier(hardware: str = "LOGO!8", messages=None, blocks=None) -> ProjectDossier:
+    return ProjectDossier(
+        path="synthetic",
+        format_id="lsc",
+        hardware=hardware,
+        diagrams=[Diagram(blocks=blocks or [], messages=messages or [])],
+    )
+
+
+def test_per_series_capacities():
+    assert compute_io_summary([], "0BA6")["DI"]["max"] == 24
+    assert compute_io_summary([], "0BA8")["DQ"]["max"] == 20
+    v91 = compute_io_summary([], "LOGO! 9.1")
+    assert v91["DI"]["max"] == 64
+    assert v91["DQ"]["max"] == 60
+
+
+def test_backlight_colors():
+    dossier = _dossier(blocks=[BlockNode(id="M25"), BlockNode(id="M26"), BlockNode(id="M28"), BlockNode(id="M31")])
+    colors = {f["block_id"]: f["color"] for f in detect_backlight_flags(dossier)}
+    assert colors["M25"] == "white"
+    assert colors["M28"] == "amber"
+    assert colors["M31"] == "red"
+    dossier_v91 = _dossier("LOGO! 9.1", blocks=[BlockNode(id="M25"), BlockNode(id="M26")])
+    colors = {f["block_id"]: f["color"] for f in detect_backlight_flags(dossier_v91)}
+    assert colors["M25"] == "dark-green"
+    assert colors["M26"] == "dark-green"
+
+
+def test_hmi_geometry_escaping_and_html_views():
+    message = MessageText(block_id="B001", text_id=1, lines=["SAFE <TEXT>", "STATUS"], priority=1)
+    html_ba6 = render_hmi_panel_html(_dossier("0BA6", [message]))
+    assert "4×12" in html_ba6
+    assert "SAFE &lt;TEXT&gt;" in html_ba6
+    assert "JSerObject(" not in html_ba6
+    html_ba8 = render_hmi_panel_html(_dossier("0BA8", [message]))
+    assert "6×16 BM / 6×20 TDE" in html_ba8
+    dossier = _dossier("0BA8", [message])
+    classic = render_html_dossier(dossier)
+    compact = render_html_dossier(dossier)
+    assert "LCD / TDE" in classic
+    assert "LCD / TDE" in compact

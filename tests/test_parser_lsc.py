@@ -199,3 +199,118 @@ def test_real_siemens_blockfigure_and_fblock_extraction() -> None:
     assert blocks[0].opcode == "AND"
     assert blocks[0].name == "Permissive"
     assert blocks[0].opcode != "BLK"
+
+
+def test_opcode_normalization_all_12_aliases() -> None:
+    from open_zba.parser_lsc import _opcode_for_block_class
+
+    cases = {
+        "DE.siemens.ad.logo.model.block.AnalogTriggerBlock": "ATHR",
+        "DE.siemens.ad.logo.model.block.WipingRelayPECBlock": "WIPE",
+        "DE.siemens.ad.logo.model.block.TDFunctionKeyBlock": "TD_KEY",
+        "DE.siemens.ad.logo.model.block.KeyInputBlock": "KEY",
+        "DE.siemens.ad.logo.model.block.ShiftRegisterBlock": "SHREG",
+        "DE.siemens.ad.logo.model.block.AnalogMathsBlock": "AMATH",
+        "DE.siemens.ad.logo.model.block.AsymPulseGeneratorBlock": "APULSE",
+        "DE.siemens.ad.logo.model.block.PecAndBlock": "AND_EDGE",
+        "DE.siemens.ad.logo.model.block.PecNandBlock": "NAND_EDGE",
+        "DE.siemens.ad.logo.model.block.AnalogMarkerBlock": "AM",
+        "DE.siemens.ad.kop.model.block.AnalogCoilBlock": "ANALOG_COIL",
+        "DE.siemens.ad.kop.model.block.AnalogContactBlock": "ANALOG_CONTACT",
+    }
+    for cname, expected in cases.items():
+        assert _opcode_for_block_class(cname) == expected
+
+
+def test_decode_counter_amplifier_pi_and_athr_params() -> None:
+    from open_zba.javaser import JSerObject
+    from open_zba.parser_lsc import _decode_block_params
+
+    def int_ref(v: int) -> JSerObject:
+        return JSerObject(
+            class_name="DE.siemens.ad.logo.model.IntegerOrBlockReference",
+            fields={
+                "fIntValueProperties": JSerObject(
+                    class_name="DE.siemens.ad.logo.model.IntValueProperties",
+                    fields={"currentValue": v},
+                ),
+                "fReferenceItem": None,
+            },
+        )
+
+    def meas(gain: int, offset: int, sensor: str = "Sensor0to10V") -> JSerObject:
+        return JSerObject(
+            class_name="DE.siemens.ad.logo.model.Measurement",
+            fields={
+                "fGain": gain,
+                "fOffset": offset,
+                "fSensor": JSerObject(
+                    class_name=f"DE.siemens.ad.logo.model.Measurement${sensor}",
+                    fields={},
+                ),
+            },
+        )
+
+    # Counter attached via fInConnectors[0].fParameter
+    cnt_param = JSerObject(
+        class_name="DE.siemens.ad.logo.model.CounterParameter",
+        fields={"fOn": int_ref(5), "fOff": int_ref(2), "fStartValue": 0},
+    )
+    cnt_blk = JSerObject(
+        class_name="DE.siemens.ad.logo.model.block.CounterBlock",
+        fields={"fInConnectors": [JSerObject(class_name="Conn", fields={"fParameter": cnt_param})]},
+    )
+    p, _ = _decode_block_params(cnt_blk)
+    assert p == {"on": 5, "off": 2, "start": 0}
+
+    # Amplifier
+    amp_param = JSerObject(
+        class_name="DE.siemens.ad.logo.model.AmplifierParameter",
+        fields={"fMeasurement": meas(150, -50, "SensorPT100")},
+    )
+    amp_blk = JSerObject(
+        class_name="DE.siemens.ad.logo.model.block.AmplifierBlock",
+        fields={"fInConnectors": [JSerObject(class_name="Conn", fields={"fParameter": amp_param})]},
+    )
+    p, _ = _decode_block_params(amp_blk)
+    assert p == {"gain": 1.5, "offset": -50, "sensor": "PT100"}
+
+    # PI controller
+    pi_param = JSerObject(
+        class_name="DE.siemens.ad.logo.model.PIDParameter",
+        fields={
+            "fSetpoint": int_ref(42),
+            "fLoopGain": JSerObject(
+                class_name="DE.siemens.ad.logo.model.DoubleValueProperties",
+                fields={"currentValue": 0.5},
+            ),
+            "fIntegralTimer": JSerObject(
+                class_name="DE.siemens.ad.logo.model.Timer",
+                fields={
+                    "fParamTime": JSerObject(
+                        class_name="DE.siemens.ad.logo.model.TimeUnit",
+                        fields={"fTime": 10000},
+                    )
+                },
+            ),
+            "fMeasurement": meas(100, 0),
+        },
+    )
+    pi_blk = JSerObject(
+        class_name="DE.siemens.ad.logo.model.block.PIDBlock",
+        fields={"fInConnectors": [JSerObject(class_name="Conn", fields={"fParameter": pi_param})]},
+    )
+    p, _ = _decode_block_params(pi_blk)
+    assert p == {"sp": 42, "kc": 0.5, "ti": "10.0s", "gain": 1.0, "offset": 0}
+
+    # Analog Trigger
+    athr_param = JSerObject(
+        class_name="DE.siemens.ad.logo.model.AnalogTriggerParameter",
+        fields={"fOnTrigger": int_ref(600), "fOffTrigger": int_ref(400), "fMeasurement": meas(100, 0)},
+    )
+    athr_blk = JSerObject(
+        class_name="DE.siemens.ad.logo.model.block.AnalogTriggerBlock",
+        fields={"fInConnectors": [JSerObject(class_name="Conn", fields={"fParameter": athr_param})]},
+    )
+    p, _ = _decode_block_params(athr_blk)
+    assert p == {"on": 600, "off": 400, "gain": 1.0, "offset": 0}

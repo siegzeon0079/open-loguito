@@ -4,6 +4,12 @@ All notable changes to `open-loguito` (`open-zba`) are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.6.1] - 2026-12-27
+### Fixed & Added
+- **Opcode Normalization & KOP Analog Blocks (`L6.1`):** Normalized 12 truncated/unmapped opcodes (`ATHR`, `WIPE`, `TD_KEY`, `KEY`, `SHREG`, `AMATH`, `APULSE`, `AND_EDGE`, `NAND_EDGE`, `AM`, `ANALOG_COIL`, `ANALOG_CONTACT`) with `0` remaining truncated opcodes across the `134`-diagram corpus. `TD_KEY`, `KEY`, and `ANALOG_CONTACT` are strictly source-only in LAD; `ANALOG_COIL` resolves output operands (`AQ1`, etc.) via `_resolve_kop_operand()`.
+- **Parameter Decoding (`fInConnectors[i].fParameter`):** Added `_unwrap_int_or_ref()` for `IntegerOrBlockReference` / `AnalogOrBlockReference` and decoded scalar-only `BlockNode.params` for `CTUD` (`78/78`), `AMPLIFIER` (`27/27`), `PI` (`3/3`), `ATHR` (`233/233`), `ACMP` (`52/52`), `AMUX` (`76/76`), `AMATH` (`56/56`), and `.lld` `TON`/`TOF` timers (`14/14`).
+- **Inline SVG Badges & Block Explorer Details:** Surfaced decoded badges in FBD/LAD boxes (via `format_params_badge()`) and Block Explorer detail strips with `0` `JSerObject(` leaks and `0` FBD block overlaps.
+
 ## [0.6.0] - 2026-12-27
 ### Milestone Summary (`0.5.x` -> `0.6.0`)
 - **In-Browser Pyodide Drop Zone:** 100% client-side parsing & ISA-101.01 dossier rendering in browser RAM (zero server uploads).

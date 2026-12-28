@@ -788,7 +788,20 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
     for diag in dossier.diagrams:
         for blk in diag.blocks:
             bname = blk.name or blk.id
-            detail = f"{blk.opcode or 'BLK'} {blk.id} — {bname}" + (f" ({blk.comment})" if blk.comment else "")
+            params_str = ""
+            if blk.params:
+                pairs = [
+                    f"{k}={v}"
+                    for k, v in blk.params.items()
+                    if isinstance(v, (str, int, float, bool)) and "JSerObject(" not in str(v)
+                ]
+                if pairs:
+                    params_str = f" [{', '.join(pairs)}]"
+            detail = (
+                f"{blk.opcode or 'BLK'} {blk.id} — {bname}"
+                + params_str
+                + (f" ({blk.comment})" if blk.comment else "")
+            )
             search_key = f"{blk.opcode} {blk.id} {bname} {blk.comment}".lower()
             block_be.append(
                 f'<button type="button" class="be-item" data-search="{_esc(search_key)}" '

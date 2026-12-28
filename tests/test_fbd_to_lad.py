@@ -189,3 +189,32 @@ def test_native_kop_lld_lowers_to_iec_lad_networks() -> None:
     assert "Ladder rungs could not be reconstructed" not in (view["svg"] or "")
     assert "JSerObject(" not in (view["svg"] or "")
     ET.fromstring(view["svg"] or "")
+
+
+def test_source_only_keys_and_analog_contact_never_coils() -> None:
+    from open_zba.fbd_to_lad import translate_fbd_to_lad
+    from open_zba.model import BlockNode, ConnectionEdge, Diagram
+
+    diag = Diagram(
+        kind="fbd",
+        name="KeysAndAnalog",
+        blocks=[
+            BlockNode(id="C1", opcode="TD_KEY", name="F1"),
+            BlockNode(id="C2", opcode="KEY", name="Esc"),
+            BlockNode(id="A1", opcode="ANALOG_CONTACT", name="AI1"),
+            BlockNode(id="G1", opcode="AND_EDGE", name="B001"),
+            BlockNode(id="Q1", opcode="AM", name="AM1"),
+        ],
+        connections=[
+            ConnectionEdge(source_block="C1", target_block="G1"),
+            ConnectionEdge(source_block="C2", target_block="G1"),
+            ConnectionEdge(source_block="A1", target_block="G1"),
+            ConnectionEdge(source_block="G1", target_block="Q1"),
+        ],
+    )
+    nets = translate_fbd_to_lad(diag)
+    target_ops = {n.target_opcode for n in nets}
+    assert "TD_KEY" not in target_ops
+    assert "KEY" not in target_ops
+    assert "ANALOG_CONTACT" not in target_ops
+    assert "AM" in target_ops

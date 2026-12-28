@@ -32,12 +32,14 @@ ENCRYPTED_HEADER_OFFSET = 119
 
 _OPCODE_MAP: dict[str, str] = {
     "AndBlock": "AND",
-    "AndEdgeBlock": "AND&",
+    "AndEdgeBlock": "AND_EDGE",
+    "PecAndBlock": "AND_EDGE",
     "OrBlock": "OR",
     "XorBlock": "XOR",
     "NotBlock": "NOT",
     "NandBlock": "NAND",
-    "NandEdgeBlock": "NAND&",
+    "NandEdgeBlock": "NAND_EDGE",
+    "PecNandBlock": "NAND_EDGE",
     "NorBlock": "NOR",
     "LatchingRelayBlock": "RS",
     "RsBlock": "RS",
@@ -48,19 +50,23 @@ _OPCODE_MAP: dict[str, str] = {
     "RetentiveOnDelayBlock": "TONR",
     "WipingRelayBlock": "TP",
     "EdgeTriggeredWipingRelayBlock": "TP",
+    "WipingRelayPECBlock": "WIPE",
     "CounterBlock": "CTUD",
     "UpDownCounterBlock": "CTUD",
     "HoursCounterBlock": "HOURS",
     "ThresholdTriggerBlock": "FREQ",
     "AnalogMuxBlock": "AMUX",
     "AnalogComparatorBlock": "ACMP",
-    "AnalogAmplifierBlock": "AAMP",
+    "AmplifierBlock": "AMPLIFIER",
+    "AnalogAmplifierBlock": "AMPLIFIER",
     "AnalogRampBlock": "ARAMP",
+    "AnalogTriggerBlock": "ATHR",
     "AnalogThresholdTriggerBlock": "ATHR",
     "AnalogWatchdogBlock": "AWDG",
     "AnalogFilterBlock": "AFILT",
-    "AnalogMathBlock": "MATH",
-    "ArithmetikBlock": "MATH",
+    "AnalogMathBlock": "AMATH",
+    "AnalogMathsBlock": "AMATH",
+    "ArithmetikBlock": "AMATH",
     "MaxMinBlock": "MAX/MIN",
     "AverageValueBlock": "AVG",
     "PiControllerBlock": "PI",
@@ -87,8 +93,11 @@ _OPCODE_MAP: dict[str, str] = {
     "WeeklyTimerBlock": "WTIM",
     "YearlyTimerBlock": "YTIM",
     "AstronomicalClockBlock": "ASTRO",
-    "ShiftRegisterBlock": "SHF",
+    "ShiftRegisterBlock": "SHREG",
+    "ShiftRegister8Block": "SHREG",
     "SoftkeyBlock": "KEY",
+    "KeyInputBlock": "KEY",
+    "TDFunctionKeyBlock": "TD_KEY",
     "CursorKeyBlock": "CKEY",
     "StopWatchBlock": "STOPW",
     "DataLogBlock": "DLOG",
@@ -100,6 +109,22 @@ _OPCODE_MAP: dict[str, str] = {
     "ContactBlock": "CONTACT",
     "NegativContactBlock": "NC_CONTACT",
     "CoilBlock": "COIL",
+    "AnalogCoilBlock": "ANALOG_COIL",
+    "AnalogContactBlock": "ANALOG_CONTACT",
+}
+
+_TRUNC_ALIAS: dict[str, str] = {
+    "ANALOGTRIGGE": "ATHR",
+    "WIPINGRELAYP": "WIPE",
+    "TDFUNCTIONKE": "TD_KEY",
+    "KEYINPUT": "KEY",
+    "SHIFTREGISTE": "SHREG",
+    "ANALOGMATHS": "AMATH",
+    "ASYMPULSEGEN": "APULSE",
+    "PECAND": "AND_EDGE",
+    "PECNAND": "NAND_EDGE",
+    "ANALOGCOIL": "ANALOG_COIL",
+    "ANALOGCONTAC": "ANALOG_CONTACT",
 }
 
 
@@ -111,8 +136,170 @@ def _opcode_for_block_class(class_name: str) -> str:
     short = _short_class(class_name)
     if short in _OPCODE_MAP:
         return _OPCODE_MAP[short]
-    stem = short.removesuffix("Block")
-    return stem.upper()[:12] or "BLK"
+    stem = short.removesuffix("Block").upper()[:12]
+    if stem in _TRUNC_ALIAS:
+        return _TRUNC_ALIAS[stem]
+    return stem or "BLK"
+
+
+def _unwrap_int_or_ref(val: Any, *, _depth: int = 0) -> int | float | str | None:
+    """Unwrap LOGO! ``IntegerOrBlockReference`` / ``AnalogOrBlockReference`` / ``*ValueProperties``."""
+    if val is None or _depth > 4:
+        return None
+    if isinstance(val, bool):
+        return None
+    if isinstance(val, (int, float)):
+        return val
+    if isinstance(val, str):
+        cleaned = val.strip()
+        return None if not cleaned or "JSerObject(" in cleaned else cleaned
+    if isinstance(val, JSerObject):
+        ref = val.fields.get("fReferenceItem")
+        if isinstance(ref, JSerObject):
+            ref_blk = ref.fields.get("fBlock")
+            if isinstance(ref_blk, JSerObject):
+                bid = _format_block_id(ref_blk)
+                if bid:
+                    return bid
+            ref_num = ref.fields.get("fBlockNumber")
+            if isinstance(ref_num, int):
+                return f"B{ref_num:03d}" if ref_num < 1000 else f"B{ref_num}"
+        for prop_key in ("fIntValueProperties", "fProperties"):
+            prop = val.fields.get(prop_key)
+            if isinstance(prop, JSerObject):
+                cur = prop.fields.get("currentValue")
+                if isinstance(cur, (int, float)) and not isinstance(cur, bool):
+                    return cur
+        cur = val.fields.get("currentValue")
+        if isinstance(cur, (int, float)) and not isinstance(cur, bool):
+            return cur
+    return None
+
+
+def _extract_measurement_params(meas: Any) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    if not isinstance(meas, JSerObject):
+        return out
+    fg = meas.fields.get("fGain")
+    if isinstance(fg, (int, float)) and not isinstance(fg, bool):
+        out["gain"] = round(float(fg) / 100.0, 2)
+    fo = meas.fields.get("fOffset")
+    if isinstance(fo, (int, float)) and not isinstance(fo, bool):
+        out["offset"] = int(fo) if float(fo).is_integer() else round(float(fo), 2)
+    sensor = meas.fields.get("fSensor")
+    if isinstance(sensor, JSerObject):
+        sname = _short_class(sensor.class_name)
+        if "$" in sname:
+            sname = sname.rsplit("$", 1)[-1]
+        sname = sname.removeprefix("Sensor")
+        if sname and sname != "0to10V":
+            out["sensor"] = sname
+    return out
+
+
+_MATH_OP_MAP: dict[int, str] = {0: "+", 1: "-", 2: "*", 3: "/"}
+
+
+def _find_block_param(fblock: JSerObject) -> JSerObject | None:
+    """Locate the primary ``*Parameter`` object on ``fblock`` or its ``fInConnectors``."""
+    param = fblock.fields.get("fParameter")
+    if isinstance(param, JSerObject):
+        return param
+    in_conns = fblock.fields.get("fInConnectors")
+    if isinstance(in_conns, list):
+        for conn in in_conns:
+            if isinstance(conn, JSerObject):
+                cp = conn.fields.get("fParameter")
+                if isinstance(cp, JSerObject):
+                    return cp
+    return None
+
+
+def _decode_block_params(fblock: JSerObject) -> tuple[dict[str, Any], JSerObject | None]:
+    """Decode scalar-only parameter summary from ``fblock`` or its ``fInConnectors``."""
+    param = _find_block_param(fblock)
+    if param is None:
+        return {}, None
+    sname = _short_class(param.class_name)
+    out: dict[str, Any] = {}
+    if sname == "CounterParameter":
+        on_v = _unwrap_int_or_ref(param.fields.get("fOn"))
+        off_v = _unwrap_int_or_ref(param.fields.get("fOff"))
+        st_v = param.fields.get("fStartValue")
+        if on_v is not None:
+            out["on"] = on_v
+        if off_v is not None:
+            out["off"] = off_v
+        if isinstance(st_v, int) and not isinstance(st_v, bool):
+            out["start"] = st_v
+    elif sname == "AmplifierParameter":
+        out.update(_extract_measurement_params(param.fields.get("fMeasurement")))
+    elif sname == "PIDParameter":
+        sp = _unwrap_int_or_ref(param.fields.get("fSetpoint"))
+        kc = _unwrap_int_or_ref(param.fields.get("fLoopGain"))
+        if sp is not None:
+            out["sp"] = sp
+        if kc is not None:
+            out["kc"] = round(float(kc), 2) if isinstance(kc, float) else kc
+        it = param.fields.get("fIntegralTimer")
+        if isinstance(it, JSerObject):
+            ti = format_timer_preset(it.fields.get("fParamTime"))
+            if ti:
+                out["ti"] = ti
+        out.update(_extract_measurement_params(param.fields.get("fMeasurement")))
+    elif sname == "AnalogTriggerParameter":
+        on_v = _unwrap_int_or_ref(param.fields.get("fOnTrigger"))
+        off_v = _unwrap_int_or_ref(param.fields.get("fOffTrigger"))
+        if on_v is not None:
+            out["on"] = on_v
+        if off_v is not None:
+            out["off"] = off_v
+        out.update(_extract_measurement_params(param.fields.get("fMeasurement")))
+    elif sname == "AnalogComparatorParameter":
+        on_v = _unwrap_int_or_ref(param.fields.get("fOnTrigger"))
+        if on_v is None:
+            on_v = _unwrap_int_or_ref(param.fields.get("fOn"))
+        off_v = _unwrap_int_or_ref(param.fields.get("fOffTrigger"))
+        if off_v is None:
+            off_v = _unwrap_int_or_ref(param.fields.get("fOff"))
+        if on_v is not None:
+            out["on"] = on_v
+        if off_v is not None:
+            out["off"] = off_v
+        out.update(_extract_measurement_params(param.fields.get("fMeasurement")))
+    elif sname == "AnalogMuxParameter":
+        for idx in range(1, 5):
+            vv = _unwrap_int_or_ref(param.fields.get(f"fP{idx}"))
+            if vv is not None:
+                out[f"v{idx}"] = vv
+    elif sname == "AnalogMathsParameter":
+        vals: list[str] = []
+        for idx in range(1, 5):
+            vv = _unwrap_int_or_ref(param.fields.get(f"fP{idx}"))
+            if vv is not None:
+                out[f"v{idx}"] = vv
+                vals.append(str(vv))
+        ops_raw = param.fields.get("operator")
+        ops: list[str] = []
+        if isinstance(ops_raw, list):
+            for o in ops_raw:
+                if isinstance(o, int) and o in _MATH_OP_MAP:
+                    ops.append(_MATH_OP_MAP[o])
+                elif isinstance(o, str) and o.strip() in {"+", "-", "*", "/"}:
+                    ops.append(o.strip())
+        if vals:
+            parts = [vals[0]]
+            for i, v in enumerate(vals[1:]):
+                op_sym = ops[i] if i < len(ops) else "+"
+                parts.append(f"{op_sym}{v}")
+            out["formula"] = "".join(parts)
+    elif sname in ("OnDelayParameter", "OffDelayParameter", "RetentiveOnDelayParameter"):
+        t_obj = param.fields.get("fTimer")
+        if isinstance(t_obj, JSerObject):
+            tp = format_timer_preset(t_obj.fields.get("fParamTime"))
+            if tp:
+                out["time"] = tp
+    return out, param
 
 
 def _resolve_kop_operand(block_obj: JSerObject, *, _depth: int = 0) -> str:
@@ -123,7 +310,7 @@ def _resolve_kop_operand(block_obj: JSerObject, *, _depth: int = 0) -> str:
     num = block_obj.fields.get("fBlockNumber")
     prefix = block_obj.fields.get("fBlockNumberPrefix")
 
-    if short == "CoilBlock":
+    if short in ("CoilBlock", "AnalogCoilBlock"):
         ref = block_obj.fields.get("fReferencedOutputBlock")
         if isinstance(ref, JSerObject):
             resolved = _resolve_kop_operand(ref, _depth=_depth + 1)
@@ -131,7 +318,7 @@ def _resolve_kop_operand(block_obj: JSerObject, *, _depth: int = 0) -> str:
                 return resolved
         return ""
 
-    if short in ("ContactBlock", "NegativContactBlock"):
+    if short in ("ContactBlock", "NegativContactBlock", "AnalogContactBlock"):
         vconn = block_obj.fields.get("fValueSourceInConnector")
         if isinstance(vconn, JSerObject):
             prev = vconn.fields.get("fPreviousConnector")
@@ -374,8 +561,8 @@ def _record_param(param: Any, block_id: str, diagram: Diagram) -> None:
                 min_value=param.fields.get("fMin"),
                 max_value=param.fields.get("fMax"),
                 start_value=param.fields.get("fStartValue"),
-                on_threshold=param.fields.get("fOn"),
-                off_threshold=param.fields.get("fOff"),
+                on_threshold=_unwrap_int_or_ref(param.fields.get("fOn")),
+                off_threshold=_unwrap_int_or_ref(param.fields.get("fOff")),
                 mode=param.fields.get("fMode"),
                 long_counter=param.fields.get("fLongCounter"),
             )
@@ -524,12 +711,14 @@ def parse_lsc_bytes(data: bytes, *, path: str = "") -> ProjectDossier:
             opcode = _opcode_for_block_class(fblock.class_name)
             kop_op = (
                 _resolve_kop_operand(fblock)
-                if opcode in ("COIL", "CONTACT", "NC_CONTACT")
+                if opcode in ("COIL", "CONTACT", "NC_CONTACT", "ANALOG_COIL", "ANALOG_CONTACT")
                 else ""
             )
             bid = _format_block_id(fblock) or str(len(diagram.blocks) + 1)
-            if opcode == "COIL" and bid in ("?0", "B000", ""):
-                bid = kop_op or f"COIL{len(diagram.blocks) + 1}"
+            if opcode in ("COIL", "ANALOG_COIL") and bid in ("?0", "B000", ""):
+                bid = kop_op or f"{opcode}{len(diagram.blocks) + 1}"
+            if opcode == "ANALOG_CONTACT" and bid in ("?0", "B000", "") and kop_op:
+                bid = kop_op
             user_name = _as_str(fblock.fields.get("fUserDefinedName"))
             name = user_name or kop_op or input_name_map.get(bid, "")
             comment = _extract_comment_from_figure(obj) or comment_map.get(bid, "")
@@ -537,12 +726,23 @@ def parse_lsc_bytes(data: bytes, *, path: str = "") -> ProjectDossier:
                 attached_comment_texts.add(comment.strip().lower())
             # Ensure duplicate KOP CoilBlock / ContactBlock instances get unique diagram IDs
             existing_ids = {b.id for b in diagram.blocks}
-            if opcode in ("COIL", "CONTACT", "NC_CONTACT", "POWER_RAIL") and bid in existing_ids:
+            if (
+                opcode in ("COIL", "CONTACT", "NC_CONTACT", "POWER_RAIL", "ANALOG_COIL", "ANALOG_CONTACT")
+                and bid in existing_ids
+            ):
                 seq = 2
-                base_bid = kop_op if (opcode == "COIL" and kop_op) else bid
+                base_bid = kop_op if (opcode in ("COIL", "ANALOG_COIL") and kop_op) else bid
                 while f"{base_bid}_{seq}" in existing_ids:
                     seq += 1
                 bid = f"{base_bid}_{seq}"
+            blk_params, raw_param = _decode_block_params(fblock)
+            if raw_param is not None and id(raw_param) not in seen_param_ids:
+                seen_param_ids.add(id(raw_param))
+                _record_param(raw_param, bid, diagram)
+                t_inner = raw_param.fields.get("fTimer")
+                if isinstance(t_inner, JSerObject) and id(t_inner) not in seen_param_ids:
+                    seen_param_ids.add(id(t_inner))
+                    _record_param(t_inner, bid, diagram)
             block_id_by_obj[id(fblock)] = bid
             block_id_by_obj[id(obj)] = bid
             block_objs.append((bid, fblock))
@@ -551,6 +751,7 @@ def parse_lsc_bytes(data: bytes, *, path: str = "") -> ProjectDossier:
                 if isinstance(hw, JSerObject):
                     dossier.hardware = _short_class(hw.class_name)
         else:
+            blk_params = {}
             bid = _as_str(
                 obj.fields.get("fID")
                 or obj.fields.get("fBlockNumber")
@@ -571,6 +772,7 @@ def parse_lsc_bytes(data: bytes, *, path: str = "") -> ProjectDossier:
                 name=name,
                 comment=comment,
                 position=_extract_position(obj),
+                params=blk_params,
             )
         )
 

@@ -17,16 +17,22 @@ SOURCE_ONLY_OPCODES: frozenset[str] = frozenset(
         "HI",
         "LO",
         "KEY",
+        "TD_KEY",
         "CKEY",
+        "ANALOG_CONTACT",
     }
 )
 
-COIL_OPCODES: frozenset[str] = frozenset({"Q", "M", "X", "NQ", "AQ", "NAQ", "AM", "COIL"})
+COIL_OPCODES: frozenset[str] = frozenset(
+    {"Q", "M", "X", "NQ", "AQ", "NAQ", "AM", "COIL", "ANALOG_COIL"}
+)
 
-KOP_OPCODES: frozenset[str] = frozenset({"POWER_RAIL", "CONTACT", "NC_CONTACT", "COIL"})
+KOP_OPCODES: frozenset[str] = frozenset(
+    {"POWER_RAIL", "CONTACT", "NC_CONTACT", "COIL", "ANALOG_COIL", "ANALOG_CONTACT"}
+)
 
 PURE_GATE_OPCODES: frozenset[str] = frozenset(
-    {"AND", "AND&", "OR", "NOT", "NOR", "NAND", "NAND&"}
+    {"AND", "AND&", "AND_EDGE", "OR", "NOT", "NOR", "NAND", "NAND&", "NAND_EDGE"}
 )
 
 MAX_INLINE_DEPTH = 3
@@ -73,13 +79,73 @@ def _safe_scalar(val: object) -> str:
     return ""
 
 
+def format_params_badge(blk: BlockNode) -> str:
+    """Format compact inline badge from ``blk.params`` (scalar-only)."""
+    p = blk.params or {}
+    op = (blk.opcode or "").upper()
+    if op in ("CTUD", "CTU") and ("on" in p or "off" in p):
+        on_v = p.get("on")
+        off_v = p.get("off")
+        if on_v is not None and off_v not in (None, 0, on_v):
+            return f"ON={on_v} OFF={off_v}"
+        if on_v is not None:
+            return f"ON={on_v}"
+    if op in ("AMPLIFIER", "AAMP") and ("gain" in p or "offset" in p):
+        g = p.get("gain", 1.0)
+        o = p.get("offset", 0)
+        base = f"G={float(g):.2f} O={o}" if isinstance(g, (int, float)) else f"G={g} O={o}"
+        s = p.get("sensor")
+        return f"{base} {s}" if s else base
+    if op == "PI" and any(k in p for k in ("sp", "kc", "ti")):
+        parts = []
+        if "sp" in p:
+            parts.append(f"SP={p['sp']}")
+        if "kc" in p:
+            parts.append(f"KC={p['kc']}")
+        if "ti" in p:
+            parts.append(f"TI={p['ti']}")
+        return " ".join(parts)
+    if op == "ATHR" and ("on" in p or "off" in p):
+        parts = []
+        if "on" in p:
+            parts.append(f"ON={p['on']}")
+        if "off" in p:
+            parts.append(f"OFF={p['off']}")
+        return " ".join(parts)
+    if op == "ACMP" and ("on" in p or "off" in p):
+        parts = []
+        if "on" in p:
+            parts.append(f"ΔON={p['on']}")
+        if "off" in p:
+            parts.append(f"ΔOFF={p['off']}")
+        return " ".join(parts)
+    if op == "AMUX":
+        vals = [str(p[f"v{i}"]) for i in range(1, 5) if f"v{i}" in p]
+        if vals:
+            return f"V={','.join(vals)}"
+    if op == "AMATH" and "formula" in p:
+        return str(p["formula"])
+    if op in ("TON", "TOF", "TONR", "TON/TOF", "TP") and "time" in p:
+        return f"T={p['time']}"
+    return ""
+
+
 def _param_badge(diagram: Diagram, blk: BlockNode) -> str:
+    p_badge = format_params_badge(blk)
+    if p_badge:
+        return p_badge[:24]
     for t in diagram.timers:
         if t.block_id and t.block_id == blk.id:
             s = _safe_scalar(t.param_time)
             return f"T={s[:12]}" if s else ""
     for c in diagram.counters:
         if c.block_id and c.block_id == blk.id:
+            if c.on_threshold not in (None, ""):
+                on_s = _safe_scalar(c.on_threshold)
+                off_s = _safe_scalar(c.off_threshold)
+                if off_s and off_s != "0" and off_s != on_s:
+                    return f"ON={on_s[:6]} OFF={off_s[:6]}"
+                return f"ON={on_s[:10]}"
             s = _safe_scalar(c.count)
             return f"C={s[:12]}" if s else ""
     for p in diagram.pids:
@@ -199,7 +265,7 @@ def _lower_kop_to_lad(diagram: Diagram) -> list[LadNetwork]:
         blk = by_id[block_id]
         if blk.opcode == "POWER_RAIL":
             return LadExpr(kind="true")
-        if blk.opcode in ("CONTACT", "NC_CONTACT"):
+        if blk.opcode in ("CONTACT", "NC_CONTACT", "ANALOG_CONTACT"):
             contact = _build_contact(blk, blk.opcode == "NC_CONTACT")
             ins = incoming.get(block_id, [])
             if not ins:
@@ -221,7 +287,7 @@ def _lower_kop_to_lad(diagram: Diagram) -> list[LadNetwork]:
 
     networks: list[LadNetwork] = []
     for blk in diagram.blocks:
-        if blk.opcode in ("POWER_RAIL", "CONTACT", "NC_CONTACT") or blk.opcode in SOURCE_ONLY_OPCODES:
+        if blk.opcode in ("POWER_RAIL", "CONTACT", "NC_CONTACT", "ANALOG_CONTACT") or blk.opcode in SOURCE_ONLY_OPCODES:
             continue
         ins = incoming.get(blk.id, [])
         is_coil = blk.opcode in COIL_OPCODES
@@ -331,7 +397,7 @@ def translate_fbd_to_lad(diagram: Diagram) -> list[LadNetwork]:
                 )
             return _build_contact(src, neg)
 
-        if op in ("AND", "AND&") and not neg:
+        if op in ("AND", "AND&", "AND_EDGE") and not neg:
             children = tuple(expr_for_edge(ie, depth + 1, next_vis) for ie in ins)
             return children[0] if len(children) == 1 else LadExpr(kind="series", children=children)
 
@@ -347,7 +413,7 @@ def translate_fbd_to_lad(diagram: Diagram) -> list[LadNetwork]:
             )
             return children[0] if len(children) == 1 else LadExpr(kind="series", children=children)
 
-        if op in ("NAND", "NAND&") and not neg:
+        if op in ("NAND", "NAND&", "NAND_EDGE") and not neg:
             children = tuple(
                 _negate_contact_or_ref(ie, by_id, expr_for_edge, depth + 1, next_vis)
                 for ie in ins
@@ -415,7 +481,7 @@ def translate_fbd_to_lad(diagram: Diagram) -> list[LadNetwork]:
                         for ie in ins
                     ),
                 )
-            elif blk.opcode in ("NAND", "NAND&"):
+            elif blk.opcode in ("NAND", "NAND&", "NAND_EDGE"):
                 primary_expr = LadExpr(
                     kind="parallel",
                     children=tuple(

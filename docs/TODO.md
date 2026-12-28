@@ -76,7 +76,7 @@ All tasks use the `L*` roadmap prefix.
 - [x] `L5.35` Zero-overlap mega-diagram FBD layout (`16384px` cap, vertical cascade de-overlap, trunk wire continuity) & split FBD Networks mode (`v0.5.15`, `0` overlaps & `0` dangling wires across `127` corpus FBD diagrams)
 - [x] `L5.36` Compact per-card layout for split FBD Networks mode (`v0.5.16`, topological column packing, `0` overlaps across `1,102` split network cards)
 - [x] `L6.0` Promote `open-loguito` to `v0.6.0` milestone release & GitHub Release
-- [ ] `L6.1` Normalize truncated opcodes (`ANALOGTRIGGE`, `WIPINGRELAYP`, `SHIFTREGISTE`, `TDFUNCTIONKE`) + decode analog block parameters (`AMPLIFIER`, `ATHR`, `ACMP`, `AMUX`, `AMATH`)
+- [x] `L6.1` Normalize truncated opcodes (`ANALOGTRIGGE`, `WIPINGRELAYP`, `TDFUNCTIONKE`, `SHIFTREGISTE`, `ANALOGMATHS`, `ASYMPULSEGEN`, `PECAND`, `PECNAND`, `ANALOG_COIL`, `ANALOG_CONTACT`) + decode `CTUD`/`AMPLIFIER`/`PI`/`ATHR`/`ACMP`/`AMUX`/`AMATH`/`.lld` timer parameters (`v0.6.1`, `100%` decoded across `134` diagrams)
 - [ ] `L6.2` Clean-room FBD/LAD -> IEC 61131-3 `ST` view & `.st` export
 
 ## Known Limitations / Backlog

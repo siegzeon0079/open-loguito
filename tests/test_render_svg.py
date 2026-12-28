@@ -484,3 +484,36 @@ def test_render_fbd_networks_svg_packs_sparse_mega_sheet_compactly() -> None:
         for j in range(i + 1, len(rects)):
             x2, y2, w2, h2 = rects[j]
             assert not (x1 < x2 + w2 and x2 < x1 + w1 and y1 < y2 + h2 and y2 < y1 + h1)
+
+
+def test_render_fbd_decoded_param_badges_no_leak_no_overlap() -> None:
+    """Decoded CTUD, AMPLIFIER, PI, and ATHR badges render cleanly with 0 JSerObject leaks or overlaps."""
+    diag = Diagram(
+        kind="fbd",
+        name="AnalogBadges",
+        blocks=[
+            BlockNode(id="B001", opcode="CTUD", name="B001", params={"on": 5, "off": 2}, position=Position(x=20, y=40)),
+            BlockNode(id="B002", opcode="AMPLIFIER", name="B002", params={"gain": 1.0, "offset": 0}, position=Position(x=240, y=40)),
+            BlockNode(id="B003", opcode="PI", name="B003", params={"sp": 42, "kc": 0.5, "ti": "10.0s"}, position=Position(x=460, y=40)),
+            BlockNode(id="B004", opcode="ATHR", name="B004", params={"on": 600, "off": 400}, position=Position(x=680, y=40)),
+        ],
+        connections=[
+            ConnectionEdge(source_block="B001", target_block="B002"),
+            ConnectionEdge(source_block="B002", target_block="B003"),
+            ConnectionEdge(source_block="B003", target_block="B004"),
+        ],
+    )
+    svg = render_fbd_svg(diag, title="AnalogBadges")
+    _assert_valid_svg(svg)
+    assert "JSerObject(" not in svg
+    assert "ON=5 OFF=2" in svg
+    assert "G=1.00 O=0" in svg
+    assert "SP=42 KC=0.5 TI=10.0s" in svg
+    assert "ON=600 OFF=400" in svg
+    assert ">C=0<" not in svg
+    rects = _extract_outer_block_rects(svg)
+    for i in range(len(rects)):
+        x1, y1, w1, h1 = rects[i]
+        for j in range(i + 1, len(rects)):
+            x2, y2, w2, h2 = rects[j]
+            assert not (x1 < x2 + w2 and x2 < x1 + w1 and y1 < y2 + h2 and y2 < y1 + h1)

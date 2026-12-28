@@ -7,7 +7,7 @@ import re
 from collections import defaultdict, deque
 from dataclasses import replace
 
-from open_zba.fbd_to_lad import LadExpr, LadNetwork, translate_fbd_to_lad
+from open_zba.fbd_to_lad import LadExpr, LadNetwork, format_params_badge, translate_fbd_to_lad
 from open_zba.model import (
     BlockNode,
     ConnectionEdge,
@@ -131,12 +131,21 @@ def _safe_scalar(val: object) -> str:
 
 
 def _block_badge(diagram: Diagram, blk: BlockNode) -> str:
+    p_badge = format_params_badge(blk)
+    if p_badge:
+        return _short(p_badge, 24)
     for t in diagram.timers:
         if t.block_id and t.block_id == blk.id:
             s = _safe_scalar(t.param_time)
             return f"T={_short(s, 10)}" if s else ""
     for c in diagram.counters:
         if c.block_id and c.block_id == blk.id:
+            if c.on_threshold not in (None, ""):
+                on_s = _safe_scalar(c.on_threshold)
+                off_s = _safe_scalar(c.off_threshold)
+                if off_s and off_s != "0" and off_s != on_s:
+                    return f"ON={_short(on_s, 6)} OFF={_short(off_s, 6)}"
+                return f"ON={_short(on_s, 10)}"
             s = _safe_scalar(c.count)
             return f"C={_short(s, 10)}" if s else ""
     for p in diagram.pids:
@@ -287,8 +296,8 @@ def _block_box_height(w: int, base_h: int, sub_label: str) -> int:
     return max(base_h, 82 if wrapped else 74)
 
 
-_SOURCE_HUB_OPCODES = frozenset({"I", "AI", "NI", "NAI", "CLOCK", "HI", "LO", "KEY"})
-_SINK_OPCODES = frozenset({"Q", "M", "AQ", "MSG"})
+_SOURCE_HUB_OPCODES = frozenset({"I", "AI", "NI", "NAI", "CLOCK", "HI", "LO", "KEY", "TD_KEY", "ANALOG_CONTACT"})
+_SINK_OPCODES = frozenset({"Q", "M", "AQ", "AM", "ANALOG_COIL", "MSG"})
 
 
 def _layout_and_draw_fbd_fragment(

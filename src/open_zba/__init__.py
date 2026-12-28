@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
-__version__ = "0.6.2"
+from open_zba.fbd_to_st import export_project_st, lower_diagram_to_st
 
-__all__ = ["__version__"]
+__version__ = "0.6.3"
+
+__all__ = ["__version__", "export_project_st", "lower_diagram_to_st"]

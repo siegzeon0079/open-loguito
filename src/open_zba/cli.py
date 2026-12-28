@@ -12,6 +12,7 @@ from pathlib import Path
 from open_zba import __version__
 from open_zba.detector import detect_bytes
 from open_zba.diagnostics import Diagnostic
+from open_zba.fbd_to_st import export_project_st
 from open_zba.limits import MAX_ZIP_DEPTH, check_zip_limits, read_zip_member_bounded
 from open_zba.model import ProjectDossier, VersionInfo
 from open_zba.parser_lma import parse_lma_bytes
@@ -62,6 +63,12 @@ def _build_parser() -> argparse.ArgumentParser:
         type=Path,
         default=None,
         help="Optional directory to write standalone SVG diagrams.",
+    )
+    report_parser.add_argument(
+        "--st-out",
+        type=Path,
+        default=None,
+        help="Optional path to write IEC 61131-3 Structured Text (.st) export.",
     )
     return parser
 
@@ -170,6 +177,10 @@ def main(argv: list[str] | None = None) -> int:
             args.svg_dir.mkdir(parents=True, exist_ok=True)
             for fname, svg_xml in render_dossier_svgs(dossier):
                 (args.svg_dir / fname).write_text(svg_xml, encoding="utf-8")
+        if args.st_out is not None:
+            args.st_out.parent.mkdir(parents=True, exist_ok=True)
+            args.st_out.write_text(export_project_st(dossier), encoding="utf-8")
+            print(f"wrote ST: {args.st_out}")
         print(f"wrote report: {args.output}")
         return 0
 

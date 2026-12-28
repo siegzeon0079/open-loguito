@@ -22,7 +22,7 @@ class _QuietHandler(http.server.SimpleHTTPRequestHandler):
 
 
 def _fetch_status(url: str) -> tuple[int, bytes]:
-    req = urllib.request.Request(url, headers={"User-Agent": "open-loguito-smoke/0.6.2"})
+    req = urllib.request.Request(url, headers={"User-Agent": "open-loguito-smoke/0.6.3"})
     with urllib.request.urlopen(req, timeout=15) as resp:
         return resp.status, resp.read()
 
@@ -48,7 +48,7 @@ def main(argv: list[str] | None = None) -> int:
     cli_bin = REPO_ROOT / ".venv" / "bin" / "open-zba"
     exe = str(cli_bin) if cli_bin.is_file() else "open-zba"
     ver = subprocess.run([exe, "--version"], capture_output=True, text=True, check=False)
-    check("CLI --version", ver.returncode == 0 and "0.6.2" in ver.stdout, ver.stdout + ver.stderr)
+    check("CLI --version", ver.returncode == 0 and "0.6.3" in ver.stdout, ver.stdout + ver.stderr)
 
     server = None
     if args.live:
@@ -62,7 +62,11 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         st, body = _fetch_status(f"{base_url}/index.html")
-        check("GET index.html", st == 200 and b"demo-select" in body, f"status={st}")
+        check(
+            "GET index.html",
+            st == 200 and b"demo-select" in body and b'value="st"' in body,
+            f"status={st}",
+        )
 
         st, body = _fetch_status(f"{base_url}/demos/manifest.json")
         check("GET demos/manifest.json", st == 200, f"status={st}")
@@ -76,6 +80,14 @@ def main(argv: list[str] | None = None) -> int:
             html_rel = d["html"]
             st, html_body = _fetch_status(f"{base_url}/{html_rel}")
             check(f"GET {html_rel}", st == 200 and b"<!DOCTYPE html>" in html_body, f"status={st}")
+            st_rel = d.get("st")
+            if st_rel:
+                st, st_body = _fetch_status(f"{base_url}/{st_rel}")
+                check(
+                    f"GET {st_rel}",
+                    st == 200 and b"open-loguito IEC 61131-3 Structured Text" in st_body,
+                    f"status={st}",
+                )
     finally:
         if server is not None:
             server.shutdown()

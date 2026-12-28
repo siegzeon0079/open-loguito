@@ -253,6 +253,31 @@ _CHECK_SCRIPT = """
         }
         nativeBtn.click();
       }
+      const stBtn = idoc.querySelector('[data-toggle-view="st"]');
+      if (!stBtn) {
+        errors.push("ST toggle missing on pump_control_fbd");
+      } else if (nativeBtn) {
+        stBtn.click();
+        const stCard = stBtn.closest(".card");
+        const stWrap = stCard && stCard.querySelector(".svg-view-st");
+        const stCode = stWrap && stWrap.querySelector("pre.code-well code");
+        const copyStBtn = stWrap && stWrap.querySelector("[data-copy-st]");
+        if (!stCard || !stCard.classList.contains("show-st") || !stCode) {
+          errors.push("ST toggle failed to switch to ST code well");
+        } else {
+          const stText = stCode.textContent || "";
+          if (!stText.includes("PROGRAM PumpControlMain")) {
+            errors.push("ST code well missing PumpControlMain program");
+          }
+          if (getComputedStyle(stWrap).display === "none") {
+            errors.push("ST code well hidden when ST view is active");
+          }
+        }
+        if (!copyStBtn || (copyStBtn.textContent || "").trim() !== "Copy ST") {
+          errors.push("Copy ST button missing in ST view");
+        }
+        nativeBtn.click();
+      }
       const wrapEl = idoc.querySelector(".svg-view-native");
       const svgEl = wrapEl && wrapEl.querySelector("svg");
       if (svgEl && wrapEl && svgEl.getBoundingClientRect().width > wrapEl.clientWidth + 2) {

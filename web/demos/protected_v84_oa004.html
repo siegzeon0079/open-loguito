@@ -21,7 +21,7 @@
   --svg-var-lbl: #1E242B;
   --svg-pin-lbl: #525D6B;
   --font-ui: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
-  --font-mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+  --font-mono: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace;
 }
 [data-theme="dark"] {
   --bg-canvas: #1C2026;
@@ -338,11 +338,19 @@ html[data-layout="compact"] .be-detail {
 }
 .be-detail.visible { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .card-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.svg-view-alt, .svg-view-nets { display: none; }
-.card.show-alt .svg-view-native, .card.show-alt .svg-view-nets { display: none; }
+.code-head {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+  padding: 8px 14px; min-height: 44px;
+  background: var(--bg-surface); border-bottom: 1px solid var(--border);
+}
+.st-wrap { background: var(--bg-elevated); }
+.svg-view-alt, .svg-view-nets, .svg-view-st { display: none; }
+.card.show-alt .svg-view-native, .card.show-alt .svg-view-nets, .card.show-alt .svg-view-st { display: none; }
 .card.show-alt .svg-view-alt { display: block; }
-.card.show-nets .svg-view-native, .card.show-nets .svg-view-alt { display: none; }
+.card.show-nets .svg-view-native, .card.show-nets .svg-view-alt, .card.show-nets .svg-view-st { display: none; }
 .card.show-nets .svg-view-nets { display: block; }
+.card.show-st .svg-view-native, .card.show-st .svg-view-alt, .card.show-st .svg-view-nets { display: none; }
+.card.show-st .svg-view-st { display: block; }
 tbody tr:hover td { background: #F7F8FA; }
 [data-theme="dark"] tbody tr:hover td { background: #333C48; }
 pre.code-well {
@@ -498,9 +506,10 @@ pre.code-well {
       nav_overview: 'Overview',
       theme: 'Toggle Theme', classic: 'Classic', compact: 'Compact',
       download_svg: 'Download SVG', save_png: 'Save PNG', copy_png: 'Copy PNG',
+      copy_st: 'Copy ST', download_st: 'Download .st',
       fit: 'Fit', zoom100: '100%', lad_not_conv: 'Native FBD only \u2014 not faithfully convertible to LAD',
       fbd_nets: 'Networks',
-      copied_png: 'Copied!', copy_blocked: 'Clipboard blocked',
+      copied_png: 'Copied!', copied_st: 'Copied!', copy_blocked: 'Clipboard blocked',
       download_csv: 'Download hardware.csv', download_json: 'Download JSON',
       kpi_format: 'Format', kpi_version: 'Version', kpi_blocks: 'Blocks',
       kpi_connections: 'Connections', kpi_comments: 'Comments', kpi_udfs: 'UDFs',
@@ -528,9 +537,10 @@ pre.code-well {
       nav_overview: 'Resumen',
       theme: 'Cambiar Tema', classic: 'Clásico', compact: 'Compacto',
       download_svg: 'Descargar SVG', fit: 'Ajustar', zoom100: '100%',
+      copy_st: 'Copiar ST', download_st: 'Descargar .st',
       fbd_nets: 'Redes',
       lad_not_conv: 'Solo FBD nativo \u2014 no convertible fielmente a LAD', save_png: 'Guardar PNG', copy_png: 'Copiar PNG',
-      copied_png: '¡Copiado!', copy_blocked: 'Portapapeles bloqueado',
+      copied_png: '¡Copiado!', copied_st: '¡Copiado!', copy_blocked: 'Portapapeles bloqueado',
       download_csv: 'Descargar hardware.csv', download_json: 'Descargar JSON',
       kpi_format: 'Formato', kpi_version: 'Versión', kpi_blocks: 'Bloques',
       kpi_connections: 'Conexiones', kpi_comments: 'Comentarios', kpi_udfs: 'UDFs',
@@ -614,7 +624,7 @@ pre.code-well {
       }
     });
   });
-  // FBD <-> Networks <-> LAD view toggle per diagram card
+  // FBD <-> Networks <-> LAD <-> ST view toggle per diagram card
   document.querySelectorAll('[data-toggle-view]').forEach(function (btn) {
     btn.addEventListener('click', function () {
       var mode = btn.getAttribute('data-toggle-view');
@@ -622,6 +632,7 @@ pre.code-well {
       if (!card) return;
       card.classList.toggle('show-alt', mode === 'alt');
       card.classList.toggle('show-nets', mode === 'nets');
+      card.classList.toggle('show-st', mode === 'st');
       card.querySelectorAll('[data-toggle-view]').forEach(function (x) {
         x.classList.toggle('active', x.getAttribute('data-toggle-view') === mode);
       });
@@ -715,6 +726,26 @@ pre.code-well {
           setTimeout(function () { btn.textContent = orig; }, 1600);
         }
       });
+    });
+  });
+  document.querySelectorAll('[data-copy-st]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var targetId = btn.getAttribute('data-copy-st');
+      var target = targetId ? document.getElementById(targetId) : null;
+      if (!target) return;
+      var text = target.textContent || '';
+      var lang = root.getAttribute('lang') || 'en';
+      var dict = i18n[lang] || i18n.en;
+      var orig = btn.textContent;
+      function finish(ok) {
+        btn.textContent = ok ? dict.copied_st : dict.copy_blocked;
+        setTimeout(function () { btn.textContent = orig; }, 1400);
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () { finish(true); }).catch(function () { finish(false); });
+      } else {
+        finish(false);
+      }
     });
   });
 })();

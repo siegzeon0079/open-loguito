@@ -4,7 +4,7 @@ Pure-Python offline inspector & ISA-101.01 visualizer for Siemens LOGO!Soft Comf
 
 English | [Español](README.es.md)
 
-[![Version](https://img.shields.io/badge/version-v0.6.2-2563EB)](https://github.com/siegzeon0079/open-loguito/releases/tag/v0.6.2)
+[![Version](https://img.shields.io/badge/version-v0.6.3-2563EB)](https://github.com/siegzeon0079/open-loguito/releases/tag/v0.6.3)
 [![Python](https://img.shields.io/badge/python-%3E%3D3.11-3776AB)](https://www.python.org/)
 [![Dependencies](https://img.shields.io/badge/dependencies-zero%20(stdlib)-16A34A)](#overview--key-features)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0F172A)](LICENSE)
@@ -20,20 +20,21 @@ English | [Español](README.es.md)
   - Real-coordinate FBD SVG layout with adaptive box widths, obstacle-free bus corridors, `96px` cut-connector stub clearance, and `16384px` mega-diagram support.
   - **Split FBD Networks Mode (`FBD | Networks | LAD`):** Automatically partitions large (`>= 40`-block) FBD sheets into compact, numbered network cards packed by topological depth.
   - **Clean-Room FBD -> IEC 61131-3 LAD Translator** and **Native KOP (`.lld`) -> IEC LAD** lowering.
-- **Interactive ISA-101.01 HTML Dossier:** 6-tab layout (`Blocks & Diagrams`, `Symbol Table`, `Cross-Reference`, `Lint`, `Hardware`, `Export`), Block Explorer, Light/Dark theme, `EN | ES` language toggle, `Classic | Compact` density with `localStorage` persistence, `Fit | 100%` zoom, and `2x` HiDPI PNG export (`Save PNG` / `Copy PNG`).
+  - **IEC 61131-3 Structured Text (`ST`):** Deterministic FBD/LAD/UDF lowering with a per-diagram `ST` view (`Copy ST` / `Download .st`) and project `.st` export (`--st-out` in CLI, `Export IEC ST (.st)` in the web shell).
+- **Interactive ISA-101.01 HTML Dossier:** 6-tab layout (`Blocks & Diagrams`, `Symbol Table`, `Cross-Reference`, `Lint`, `Hardware`, `Export`), Block Explorer, Light/Dark theme, `EN | ES` language toggle, `Classic | Compact` density with `localStorage` persistence, `FBD | Networks | LAD | ST` per-diagram toggle, `Fit | 100%` zoom, and `2x` HiDPI PNG export (`Save PNG` / `Copy PNG`).
 - **Security & Safety:** Bounded zip/zlib/JavaSer resource limits (`limits.py`), XXE/DOCTYPE XML rejection (`xml_io.py`), and mandatory credential redaction (`<set>` / `<none>` only).
 
 ---
 
 ## Supported & Protected Format Matrix
 
-| Format | Extension | Description | `v0.6.2` Status |
+| Format | Extension | Description | `v0.6.3` Status |
 | :--- | :--- | :--- | :--- |
-| **LOGO! FBD** | `.lsc` | Cleartext `0x77 0x10` (LOGO! 8.2 or earlier target) | Full FBD, Networks & IEC LAD |
-| **LOGO! KOP / LAD** | `.lld` | Cleartext `0x77 0x10` native Ladder | Full native KOP & IEC LAD |
+| **LOGO! FBD** | `.lsc` | Cleartext `0x77 0x10` (LOGO! 8.2 or earlier target) | Full FBD, Networks, IEC LAD & ST |
+| **LOGO! KOP / LAD** | `.lld` | Cleartext `0x77 0x10` native Ladder | Full native KOP, IEC LAD & ST |
 | **Protected `.lsc` / `.lld`** | `.lsc`, `.lld` | `0x77 0x71` (LOGO! 8.3 / 8.4 / 9.0+ target) | Metadata-only (`OA004`) |
-| **UDF Macro** | `.lma` | XML User-Defined Function block | Full UDF SVG, I/O & pins |
-| **Network Project** | `.lnp`, `.mnp` | ZIP container (`<Project>` XML + embedded diagrams) | Full topology + diagrams |
+| **UDF Macro** | `.lma` | XML User-Defined Function block | Full UDF SVG, I/O, pins & ST |
+| **Network Project** | `.lnp`, `.mnp` | ZIP container (`<Project>` XML + embedded diagrams) | Full topology, diagrams & ST |
 | **Bundle Archive** | `.zip` | Wrapper archive containing LOGO! files | Recursive (`MAX_ZIP_DEPTH = 3`) |
 
 > [!NOTE]
@@ -57,7 +58,7 @@ python3 -m venv .venv
 
 open-zba --version
 open-zba inspect path/to/project.lsc
-open-zba report path/to/project.lsc -o dossier.html
+open-zba report path/to/project.lsc -o dossier.html --st-out program.st
 ```
 
 ---

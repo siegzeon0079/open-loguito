@@ -4,7 +4,7 @@ Inspector offline en Python puro y visualizador ISA-101.01 para Siemens LOGO!Sof
 
 [English](README.md) | Español
 
-[![Versión](https://img.shields.io/badge/versi%C3%B3n-v0.6.2-2563EB)](https://github.com/siegzeon0079/open-loguito/releases/tag/v0.6.2)
+[![Versión](https://img.shields.io/badge/versi%C3%B3n-v0.6.3-2563EB)](https://github.com/siegzeon0079/open-loguito/releases/tag/v0.6.3)
 [![Python](https://img.shields.io/badge/python-%3E%3D3.11-3776AB)](https://www.python.org/)
 [![Dependencias](https://img.shields.io/badge/dependencias-cero%20(stdlib)-16A34A)](#descripción-y-características-principales)
 [![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-0F172A)](LICENSE)
@@ -20,20 +20,21 @@ Inspector offline en Python puro y visualizador ISA-101.01 para Siemens LOGO!Sof
   - Diseño SVG FBD con coordenadas reales, anchos de caja adaptativos, corredores de bus sin obstáculos, separación de `96px` en conectores cortados y soporte para mega-diagramas de hasta `16384px`.
   - **Modo Redes FBD Divididas (`FBD | Redes | LAD`):** Divide automáticamente hojas FBD grandes (`>= 40` bloques) en tarjetas numeradas compactas ordenadas por profundidad topológica.
   - **Traductor Clean-Room FBD -> IEC 61131-3 LAD** y reducción nativa **KOP (`.lld`) -> IEC LAD**.
-- **Dossier HTML Interactivo ISA-101.01:** Barra de 6 pestañas (`Bloques y Diagramas`, `Tabla de Símbolos`, `Referencias Cruzadas`, `Lint`, `Hardware`, `Exportar`), Explorador de Bloques, tema Claro/Oscuro, selector `EN | ES`, densidad `Clásico | Compacto` con persistencia en `localStorage`, zoom `Ajustar | 100%` y exportación PNG HiDPI `2x` (`Guardar PNG` / `Copiar PNG`).
+  - **Structured Text (`ST`) IEC 61131-3:** Reducción determinista de FBD/LAD/UDF con vista `ST` por diagrama (`Copiar ST` / `Descargar .st`) y exportación `.st` del proyecto (`--st-out` en CLI, `Exportar ST IEC (.st)` en la app web).
+- **Dossier HTML Interactivo ISA-101.01:** Barra de 6 pestañas (`Bloques y Diagramas`, `Tabla de Símbolos`, `Referencias Cruzadas`, `Lint`, `Hardware`, `Exportar`), Explorador de Bloques, tema Claro/Oscuro, selector `EN | ES`, densidad `Clásico | Compacto` con persistencia en `localStorage`, selector por diagrama `FBD | Redes | LAD | ST`, zoom `Ajustar | 100%` y exportación PNG HiDPI `2x` (`Guardar PNG` / `Copiar PNG`).
 - **Seguridad y Protección:** Límites acotados para zip/zlib/JavaSer (`limits.py`), rechazo de XML con `DOCTYPE`/XXE (`xml_io.py`) y redacción obligatoria de credenciales (`<set>` / `<none>` únicamente).
 
 ---
 
 ## Matriz de Formatos Soportados y Protegidos
 
-| Formato | Extensión | Descripción | Estado `v0.6.2` |
+| Formato | Extensión | Descripción | Estado `v0.6.3` |
 | :--- | :--- | :--- | :--- |
-| **LOGO! FBD** | `.lsc` | Texto claro `0x77 0x10` (destino LOGO! 8.2 o anterior) | FBD, Redes e IEC LAD completos |
-| **LOGO! KOP / LAD** | `.lld` | Texto claro `0x77 0x10` Escalera nativa | KOP nativo e IEC LAD completos |
+| **LOGO! FBD** | `.lsc` | Texto claro `0x77 0x10` (destino LOGO! 8.2 o anterior) | FBD, Redes, IEC LAD y ST completos |
+| **LOGO! KOP / LAD** | `.lld` | Texto claro `0x77 0x10` Escalera nativa | KOP nativo, IEC LAD y ST completos |
 | **`.lsc` / `.lld` Protegido** | `.lsc`, `.lld` | `0x77 0x71` (destino LOGO! 8.3 / 8.4 / 9.0+) | Solo metadatos (`OA004`) |
-| **Macro UDF** | `.lma` | Bloque de función definida por el usuario en XML | SVG UDF, E/S y pines completos |
-| **Proyecto de Red** | `.lnp`, `.mnp` | Contenedor ZIP (XML `<Project>` + diagramas) | Topología + diagramas completos |
+| **Macro UDF** | `.lma` | Bloque de función definida por el usuario en XML | SVG UDF, E/S, pines y ST completos |
+| **Proyecto de Red** | `.lnp`, `.mnp` | Contenedor ZIP (XML `<Project>` + diagramas) | Topología, diagramas y ST completos |
 | **Archivo Contenedor** | `.zip` | Archivo comprimido con proyectos LOGO! | Recursivo (`MAX_ZIP_DEPTH = 3`) |
 
 > [!NOTE]
@@ -57,7 +58,7 @@ python3 -m venv .venv
 
 open-zba --version
 open-zba inspect ruta/al/proyecto.lsc
-open-zba report ruta/al/proyecto.lsc -o dossier.html
+open-zba report ruta/al/proyecto.lsc -o dossier.html --st-out programa.st
 ```
 
 ---

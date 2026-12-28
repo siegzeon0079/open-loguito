@@ -5,6 +5,7 @@ from __future__ import annotations
 from open_zba.diagnostics import make_oa004
 from open_zba.model import (
     BlockNode,
+    ConnectionEdge,
     Diagram,
     MessageText,
     NetworkDevice,
@@ -130,3 +131,66 @@ def test_build_hardware_csv_contains_cpu_and_devices() -> None:
     assert "LOGO!8.3" in csv_text
     assert "NodeA" in csv_text
     assert "192.168.0.10" in csv_text
+
+
+def test_render_html_dossier_includes_st_panel_and_copy_controls() -> None:
+    diag = Diagram(
+        kind="fbd",
+        name="StPanelDemo",
+        blocks=[
+            BlockNode(id="I1", opcode="I", name="Start"),
+            BlockNode(id="Q1", opcode="Q", name="Run"),
+        ],
+        connections=[ConnectionEdge(source_block="I1", target_block="Q1")],
+    )
+    dossier = ProjectDossier(path="st_panel.lsc", format_id="lsc", diagrams=[diag])
+    doc = render_html_dossier(dossier)
+    assert 'data-toggle-view="st">ST</button>' in doc
+    assert 'class="active" data-toggle-view="native">FBD</button>' in doc
+    assert 'class="st-wrap svg-view-st"' in doc
+    assert '<pre class="code-well"><code id="st-code-1">' in doc
+    assert 'data-copy-st="st-code-1"' in doc
+    assert "Copy ST" in doc
+    assert "Download .st" in doc
+    assert "Copiar ST" in doc
+    assert "PROGRAM StPanelDemo" in doc
+    assert "Q1 := I1;" in doc
+
+
+def test_cli_report_exports_st_file(tmp_path, monkeypatch) -> None:
+    from open_zba import cli
+
+    diag = Diagram(
+        kind="fbd",
+        name="CliStDemo",
+        blocks=[
+            BlockNode(id="I1", opcode="I", name="Start"),
+            BlockNode(id="Q1", opcode="Q", name="Run"),
+        ],
+        connections=[ConnectionEdge(source_block="I1", target_block="Q1")],
+    )
+    dossier = ProjectDossier(path="cli_st_demo.lsc", format_id="lsc", diagrams=[diag])
+    src = tmp_path / "cli_st_demo.lsc"
+    src.write_text("synthetic", encoding="ascii")
+    monkeypatch.setattr(cli, "_inspect_path", lambda _path: dossier)
+
+    html_out = tmp_path / "dossier.html"
+    st_out = tmp_path / "exports" / "cli_st_demo.st"
+    code = cli.main(
+        ["report", str(src), "-o", str(html_out), "--st-out", str(st_out)]
+    )
+    assert code == 0
+    assert html_out.is_file()
+    assert st_out.is_file()
+    st_text = st_out.read_text(encoding="utf-8")
+    assert "(* File: cli_st_demo.lsc *)" in st_text
+    assert "PROGRAM CliStDemo" in st_text
+    assert "Q1 := I1;" in st_text
+
+
+def test_open_zba_exports_st_helpers() -> None:
+    import open_zba
+
+    assert open_zba.__version__ == "0.6.3"
+    assert callable(open_zba.lower_diagram_to_st)
+    assert callable(open_zba.export_project_st)

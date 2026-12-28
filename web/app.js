@@ -19,7 +19,7 @@
   let demos = [];
   let pkgHash = "dev";
   let pyodideReady = null;
-  let currentExports = null; // { name, urls?: {html,json,csv}, html?, json?, csv? }
+  let currentExports = null; // { name, urls?: {html,json,csv,st}, html?, json?, csv?, st? }
   let currentBlobUrl = null;
 
   function readPref(key, fallback) {
@@ -49,6 +49,7 @@
       demos: "Demos",
       demoPlaceholder: "Instant Demos…",
       exportPlaceholder: "Export…",
+      exportSt: "Export IEC ST (.st)",
       drop: "Drop a .lsc, .lld, .lma, .lnp, .mnp, or .zip archive here, or click to select",
       theme: "Toggle Theme",
       classic: "Classic",
@@ -65,6 +66,7 @@
       demos: "Demos",
       demoPlaceholder: "Demos rápidos…",
       exportPlaceholder: "Exportar…",
+      exportSt: "Exportar ST IEC (.st)",
       drop: "Arrastra un archivo .lsc, .lld, .lma, .lnp, .mnp o .zip aquí, o haz clic para seleccionar",
       theme: "Cambiar Tema",
       classic: "Clásico",
@@ -143,6 +145,8 @@
     document.getElementById("footer-disclaimer").textContent = t.footer;
     if (demoSel.options.length > 0) demoSel.options[0].textContent = t.demoPlaceholder;
     if (exportSel.options.length > 0) exportSel.options[0].textContent = t.exportPlaceholder;
+    const exportStOpt = document.getElementById("export-option-st");
+    if (exportStOpt) exportStOpt.textContent = t.exportSt;
     syncIframeState();
   }
 
@@ -185,7 +189,7 @@
     setStatus("");
     currentExports = {
       name: demo.id,
-      urls: { html: demo.html, json: demo.json, csv: demo.csv },
+      urls: { html: demo.html, json: demo.json, csv: demo.csv, st: demo.st },
     };
     exportSel.disabled = false;
     exportSel.value = "";
@@ -223,6 +227,8 @@
       downloadBlob(new Blob([currentExports.json], { type: "application/json;charset=utf-8" }), `${base}.json`);
     } else if (kind === "csv" && currentExports.csv) {
       downloadBlob(new Blob([currentExports.csv], { type: "text/csv;charset=utf-8" }), `${base}_hardware.csv`);
+    } else if (kind === "st" && currentExports.st) {
+      downloadBlob(new Blob([currentExports.st], { type: "text/plain;charset=utf-8" }), `${base}.st`);
     }
   });
 
@@ -282,6 +288,7 @@ if "/pkg" not in sys.path:
 import json
 from pathlib import Path
 from open_zba.cli import inspect_bytes
+from open_zba.fbd_to_st import export_project_st
 from open_zba.render_html import build_hardware_csv, render_html_dossier
 
 _raw = Path(INPUT_PATH).read_bytes()
@@ -291,6 +298,7 @@ json.dumps({
     "html": render_html_dossier(_dossier),
     "json": json.dumps(_dossier.to_dict(), indent=2),
     "csv": build_hardware_csv(_dossier),
+    "st": export_project_st(_dossier),
 })
 `);
       const res = JSON.parse(resJson);
@@ -299,6 +307,7 @@ json.dumps({
         html: res.html,
         json: res.json,
         csv: res.csv,
+        st: res.st,
       };
       demoSel.value = "";
       exportSel.disabled = false;

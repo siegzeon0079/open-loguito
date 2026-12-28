@@ -12,6 +12,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
 from open_zba.diagnostics import make_oa004
+from open_zba.fbd_to_st import export_project_st
 from open_zba.model import (
     BlockNode,
     CommentNote,
@@ -230,9 +231,11 @@ def main() -> int:
         html_path = OUT_DIR / f"{demo_id}.html"
         json_path = OUT_DIR / f"{demo_id}.json"
         csv_path = OUT_DIR / f"{demo_id}_hardware.csv"
+        st_path = OUT_DIR / f"{demo_id}.st"
         html_path.write_text(render_html_dossier(dossier), encoding="utf-8")
         json_path.write_text(json.dumps(dossier.to_dict(), indent=2), encoding="utf-8")
         csv_path.write_text(build_hardware_csv(dossier), encoding="utf-8")
+        st_path.write_text(export_project_st(dossier), encoding="utf-8")
         entries.append(
             {
                 "id": demo_id,
@@ -241,6 +244,7 @@ def main() -> int:
                 "html": f"demos/{demo_id}.html",
                 "json": f"demos/{demo_id}.json",
                 "csv": f"demos/{demo_id}_hardware.csv",
+                "st": f"demos/{demo_id}.st",
             }
         )
     manifest["demos"] = entries

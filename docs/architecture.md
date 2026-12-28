@@ -15,11 +15,13 @@
 - **`parser_lma.py`**: `.lma` UDF XML extractor.
 - **`parser_network.py`**: Bounded `.lnp`/`.mnp` network ZIP extractor skipping non-LOGO! companion entries cleanly.
 - **`render_svg.py`**: ISA-101.01 / IEC 61131-3 SVG renderers for FBD (`.lsc`), KOP/LAD (`.lld`), UDF (`.lma`), network topology (`.lnp`/`.mnp`), and `OA004` metadata-only fallback cards.
-- **`render_html.py`**: Self-contained single-file ISA-101.01 HTML dossier generator (offline-safe, Light/Dark, Classic/Compact, EN/ES, `hardware.csv` + `dossier.json` exports).
-- **`cli.py`**: `open-zba` command-line entrypoint (`--version`, `inspect <path> [--json]`, `report <path> -o <out.html> [--svg-dir <dir>]`).
+- **`fbd_to_lad.py`**: Clean-room FBD/KOP -> IEC 61131-3 LAD lowering.
+- **`fbd_to_st.py`**: Clean-room FBD/KOP/UDF -> IEC 61131-3 Structured Text lowering (`lower_diagram_to_st`, `export_project_st`) with deterministic declarations, FB instances, and natural numeric symbol sorting.
+- **`render_html.py`**: Self-contained single-file ISA-101.01 HTML dossier generator (offline-safe, Light/Dark, Classic/Compact, EN/ES, per-diagram `FBD | Networks | LAD | ST` views, `hardware.csv` + `dossier.json` exports).
+- **`cli.py`**: `open-zba` command-line entrypoint (`--version`, `inspect <path> [--json]`, `report <path> -o <out.html> [--svg-dir <dir>] [--st-out <path>]`).
 - **`web/` & `scripts/`**: Offline GitHub Pages 3-part shell (`index.html`, `styles.css`, `app.js`), 5 synthetic demos (`build_demos.py`), pure-stdlib headless Chromium CDP verifier (`visual_verify.py`), and HTTP smoke test (`smoke_test.py`).
 
-## Clean-Room Technical Notes (`v0.5.x`–`v0.6.2`)
+## Clean-Room Technical Notes (`v0.5.x`–`v0.6.3`)
 
 ### Protection Cutoff (`0x77 0x10` vs `0x77 0x71` / `OA004`)
 - Target hardware **`LOGO! 8.2` or earlier** writes cleartext `0x77 0x10` (even when saved from LOGO!Soft Comfort v9.0).
@@ -53,3 +55,4 @@
 - **Real-coordinate FBD:** Adaptive box widths (`124px` / `152px` / `180px`), true rendered box heights (`74px` / `82px`), stage X-clearance (`>= 44px`), `96px` cut-connector stub clearance, obstacle-free vertical fan-out trunks, and always-visible I/O terminal addresses (`AI1 · SENSOR`, `AQ1 · VALVE`).
 - **Compact Split FBD Networks (`FBD | Networks | LAD`):** For `>= 40`-block sheets with `>= 2` networks, `partition_fbd_networks()` cuts `is_cut=True` edges and clones source-only hubs per card, while `_pack_network_diagram_compact()` packs each card left-to-right by topological depth (`row_pitch = block_h + 24px`, `col_gap = 64px` or `96px`).
 - **IEC 61131-3 LAD Lowering:** `fbd_to_lad.py` lowers `134/134` cleartext corpus diagrams and `12/12` `.lma` UDFs cleanly.
+- **IEC 61131-3 Structured Text (`ST`) View & Export (`v0.6.3`):** `fbd_to_st.py` lowers FBD, KOP/LAD, and `.lma` UDF diagrams into deterministic ST with `PROGRAM` / `FUNCTION_BLOCK` headers, typed `VAR_INPUT` / `VAR_OUTPUT` / `VAR` sections, timer/counter/analog calls, KOP FB-instance contact references (`T1.Q`, `C2.QU`), numeric `.lma` pin default mapping, and natural numeric symbol ordering (`I1`, `I2`, … `I10`). `render_html.py` pairs every diagram card with `lower_diagram_to_st()` behind an `ST` toggle and ISA-101 `<pre><code>` code well (`Copy ST` / `Download .st`). `open-zba report --st-out <path>` and the Pyodide Export dropdown both use `export_project_st()`.

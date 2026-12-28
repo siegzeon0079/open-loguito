@@ -78,7 +78,7 @@ All tasks use the `L*` roadmap prefix.
 - [x] `L6.0` Promote `open-loguito` to `v0.6.0` milestone release & GitHub Release
 - [x] `L6.1` Normalize truncated opcodes (`ANALOGTRIGGE`, `WIPINGRELAYP`, `TDFUNCTIONKE`, `SHIFTREGISTE`, `ANALOGMATHS`, `ASYMPULSEGEN`, `PECAND`, `PECNAND`, `ANALOG_COIL`, `ANALOG_CONTACT`) + decode `CTUD`/`AMPLIFIER`/`PI`/`ATHR`/`ACMP`/`AMUX`/`AMATH`/`.lld` timer parameters (`v0.6.1`, `100%` decoded across `134` diagrams)
 - [x] `L6.2` Always-visible I/O addresses, full wired `.lma` UDF FBD/LAD rendering (`12/12`), and weekly `CLOCK` cam schedule decoding (`54/54`) (`v0.6.2`)
-- [ ] `L6.3` Clean-room FBD/LAD -> IEC 61131-3 `ST` view & `.st` export
+- [x] `L6.3` Clean-room FBD/LAD -> IEC 61131-3 `ST` view & `.st` export (`v0.6.3`)
 
 ## Known Limitations / Backlog
 - Protected `0x77 0x71` (LOGO! 8.3/8.4/9.0+) archives remain metadata-only (`OA004`) by clean-room policy.

@@ -4,6 +4,12 @@ All notable changes to `open-loguito` (`open-zba`) are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.6.3] - 2026-12-27
+### Added
+- **IEC 61131-3 Structured Text (`ST`) Lowering & Export (`L6.3`):** Added pure-stdlib `fbd_to_st.py` (`lower_diagram_to_st`, `export_project_st`) lowering FBD, KOP/LAD, and `.lma` UDF diagrams into deterministic `PROGRAM` / `FUNCTION_BLOCK` ST with typed `VAR_INPUT` / `VAR_OUTPUT` / `VAR` sections, timers, counters, analog blocks, KOP FB-instance contact resolution, numeric `.lma` pin mapping, and natural numeric symbol ordering.
+- **HTML Dossier `ST` View & Copy ST:** Every diagram card now has an `ST` toggle alongside `FBD | Networks | LAD`, rendering `lower_diagram_to_st()` inside an ISA-101 `<pre><code>` code well with `Copy ST` and `Download .st` controls (EN/ES).
+- **`.st` Export (CLI + Browser):** `open-zba report ... --st-out <path>` writes `export_project_st()` output; the Pyodide web shell Export dropdown adds `Export IEC ST (.st)` / `Exportar ST IEC (.st)` downloading `<project_stem>.st`, and all 5 demos include prebuilt `.st` artifacts.
+
 ## [0.6.2] - 2026-12-27
 ### Added & Fixed
 - **Always-Visible I/O Terminal Addresses (`L6.2`):** Named I/O and marker blocks (`I`, `Q`, `M`, `AI`, `AQ`, `AM`, `NI`, `NQ`, `NAI`, `NAQ`, `X`) now display both their physical terminal address and symbolic name (e.g., `AI1 · SENSOR`, `AQ1 · VALVE`) in FBD boxes and LAD contacts/coils.

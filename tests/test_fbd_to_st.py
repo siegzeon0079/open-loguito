@@ -1,0 +1,298 @@
+"""Synthetic clean-room tests for open_zba.fbd_to_st (IEC 61131-3 ST)."""
+
+from __future__ import annotations
+
+from open_zba.fbd_to_st import export_project_st, lower_diagram_to_st
+from open_zba.model import (
+    BlockNode,
+    ConnectionEdge,
+    Diagram,
+    ProjectDossier,
+    TimerParam,
+)
+
+
+def test_tier1_boolean_negated_edges_timer_rs_ctud() -> None:
+    diag = Diagram(
+        kind="fbd",
+        name="Tier1Demo",
+        blocks=[
+            BlockNode(id="I1", opcode="I", name="Start"),
+            BlockNode(id="I2", opcode="I", name="Stop"),
+            BlockNode(id="B001", opcode="AND", name="RunGate"),
+            BlockNode(id="T1", opcode="TON", name="RunDelay"),
+            BlockNode(id="Q1", opcode="Q", name="Motor"),
+            BlockNode(id="RS1", opcode="RS", name="Latch"),
+            BlockNode(id="Q2", opcode="Q", name="Latched"),
+            BlockNode(id="CTUD1", opcode="CTUD", name="Counter", params={"on": 5, "off": 2}),
+            BlockNode(id="Q3", opcode="Q", name="CountReached"),
+        ],
+        connections=[
+            ConnectionEdge(source_block="I1", target_block="B001"),
+            ConnectionEdge(source_block="I2", target_block="B001", negate=True),
+            ConnectionEdge(source_block="B001", target_block="T1"),
+            ConnectionEdge(source_block="T1", target_block="Q1"),
+            ConnectionEdge(source_block="I1", target_block="RS1", target_pin="S"),
+            ConnectionEdge(source_block="Q1", target_block="RS1", target_pin="R"),
+            ConnectionEdge(source_block="RS1", target_block="Q2"),
+            ConnectionEdge(source_block="I1", target_block="CTUD1", target_pin="Cnt"),
+            ConnectionEdge(source_block="I2", target_block="CTUD1", target_pin="R"),
+            ConnectionEdge(source_block="CTUD1", target_block="Q3"),
+        ],
+        timers=[TimerParam(block_id="T1", param_time="5s")],
+    )
+    st = lower_diagram_to_st(diag)
+    assert "PROGRAM Tier1Demo" in st
+    assert "VAR_INPUT" in st and "I1 : BOOL; (* Start *)" in st
+    assert "I2 : BOOL; (* Stop *)" in st
+    assert "B001 := I1 AND NOT (I2);" in st
+    assert "T1 : TON;" in st
+    assert "T1(IN := B001, PT := T#5s);" in st
+    assert "Q1 := T1.Q;" in st
+    assert "RS1 : RS;" in st
+    assert "RS1(S := I1, R1 := Q1);" in st
+    assert "Q2 := RS1.Q1;" in st
+    assert "CTUD1 : CTUD;" in st
+    assert "CTUD1(CU := I1, R := I2, PV := 5);" in st
+    assert "Q3 := CTUD1.QU;" in st
+    assert "END_PROGRAM" in st
+
+
+def test_feedback_cycle_is_deterministic_and_keeps_assignments() -> None:
+    diag = Diagram(
+        kind="fbd",
+        name="CycleDemo",
+        blocks=[
+            BlockNode(id="I1", opcode="I", name="Start"),
+            BlockNode(id="B001", opcode="AND", name="LoopA"),
+            BlockNode(id="B002", opcode="NOT", name="LoopB"),
+            BlockNode(id="Q1", opcode="Q", name="OutA"),
+            BlockNode(id="Q2", opcode="Q", name="OutB"),
+            BlockNode(id="RS1", opcode="RS", name="Latch"),
+            BlockNode(id="Q3", opcode="Q", name="LatchOut"),
+        ],
+        connections=[
+            ConnectionEdge(source_block="I1", target_block="B001"),
+            ConnectionEdge(source_block="B002", target_block="B001"),
+            ConnectionEdge(source_block="B001", target_block="B002"),
+            ConnectionEdge(source_block="B001", target_block="Q1"),
+            ConnectionEdge(source_block="B002", target_block="Q2"),
+            ConnectionEdge(source_block="I1", target_block="RS1", target_pin="S"),
+            ConnectionEdge(source_block="Q3", target_block="RS1", target_pin="R", negate=True),
+            ConnectionEdge(source_block="RS1", target_block="Q3"),
+        ],
+    )
+    first = lower_diagram_to_st(diag)
+    second = lower_diagram_to_st(diag)
+    assert first == second
+    assert "B001 := I1 AND B002;" in first
+    assert "B002 := NOT (B001);" in first
+    assert "Q1 := B001;" in first
+    assert "Q2 := B002;" in first
+    assert "Q3 := RS1.Q1;" in first
+    assert "RS1(S := I1, R1 := NOT (Q3));" in first
+    assert "END_PROGRAM" in first
+
+
+def test_tier2_analog_and_math_blocks_use_params() -> None:
+    diag = Diagram(
+        kind="fbd",
+        name="AnalogDemo",
+        blocks=[
+            BlockNode(id="AI1", opcode="AI", name="Sensor"),
+            BlockNode(
+                id="B001",
+                opcode="AMPLIFIER",
+                name="Amp",
+                params={"gain": 2.5, "offset": 1.5},
+            ),
+            BlockNode(
+                id="B002",
+                opcode="AMATH",
+                name="Math",
+                params={"formula": "v1*2", "v1": 10},
+            ),
+            BlockNode(id="AQ1", opcode="AQ", name="AnalogOut"),
+            BlockNode(
+                id="B003",
+                opcode="ATHR",
+                name="Threshold",
+                params={"on": 80, "off": 20},
+            ),
+            BlockNode(id="Q1", opcode="Q", name="AboveThreshold"),
+        ],
+        connections=[
+            ConnectionEdge(source_block="AI1", target_block="B001"),
+            ConnectionEdge(source_block="B001", target_block="B002"),
+            ConnectionEdge(source_block="B002", target_block="AQ1"),
+            ConnectionEdge(source_block="AI1", target_block="B003"),
+            ConnectionEdge(source_block="B003", target_block="Q1"),
+        ],
+    )
+    st = lower_diagram_to_st(diag)
+    assert "AI1 : INT; (* Sensor *)" in st
+    assert "B001 : INT; (* Amp; gain=2.5; offset=1.5 *)" in st
+    assert "B001 := (AI1 * 2.5) + 1.5; (* gain=2.5; offset=1.5 *)" in st
+    assert "B002 := v1*2;" in st
+    assert "formula=v1*2" in st
+    assert "AQ1 : INT; (* AnalogOut *)" in st
+    assert "B003 := (AI1 >= 80);" in st
+    assert "on=80; off=20" in st
+    assert "Q1 : BOOL; (* AboveThreshold *)" in st
+
+
+def test_tier3_clock_cams_and_unknown_opcode_fallback() -> None:
+    diag = Diagram(
+        kind="fbd",
+        name="SpecialDemo",
+        blocks=[
+            BlockNode(
+                id="CLK1",
+                opcode="CLOCK",
+                name="WeeklyShift",
+                params={
+                    "cam1": "Mo-Fr 08:00-17:00",
+                    "cam2": "Sa 09:00-12:00",
+                },
+            ),
+            BlockNode(id="I1", opcode="I", name="Enable"),
+            BlockNode(id="B001", opcode="MYSTERY", name="VendorWidget"),
+            BlockNode(id="Q1", opcode="Q", name="WidgetOut"),
+        ],
+        connections=[
+            ConnectionEdge(source_block="CLK1", target_block="B001"),
+            ConnectionEdge(source_block="I1", target_block="B001"),
+            ConnectionEdge(source_block="B001", target_block="Q1"),
+        ],
+    )
+    st = lower_diagram_to_st(diag)
+    assert "CLK1 : BOOL; (* WeeklyShift; cam1=Mo-Fr 08:00-17:00; cam2=Sa 09:00-12:00 *)" in st
+    assert "(* CLOCK CLK1: cam1=Mo-Fr 08:00-17:00; cam2=Sa 09:00-12:00 *)" in st
+    assert "B001 : MYSTERY; (* VendorWidget *)" in st
+    assert "B001(IN1 := CLK1, IN2 := I1);" in st
+    assert "Q1 := B001.Q;" in st
+    assert "JSerObject(" not in st
+
+
+def test_native_kop_rail_contacts_and_coil() -> None:
+    diag = Diagram(
+        kind="kop",
+        name="KopDemo",
+        blocks=[
+            BlockNode(id="B000", opcode="POWER_RAIL", name="L+"),
+            BlockNode(id="B001", opcode="CONTACT", name="I1"),
+            BlockNode(id="B002", opcode="NC_CONTACT", name="I2"),
+            BlockNode(id="Q1", opcode="COIL", name="Q1"),
+        ],
+        connections=[
+            ConnectionEdge(source_block="B000", target_block="B001"),
+            ConnectionEdge(source_block="B001", target_block="B002"),
+            ConnectionEdge(source_block="B002", target_block="Q1"),
+        ],
+    )
+    st = lower_diagram_to_st(diag)
+    assert "PROGRAM KopDemo" in st
+    assert "I1 : BOOL;" in st
+    assert "I2 : BOOL;" in st
+    assert "Q1 : BOOL;" in st
+    assert "Q1 := I1 AND NOT (I2);" in st
+    assert "POWER_RAIL" not in st
+    assert "END_PROGRAM" in st
+
+
+def test_lma_udf_lowers_to_function_block() -> None:
+    diag = Diagram(
+        kind="fbd",
+        name="GateUDF (v1.0 IN:2 OUT:1)",
+        blocks=[
+            BlockNode(id="IN1", opcode="UDF_IN", name="A"),
+            BlockNode(id="IN2", opcode="UDF_IN", name="B"),
+            BlockNode(id="B001", opcode="AND", name="Gate"),
+            BlockNode(id="OUT1", opcode="UDF_OUT", name="Y"),
+        ],
+        connections=[
+            ConnectionEdge(source_block="IN1", target_block="B001"),
+            ConnectionEdge(source_block="IN2", target_block="B001"),
+            ConnectionEdge(source_block="B001", target_block="OUT1"),
+        ],
+    )
+    st = lower_diagram_to_st(diag)
+    assert "FUNCTION_BLOCK GateUDF" in st
+    assert "PROGRAM" not in st
+    assert "IN1 : BOOL; (* A *)" in st
+    assert "IN2 : BOOL; (* B *)" in st
+    assert "OUT1 : BOOL; (* Y *)" in st
+    assert "B001 := IN1 AND IN2;" in st
+    assert "OUT1 := B001;" in st
+    assert "END_FUNCTION_BLOCK" in st
+
+
+def test_constants_and_empty_diagram() -> None:
+    const_diag = Diagram(
+        kind="fbd",
+        name="ConstDemo",
+        blocks=[
+            BlockNode(id="B000", opcode="HI"),
+            BlockNode(id="B001", opcode="LO"),
+            BlockNode(id="B002", opcode="OR"),
+            BlockNode(id="Q1", opcode="Q"),
+        ],
+        connections=[
+            ConnectionEdge(source_block="B000", target_block="B002"),
+            ConnectionEdge(source_block="B001", target_block="B002"),
+            ConnectionEdge(source_block="B002", target_block="Q1"),
+        ],
+    )
+    const_st = lower_diagram_to_st(const_diag)
+    assert "B002 := TRUE OR FALSE;" in const_st
+    assert "Q1 := B002;" in const_st
+
+    empty = lower_diagram_to_st(Diagram(kind="fbd", name="EmptyDemo"))
+    assert "PROGRAM EmptyDemo" in empty
+    assert "(* Empty diagram" in empty
+    assert "END_PROGRAM" in empty
+
+    unnamed = lower_diagram_to_st(Diagram())
+    assert "PROGRAM EmptyProgram" in unnamed
+    assert "END_PROGRAM" in unnamed
+
+
+def test_export_project_st_contains_headers_and_all_diagrams() -> None:
+    main_diag = Diagram(
+        kind="fbd",
+        name="MainLogic",
+        blocks=[
+            BlockNode(id="I1", opcode="I", name="Run"),
+            BlockNode(id="Q1", opcode="Q", name="Out"),
+        ],
+        connections=[ConnectionEdge(source_block="I1", target_block="Q1")],
+    )
+    udf_diag = Diagram(
+        kind="fbd",
+        name="GateUDF",
+        blocks=[
+            BlockNode(id="IN1", opcode="UDF_IN"),
+            BlockNode(id="OUT1", opcode="UDF_OUT"),
+        ],
+        connections=[ConnectionEdge(source_block="IN1", target_block="OUT1")],
+    )
+    project = ProjectDossier(
+        path="synthetic_project.lsc",
+        format_id="lsc",
+        hardware="Logo8",
+        diagrams=[main_diag, udf_diag],
+    )
+    exported = export_project_st(project)
+    assert exported == export_project_st(project)
+    assert exported.endswith("\n")
+    assert "(* File: synthetic_project.lsc *)" in exported
+    assert "(* Diagram 1 of 2: MainLogic *)" in exported
+    assert "(* Diagram 2 of 2: GateUDF *)" in exported
+    assert "PROGRAM MainLogic" in exported
+    assert "FUNCTION_BLOCK GateUDF" in exported
+    assert "Q1 := I1;" in exported
+    assert "OUT1 := IN1;" in exported
+
+    empty_project = ProjectDossier(path="empty.lnp", format_id="lnp")
+    empty_export = export_project_st(empty_project)
+    assert "(* No diagrams found in project *)" in empty_export

@@ -4,6 +4,11 @@ All notable changes to `open-loguito` (`open-zba`) are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.6.5] - 2026-12-27
+### Added & Fixed
+- **100% FBD Opcode & Parameter Coverage (`L6.5`):** Mapped all remaining `.lsc` opcodes (`FREQ`, `RAND`, `NAI`, `NI`, `ARAMP`, `NQ`, `STAIR`, `CLOCK`, `SHREG`, `DEPUTY`) and `.lma` opcodes (`44` -> `FREQ`, `16777344` -> `M`, `16777664` -> `X`), and decoded remaining parameter classes (`WipingRelayPECParameter`, `WipingRelayParameter`, `MessageParameter`, `PulseRelayParameter`, `AsymPulseGeneratorParameter`, `TriggerParameter`, `RandomParameter`, `StairsSwitchParameter`, `RampControlParameter`, `ShiftRegisterParameter`, `HoursCounterParameter`, `AstronomicalClockParameter`, `AverageValueParameter`, `MaxMinParameter`, `AnalogFilterParameter`, `StopWatchParameter`, `AnalogNetworkNodeParameter`/`NetworkNodeParameter` omitting `fIPAddress`).
+- **LAD & ST Semantic Polish:** Lowered `AND_EDGE`/`NAND_EDGE` to IEC `R_TRIG`/`F_TRIG` (`CLK`) in both LAD and ST, added `LadNetwork.primary_pin` (`IN`/`S`/`CU`/`CLK`/`EN`), rendered analog LAD operands/targets inline, suppressed 0-wire `M`/`AM` coils in LAD, deduplicated LAD contact address labels, added `KEY`/`TD_KEY`/`CKEY` to `_IO_ADDR_OPCODES`, and formatted `MSG` inline badges.
+
 ## [0.6.4] - 2026-12-27
 ### Fixed
 - **IEC 61131-3 `TIME` Literal Normalization (`fbd_to_st.py`):** Colon-formatted LOGO! timer presets (`MM:SS` / `HH:MM:SS`, including already-prefixed forms) now normalize to valid IEC `TIME` literals (`00:05` -> `T#5s`, `01:30` -> `T#1m30s`, `01:02:03` -> `T#1h2m3s`); valid unit literals (`2.0s`, `T#2.0s`, `500ms`) are preserved and non-literal references fall back safely to `T#0s`. Eliminated malformed `T#HH:MM` literals across the corpus (`0` remaining).

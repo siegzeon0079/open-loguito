@@ -443,3 +443,75 @@ def test_var_sections_use_natural_numeric_sorting() -> None:
     st = lower_diagram_to_st(diag)
     assert st.index("I1 : BOOL;") < st.index("I2 : BOOL;") < st.index("I10 : BOOL;")
     assert st.index("Q1 : BOOL;") < st.index("Q2 : BOOL;") < st.index("Q10 : BOOL;")
+
+
+def test_edge_blocks_lower_to_r_trig_f_trig_in_st() -> None:
+    """AND_EDGE / NAND_EDGE lower to R_TRIG / F_TRIG instances with CLK := ... in ST."""
+    diag = Diagram(
+        kind="fbd",
+        name="EdgeStDemo",
+        blocks=[
+            BlockNode(id="I1", opcode="I"),
+            BlockNode(id="I2", opcode="I"),
+            BlockNode(id="B001", opcode="AND_EDGE"),
+            BlockNode(id="B002", opcode="NAND_EDGE"),
+            BlockNode(id="Q1", opcode="Q"),
+            BlockNode(id="Q2", opcode="Q"),
+        ],
+        connections=[
+            ConnectionEdge(source_block="I1", target_block="B001"),
+            ConnectionEdge(source_block="I2", target_block="B001"),
+            ConnectionEdge(source_block="I1", target_block="B002"),
+            ConnectionEdge(source_block="B001", target_block="Q1"),
+            ConnectionEdge(source_block="B002", target_block="Q2"),
+        ],
+    )
+    st = lower_diagram_to_st(diag)
+    assert ": R_TRIG;" in st
+    assert ": F_TRIG;" in st
+    assert "CLK := I1 AND I2" in st
+    assert "CLK := NOT (I1)" in st
+
+
+def test_new_lsc_and_lma_opcodes_and_param_decoders() -> None:
+    """Verify new _OPCODE_MAP, _LMA_OPCODE_MAP, and _decode_block_params classes."""
+    from open_zba.javaser import JSerObject
+    from open_zba.parser_lma import _lma_block_id, _lma_opcode
+    from open_zba.parser_lsc import _OPCODE_MAP, _decode_block_params
+
+    for cls_name, expected in [
+        ("TriggerBlock", "FREQ"),
+        ("RandomBlock", "RAND"),
+        ("AnalogNetworkNodeBlock", "NAI"),
+        ("NetworkNodeBlock", "NI"),
+        ("RampControlBlock", "ARAMP"),
+        ("SOutputBlock", "NQ"),
+        ("StairsSwitchBlock", "STAIR"),
+        ("ClockBlock", "CLOCK"),
+        ("ShiftRegisterInputBlock", "SHREG"),
+        ("DeputyBlock", "DEPUTY"),
+    ]:
+        assert _OPCODE_MAP[cls_name] == expected
+
+    assert _lma_opcode("44") == "FREQ"
+    assert _lma_opcode("16777344") == "M"
+    assert _lma_opcode("16777664") == "X"
+    assert _lma_block_id("16777344", "3") == "M3"
+    assert _lma_block_id("16777664", "2") == "X2"
+
+    msg_param = JSerObject(
+        class_name="DE.siemens.ad.logo.model.MessageParameter",
+        fields={"fMsgID": 5, "fPriority": 1, "fReceipt": True},
+    )
+    net_param = JSerObject(
+        class_name="DE.siemens.ad.logo.model.NetworkNodeParameter",
+        fields={"fBlock": "NI1", "fBit": 2, "fVMAddress": 10, "fIPAddress": "192.168.0.10"},
+    )
+    msg_blk = JSerObject(class_name="DE.siemens.ad.logo.model.MessageBlock", fields={"fParameter": msg_param})
+    net_blk = JSerObject(class_name="DE.siemens.ad.logo.model.NetworkNodeBlock", fields={"fParameter": net_param})
+
+    m_out, _ = _decode_block_params(msg_blk)
+    assert m_out == {"msg": 5, "prio": 1, "ack": True}
+    n_out, _ = _decode_block_params(net_blk)
+    assert n_out == {"block": "NI1", "bit": 2, "vm_address": 10}
+    assert "192.168.0.10" not in str(n_out)

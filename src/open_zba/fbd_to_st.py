@@ -37,14 +37,12 @@ _GATE_OPCODES = frozenset(
     {
         "AND",
         "AND&",
-        "AND_EDGE",
         "OR",
         "NOR",
         "XOR",
         "NOT",
         "NAND",
         "NAND&",
-        "NAND_EDGE",
     }
 )
 _ANALOG_OPCODES = frozenset({"AMPLIFIER", "ACMP", "AMUX", "AMATH", "ATHR", "PI"})
@@ -247,6 +245,10 @@ def _opcode(block: BlockNode) -> str:
 
 def _fb_type_name(opcode: str) -> str:
     raw = (opcode or "").strip().upper()
+    if raw == "AND_EDGE":
+        return "R_TRIG"
+    if raw == "NAND_EDGE":
+        return "F_TRIG"
     if not raw:
         return "FB"
     cleaned = re.sub(r"[^A-Za-z0-9_]", "_", raw)
@@ -736,7 +738,7 @@ class _StLowerer:
         ins = self.incoming.get(block.id, [])
         in_exprs = [self._edge_expr(edge) for edge in ins]
         op = _opcode(block)
-        if op in ("AND", "AND&", "AND_EDGE"):
+        if op in ("AND", "AND&"):
             return self._and_expr(in_exprs)
         if op == "OR":
             return self._or_expr(in_exprs)
@@ -745,7 +747,7 @@ class _StLowerer:
         if op == "NOT":
             inner = in_exprs[0] if in_exprs else "FALSE"
             return f"NOT ({inner})"
-        if op in ("NAND", "NAND&", "NAND_EDGE"):
+        if op in ("NAND", "NAND&"):
             return f"NOT ({self._and_expr(in_exprs)})"
         if op == "NOR":
             return f"NOT ({self._or_expr(in_exprs)})"
@@ -801,13 +803,20 @@ class _StLowerer:
         op = _opcode(block)
         ins = self.incoming.get(block.id, [])
         args: list[tuple[str, str]] = []
-        used: set[str] = set()
-        for idx, edge in enumerate(ins):
-            pin = self._pin_for_edge(op, edge, idx)
-            if pin in used:
-                continue
-            used.add(pin)
-            args.append((pin, self._edge_expr(edge)))
+        if op == "AND_EDGE":
+            clk_expr = self._and_expr([self._edge_expr(e) for e in ins]) if ins else "FALSE"
+            args.append(("CLK", clk_expr))
+        elif op == "NAND_EDGE":
+            clk_expr = f"NOT ({self._and_expr([self._edge_expr(e) for e in ins])})" if ins else "TRUE"
+            args.append(("CLK", clk_expr))
+        else:
+            used: set[str] = set()
+            for idx, edge in enumerate(ins):
+                pin = self._pin_for_edge(op, edge, idx)
+                if pin in used:
+                    continue
+                used.add(pin)
+                args.append((pin, self._edge_expr(edge)))
 
         if op in _TIMER_OPCODES:
             if "IN" not in used:

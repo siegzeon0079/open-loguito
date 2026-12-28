@@ -218,3 +218,69 @@ def test_source_only_keys_and_analog_contact_never_coils() -> None:
     assert "KEY" not in target_ops
     assert "ANALOG_CONTACT" not in target_ops
     assert "AM" in target_ops
+
+
+def test_edge_blocks_lower_to_r_trig_and_f_trig_with_real_pins() -> None:
+    """AND_EDGE -> R_TRIG, NAND_EDGE -> F_TRIG, and FB primary_pin uses real IEC names."""
+    from open_zba.fbd_to_lad import format_params_badge
+    from open_zba.render_svg import render_lad_networks_svg
+
+    diag = Diagram(
+        kind="fbd",
+        name="EdgeAndPins",
+        blocks=[
+            BlockNode(id="I1", opcode="I", name="Start"),
+            BlockNode(id="I2", opcode="I", name="Enable"),
+            BlockNode(id="B001", opcode="AND_EDGE"),
+            BlockNode(id="B002", opcode="NAND_EDGE"),
+            BlockNode(id="B003", opcode="TON"),
+            BlockNode(id="B004", opcode="MSG", params={"msg": 1, "prio": 2, "ack": True}),
+            BlockNode(id="M1", opcode="M"),  # 0-wire M coil -> suppressed
+            BlockNode(id="Q1", opcode="Q"),
+        ],
+        connections=[
+            ConnectionEdge(source_block="I1", target_block="B001"),
+            ConnectionEdge(source_block="I2", target_block="B001"),
+            ConnectionEdge(source_block="I1", target_block="B002"),
+            ConnectionEdge(source_block="B001", target_block="B003"),
+            ConnectionEdge(source_block="B003", target_block="Q1"),
+            ConnectionEdge(source_block="B002", target_block="B004"),
+        ],
+    )
+    nets = translate_fbd_to_lad(diag)
+    by_id = {n.target_id: n for n in nets}
+    assert by_id["B001"].target_kind == "fb"
+    assert by_id["B001"].target_opcode == "R_TRIG"
+    assert by_id["B001"].primary_pin == "CLK"
+    assert by_id["B002"].target_opcode == "F_TRIG"
+    assert by_id["B002"].primary_pin == "CLK"
+    assert by_id["B003"].primary_pin == "IN"
+    assert by_id["B004"].primary_pin == "EN"
+    assert "M1" not in by_id
+    assert format_params_badge(diag.blocks[5]) == "MSG#1 P2 ACK"
+
+    svg = render_lad_networks_svg(diag)
+    assert ">CLK<" in svg
+    assert ">IN<" in svg
+    assert ">I1 · Start<" in svg
+
+
+def test_analog_inline_lad_and_key_opcodes() -> None:
+    """Analog operands/targets render inline pills and KEY/TD_KEY/CKEY keep addresses."""
+    from open_zba.render_svg import _IO_ADDR_OPCODES, render_lad_networks_svg
+
+    assert {"KEY", "TD_KEY", "CKEY"} <= _IO_ADDR_OPCODES
+    diag = Diagram(
+        kind="fbd",
+        name="AnalogInline",
+        blocks=[
+            BlockNode(id="AI1", opcode="AI", name="Temp"),
+            BlockNode(id="AQ1", opcode="AQ", name="Valve"),
+        ],
+        connections=[ConnectionEdge(source_block="AI1", target_block="AQ1")],
+    )
+    translate_fbd_to_lad(diag)
+    svg = render_lad_networks_svg(diag)
+    assert "AI1 · Temp" in svg
+    assert "AQ1" in svg
+    assert "<rect" in svg

@@ -296,9 +296,9 @@ def _block_box_height(w: int, base_h: int, sub_label: str) -> int:
     return max(base_h, 82 if wrapped else 74)
 
 
-_SOURCE_HUB_OPCODES = frozenset({"I", "AI", "NI", "NAI", "CLOCK", "HI", "LO", "KEY", "TD_KEY", "ANALOG_CONTACT", "UDF_IN"})
+_SOURCE_HUB_OPCODES = frozenset({"I", "AI", "NI", "NAI", "CLOCK", "HI", "LO", "KEY", "TD_KEY", "CKEY", "ANALOG_CONTACT", "UDF_IN"})
 _SINK_OPCODES = frozenset({"Q", "M", "AQ", "AM", "ANALOG_COIL", "MSG", "UDF_OUT"})
-_IO_ADDR_OPCODES = frozenset({"I", "Q", "M", "AI", "AQ", "AM", "NI", "NQ", "NAI", "NAQ", "X"})
+_IO_ADDR_OPCODES = frozenset({"I", "Q", "M", "AI", "AQ", "AM", "NI", "NQ", "NAI", "NAQ", "X", "KEY", "TD_KEY", "CKEY"})
 
 
 def _display_block_title(blk: BlockNode) -> str:
@@ -1381,6 +1381,18 @@ def _lad_expr_draw(expr: LadExpr | None, x: int, y: int, row_h: int, width: int 
         c = expr.contact
         want = width or 84
         cx = x + want // 2
+        if (c.opcode or "").upper() in ("AI", "NAI", "AM", "ANALOG_CONTACT"):
+            lbl = _short(c.label or c.block_id, 13)
+            out = (
+                f'<line x1="{x}" y1="{y}" x2="{cx - 28}" y2="{y}" stroke="{wire}" stroke-width="1.6"/>'
+                f'<line x1="{cx + 28}" y1="{y}" x2="{x + want}" y2="{y}" stroke="{wire}" stroke-width="1.6"/>'
+                f'<rect x="{cx - 28}" y="{y - 11}" width="56" height="22" rx="4" '
+                f'fill="var(--svg-box-hdr, #E8EDF3)" stroke="{ink}" stroke-width="1.4"/>'
+                f'<text x="{cx}" y="{y + 4}" text-anchor="middle" font-family="{_esc(_MONO)}" '
+                f'font-size="9.5" font-weight="600" fill="var(--svg-var-lbl, #1E242B)">'
+                f'<title>{_esc(c.block_id)} ({_esc(c.opcode)}) {_esc(c.label)}</title>{_esc(lbl)}</text>'
+            )
+            return out, want
         out = (
             f'<line x1="{x}" y1="{y}" x2="{cx - 12}" y2="{y}" stroke="{wire}" stroke-width="1.6"/>'
             f'<line x1="{cx + 12}" y1="{y}" x2="{x + want}" y2="{y}" stroke="{wire}" stroke-width="1.6"/>'
@@ -1396,7 +1408,7 @@ def _lad_expr_draw(expr: LadExpr | None, x: int, y: int, row_h: int, width: int 
             f'font-size="10" font-weight="600" fill="var(--svg-var-lbl, #1E242B)">'
             f'<title>{_esc(c.block_id)} ({_esc(c.opcode)}) {_esc(c.label)}</title>{_esc(lbl)}</text>'
         )
-        if c.label and c.label != c.block_id:
+        if c.label and c.label != c.block_id and c.block_id not in c.label:
             out += (
                 f'<text x="{cx}" y="{y + 23}" text-anchor="middle" font-family="{_esc(_MONO)}" '
                 f'font-size="9" fill="var(--svg-pin-lbl, #525D6B)">{_esc(_short(c.block_id, 12))}</text>'
@@ -1511,19 +1523,32 @@ def render_lad_networks_svg(
             coil_x = right_rail - 76
             svg, used = _lad_expr_draw(net.expr, left_rail, primary_y, row_h, None)
             parts.append(svg)
-            parts.append(
-                f'<line x1="{left_rail + used}" y1="{primary_y}" x2="{coil_x - 16}" y2="{primary_y}" '
-                f'stroke="{wire}" stroke-width="1.6"/>'
-                f'<line x1="{coil_x + 16}" y1="{primary_y}" x2="{right_rail}" y2="{primary_y}" '
-                f'stroke="{wire}" stroke-width="1.6"/>'
-                f'<path d="M {coil_x - 8} {primary_y - 13} Q {coil_x - 20} {primary_y} {coil_x - 8} {primary_y + 13}" '
-                f'fill="none" stroke="{ink}" stroke-width="2"/>'
-                f'<path d="M {coil_x + 8} {primary_y - 13} Q {coil_x + 20} {primary_y} {coil_x + 8} {primary_y + 13}" '
-                f'fill="none" stroke="{ink}" stroke-width="2"/>'
-                f'<text x="{coil_x}" y="{primary_y - 18}" text-anchor="middle" font-family="{_esc(_MONO)}" '
-                f'font-size="10.5" font-weight="700" fill="var(--svg-var-lbl, #1E242B)">'
-                f'{_esc(_short(net.target_id, 14))}</text>'
-            )
+            if (net.target_opcode or "").upper() in ("AQ", "NAQ", "AM", "ANALOG_COIL"):
+                parts.append(
+                    f'<line x1="{left_rail + used}" y1="{primary_y}" x2="{coil_x - 32}" y2="{primary_y}" '
+                    f'stroke="{wire}" stroke-width="1.6"/>'
+                    f'<line x1="{coil_x + 32}" y1="{primary_y}" x2="{right_rail}" y2="{primary_y}" '
+                    f'stroke="{wire}" stroke-width="1.6"/>'
+                    f'<rect x="{coil_x - 32}" y="{primary_y - 11}" width="64" height="22" rx="4" '
+                    f'fill="var(--svg-box-hdr, #E8EDF3)" stroke="{ink}" stroke-width="1.4"/>'
+                    f'<text x="{coil_x}" y="{primary_y + 4}" text-anchor="middle" font-family="{_esc(_MONO)}" '
+                    f'font-size="10" font-weight="700" fill="var(--svg-var-lbl, #1E242B)">'
+                    f'{_esc(_short(net.target_id, 12))}</text>'
+                )
+            else:
+                parts.append(
+                    f'<line x1="{left_rail + used}" y1="{primary_y}" x2="{coil_x - 16}" y2="{primary_y}" '
+                    f'stroke="{wire}" stroke-width="1.6"/>'
+                    f'<line x1="{coil_x + 16}" y1="{primary_y}" x2="{right_rail}" y2="{primary_y}" '
+                    f'stroke="{wire}" stroke-width="1.6"/>'
+                    f'<path d="M {coil_x - 8} {primary_y - 13} Q {coil_x - 20} {primary_y} {coil_x - 8} {primary_y + 13}" '
+                    f'fill="none" stroke="{ink}" stroke-width="2"/>'
+                    f'<path d="M {coil_x + 8} {primary_y - 13} Q {coil_x + 20} {primary_y} {coil_x + 8} {primary_y + 13}" '
+                    f'fill="none" stroke="{ink}" stroke-width="2"/>'
+                    f'<text x="{coil_x}" y="{primary_y - 18}" text-anchor="middle" font-family="{_esc(_MONO)}" '
+                    f'font-size="10.5" font-weight="700" fill="var(--svg-var-lbl, #1E242B)">'
+                    f'{_esc(_short(net.target_id, 14))}</text>'
+                )
             if net.target_name and net.target_name != net.target_id:
                 parts.append(
                     f'<text x="{coil_x}" y="{primary_y + 26}" text-anchor="middle" font-family="{_esc(_MONO)}" '
@@ -1534,7 +1559,7 @@ def render_lad_networks_svg(
             # IEC 61131-3 function block box on the right with named input pins
             fb_w = 136
             fb_x = right_rail - fb_w - 28
-            pins = [("EN", net.expr), *list(net.extra_pins[:4])]
+            pins = [(net.primary_pin or "EN", net.expr), *list(net.extra_pins[:4])]
             fb_h = max(48, len(pins) * 28 + 26)
             fb_y = net_top + 14
             # Draw box header + body

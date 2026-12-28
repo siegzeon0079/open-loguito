@@ -111,6 +111,16 @@ _OPCODE_MAP: dict[str, str] = {
     "CoilBlock": "COIL",
     "AnalogCoilBlock": "ANALOG_COIL",
     "AnalogContactBlock": "ANALOG_CONTACT",
+    "TriggerBlock": "FREQ",
+    "RandomBlock": "RAND",
+    "AnalogNetworkNodeBlock": "NAI",
+    "NetworkNodeBlock": "NI",
+    "RampControlBlock": "ARAMP",
+    "SOutputBlock": "NQ",
+    "StairsSwitchBlock": "STAIR",
+    "ClockBlock": "CLOCK",
+    "ShiftRegisterInputBlock": "SHREG",
+    "DeputyBlock": "DEPUTY",
 }
 
 _TRUNC_ALIAS: dict[str, str] = {
@@ -364,6 +374,137 @@ def _decode_block_params(fblock: JSerObject) -> tuple[dict[str, Any], JSerObject
             tp = format_timer_preset(t_obj.fields.get("fParamTime"))
             if tp:
                 out["time"] = tp
+    elif sname == "WipingRelayPECParameter":
+        for src_key, dst_key in (("fTimer", "time"), ("fBreakTimer", "break_time")):
+            t_obj = param.fields.get(src_key)
+            if isinstance(t_obj, JSerObject):
+                tp = format_timer_preset(t_obj.fields.get("fParamTime"))
+                if tp:
+                    out[dst_key] = tp
+        cyc = _unwrap_int_or_ref(param.fields.get("fCycles"))
+        if cyc is None:
+            cyc = _unwrap_int_or_ref(param.fields.get("fNumberOfCycles"))
+        if cyc is not None:
+            out["cycles"] = cyc
+    elif sname == "WipingRelayParameter":
+        t_obj = param.fields.get("fTimer")
+        if isinstance(t_obj, JSerObject):
+            tp = format_timer_preset(t_obj.fields.get("fParamTime"))
+            if tp:
+                out["time"] = tp
+    elif sname == "MessageParameter":
+        msg_id = _unwrap_int_or_ref(param.fields.get("fMsgID"))
+        if msg_id is None:
+            msg_id = _unwrap_int_or_ref(param.fields.get("fMessageID"))
+        if msg_id is not None:
+            out["msg"] = int(msg_id)
+        prio = _unwrap_int_or_ref(param.fields.get("fPriority"))
+        if prio is not None:
+            out["prio"] = int(prio)
+        ack = param.fields.get("fReceipt")
+        if isinstance(ack, bool):
+            out["ack"] = ack
+    elif sname == "PulseRelayParameter":
+        pref = _as_str(param.fields.get("fPreference"))
+        if pref:
+            out["pref"] = pref
+        elif isinstance(param.fields.get("fPreference"), int) and not isinstance(param.fields.get("fPreference"), bool):
+            out["pref"] = param.fields["fPreference"]
+    elif sname in ("AsymPulseGeneratorParameter", "RandomParameter"):
+        for src_key, dst_key in (("fHighTime", "h_time"), ("fLowTime", "l_time")):
+            t_obj = param.fields.get(src_key)
+            if isinstance(t_obj, JSerObject):
+                tp = format_timer_preset(t_obj.fields.get("fParamTime"))
+                if tp:
+                    out[dst_key] = tp
+            elif t_obj is not None:
+                tp = format_timer_preset(t_obj)
+                if tp:
+                    out[dst_key] = tp
+    elif sname == "TriggerParameter":
+        on_v = _unwrap_int_or_ref(param.fields.get("fOn"))
+        off_v = _unwrap_int_or_ref(param.fields.get("fOff"))
+        if on_v is not None:
+            out["on"] = on_v
+        if off_v is not None:
+            out["off"] = off_v
+        t_obj = param.fields.get("fTimer")
+        if isinstance(t_obj, JSerObject):
+            tp = format_timer_preset(t_obj.fields.get("fParamTime"))
+            if tp:
+                out["time"] = tp
+    elif sname == "StairsSwitchParameter":
+        for src_key, dst_key in (("fTimer", "time"), ("fWarnAt", "warn_at"), ("fWarnTime", "warn_time")):
+            t_obj = param.fields.get(src_key)
+            if isinstance(t_obj, JSerObject):
+                tp = format_timer_preset(t_obj.fields.get("fParamTime"))
+                if tp:
+                    out[dst_key] = tp
+    elif sname == "RampControlParameter":
+        for src_key, dst_key in (
+            ("fMax", "max"),
+            ("fLevel1", "r1"),
+            ("fLevel2", "r2"),
+            ("fRate", "rate"),
+            ("fOffset", "offset"),
+        ):
+            vv = _unwrap_int_or_ref(param.fields.get(src_key))
+            if vv is not None:
+                out[dst_key] = vv
+        t_obj = param.fields.get("fTimer")
+        if isinstance(t_obj, JSerObject):
+            tp = format_timer_preset(t_obj.fields.get("fParamTime"))
+            if tp:
+                out["time"] = tp
+        out.update(_extract_measurement_params(param.fields.get("fMeasurement")))
+    elif sname == "ShiftRegisterParameter":
+        bit_v = _unwrap_int_or_ref(param.fields.get("fStartBit"))
+        if bit_v is None:
+            bit_v = _unwrap_int_or_ref(param.fields.get("fBit"))
+        if bit_v is not None:
+            out["bit"] = int(bit_v)
+    elif sname == "HoursCounterParameter":
+        for src_key, dst_key in (("fMaintenance", "maint"), ("fOperating", "operating"), ("fStart", "start")):
+            vv = _unwrap_int_or_ref(param.fields.get(src_key))
+            if vv is not None:
+                out[dst_key] = vv
+    elif sname == "AstronomicalClockParameter":
+        tz = _as_str(param.fields.get("fTimeZone"))
+        if tz:
+            out["tz"] = tz
+        for src_key, dst_key in (("fSunrise", "sunrise"), ("fSunset", "sunset")):
+            vv = _unwrap_int_or_ref(param.fields.get(src_key))
+            if vv is not None:
+                out[dst_key] = vv
+    elif sname in ("AverageValueParameter", "AnalogFilterParameter"):
+        smp = _unwrap_int_or_ref(param.fields.get("fSamples"))
+        if smp is None:
+            smp = _unwrap_int_or_ref(param.fields.get("fSampleCount"))
+        if smp is not None:
+            out["samples"] = int(smp)
+    elif sname == "MaxMinParameter":
+        mode = _as_str(param.fields.get("fMode"))
+        if mode:
+            out["mode"] = mode
+        elif isinstance(param.fields.get("fMode"), int) and not isinstance(param.fields.get("fMode"), bool):
+            out["mode"] = param.fields["fMode"]
+    elif sname == "StopWatchParameter":
+        tb = _as_str(param.fields.get("fTimebase"))
+        if tb:
+            out["timebase"] = tb
+        elif isinstance(param.fields.get("fTimebase"), int) and not isinstance(param.fields.get("fTimebase"), bool):
+            out["timebase"] = param.fields["fTimebase"]
+    elif sname in ("AnalogNetworkNodeParameter", "NetworkNodeParameter"):
+        # Omit fIPAddress for privacy; extract only block/bit/vm_address.
+        blk_v = _as_str(param.fields.get("fBlock")) or _unwrap_int_or_ref(param.fields.get("fBlock"))
+        if blk_v is not None and blk_v != "":
+            out["block"] = blk_v
+        bit_v = _unwrap_int_or_ref(param.fields.get("fBit"))
+        if bit_v is not None:
+            out["bit"] = int(bit_v)
+        vm_v = _unwrap_int_or_ref(param.fields.get("fVMAddress"))
+        if vm_v is not None:
+            out["vm_address"] = int(vm_v)
     return out, param
 
 

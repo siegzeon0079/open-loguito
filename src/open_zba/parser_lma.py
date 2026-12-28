@@ -30,8 +30,11 @@ _LMA_OPCODE_MAP: dict[str, str] = {
     "37": "RS",
     "38": "PULSE",
     "43": "CTUD",
+    "44": "FREQ",
     "16777216": "UDF_IN",
     "16777280": "UDF_OUT",
+    "16777344": "M",
+    "16777664": "X",
 }
 
 
@@ -48,6 +51,10 @@ def _lma_block_id(raw_opcode: str, block_number: str) -> str:
         return f"IN{block_number}"
     if raw_opcode == "16777280":
         return f"OUT{block_number}"
+    if raw_opcode == "16777344":
+        return f"M{block_number}"
+    if raw_opcode == "16777664":
+        return f"X{block_number}"
     if block_number.isdigit():
         num = int(block_number)
         return f"B{num:03d}" if num < 1000 else f"B{num}"

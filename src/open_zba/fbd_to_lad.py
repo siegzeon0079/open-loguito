@@ -33,7 +33,7 @@ KOP_OPCODES: frozenset[str] = frozenset(
 )
 
 PURE_GATE_OPCODES: frozenset[str] = frozenset(
-    {"AND", "AND&", "AND_EDGE", "OR", "NOT", "NOR", "NAND", "NAND&", "NAND_EDGE"}
+    {"AND", "AND&", "OR", "NOT", "NOR", "NAND", "NAND&"}
 )
 
 MAX_INLINE_DEPTH = 3
@@ -72,6 +72,7 @@ class LadNetwork:
     param_badge: str = ""
     expr: LadExpr | None = None
     extra_pins: tuple[tuple[str, LadExpr], ...] = field(default_factory=tuple)
+    primary_pin: str = "EN"
 
 
 def _safe_scalar(val: object) -> str:
@@ -128,6 +129,15 @@ def format_params_badge(blk: BlockNode) -> str:
         return str(p["formula"])
     if op in ("TON", "TOF", "TONR", "TON/TOF", "TP") and "time" in p:
         return f"T={p['time']}"
+    if op == "MSG" and any(k in p for k in ("msg", "prio", "ack")):
+        parts = []
+        if "msg" in p:
+            parts.append(f"MSG#{p['msg']}")
+        if "prio" in p:
+            parts.append(f"P{p['prio']}")
+        if p.get("ack") is True:
+            parts.append("ACK")
+        return " ".join(parts)
     if op == "CLOCK":
         cams = [str(v) for k, v in p.items() if k.startswith("cam") and v]
         if cams:
@@ -165,7 +175,7 @@ def _param_badge(diagram: Diagram, blk: BlockNode) -> str:
 
 
 _IO_ADDR_OPCODES: frozenset[str] = frozenset(
-    {"I", "Q", "M", "AI", "AQ", "AM", "NI", "NQ", "NAI", "NAQ", "X"}
+    {"I", "Q", "M", "AI", "AQ", "AM", "NI", "NQ", "NAI", "NAQ", "X", "KEY", "TD_KEY", "CKEY"}
 )
 
 
@@ -223,6 +233,19 @@ def _topo_order(blocks: list[BlockNode], edges: list[ConnectionEdge]) -> list[Bl
         if b.id not in visited:
             ordered_ids.append(b.id)
     return [by_id[bid] for bid in ordered_ids]
+
+
+def _primary_pin_name(opcode: str) -> str:
+    op = (opcode or "").upper()
+    if op in ("TON", "TOF", "TON/TOF", "TONR", "TP", "WIPE", "STAIR", "APULSE", "SPULSE"):
+        return "IN"
+    if op in ("RS", "PULSE"):
+        return "S"
+    if op in ("CTU", "CTUD"):
+        return "CU"
+    if op in ("R_TRIG", "F_TRIG", "AND_EDGE", "NAND_EDGE"):
+        return "CLK"
+    return "EN"
 
 
 def _pin_display_name(opcode: str, raw_pin: str, idx: int) -> str:
@@ -469,14 +492,47 @@ def translate_fbd_to_lad(diagram: Diagram) -> list[LadNetwork]:
         if not ins and blk.opcode not in COIL_OPCODES:
             # Skip disconnected non-coil internal nodes
             continue
+        if not ins and blk.opcode in ("M", "AM"):
+            # Suppress 0-wire M/AM coils in LAD (matching ST)
+            continue
 
-        is_coil = blk.opcode in COIL_OPCODES or blk.opcode in PURE_GATE_OPCODES or blk.opcode == "XOR"
-        target_kind = "coil" if is_coil else "fb"
+        op_upper = (blk.opcode or "").upper()
+        if op_upper in ("AND_EDGE", "NAND_EDGE"):
+            target_opcode = "R_TRIG" if op_upper == "AND_EDGE" else "F_TRIG"
+            target_kind = "fb"
+            is_coil = False
+        else:
+            target_opcode = blk.opcode or "BLK"
+            is_coil = blk.opcode in COIL_OPCODES or blk.opcode in PURE_GATE_OPCODES or blk.opcode == "XOR"
+            target_kind = "coil" if is_coil else "fb"
         badge = _param_badge(diagram, blk)
 
         if not ins:
             primary_expr: LadExpr | None = LadExpr(kind="true")
             extra_pins: tuple[tuple[str, LadExpr], ...] = ()
+        elif op_upper == "AND_EDGE":
+            primary_expr = (
+                expr_for_edge(ins[0], 0, frozenset({blk.id}))
+                if len(ins) == 1
+                else LadExpr(
+                    kind="series",
+                    children=tuple(expr_for_edge(ie, 0, frozenset({blk.id})) for ie in ins),
+                )
+            )
+            extra_pins = ()
+        elif op_upper == "NAND_EDGE":
+            primary_expr = (
+                _negate_contact_or_ref(ins[0], by_id, expr_for_edge, 0, frozenset({blk.id}))
+                if len(ins) == 1
+                else LadExpr(
+                    kind="parallel",
+                    children=tuple(
+                        _negate_contact_or_ref(ie, by_id, expr_for_edge, 0, frozenset({blk.id}))
+                        for ie in ins
+                    ),
+                )
+            )
+            extra_pins = ()
         elif is_coil:
             if len(ins) == 1:
                 primary_expr = expr_for_edge(ins[0], 0, frozenset({blk.id}))
@@ -523,13 +579,14 @@ def translate_fbd_to_lad(diagram: Diagram) -> list[LadNetwork]:
                 number=len(networks) + 1,
                 title=title,
                 target_id=blk.id,
-                target_opcode=blk.opcode or "BLK",
+                target_opcode=target_opcode,
                 target_name=blk.name,
                 target_comment=blk.comment,
                 target_kind=target_kind,
                 param_badge=badge,
                 expr=primary_expr,
                 extra_pins=extra_pins,
+                primary_pin=_primary_pin_name(target_opcode),
             )
         )
 

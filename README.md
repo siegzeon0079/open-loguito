@@ -4,7 +4,7 @@ Pure-Python offline inspector & ISA-101.01 visualizer for Siemens LOGO!Soft Comf
 
 English | [Español](README.es.md)
 
-[![Version](https://img.shields.io/badge/version-v0.6.4-2563EB)](https://github.com/siegzeon0079/open-loguito/releases/tag/v0.6.4)
+[![Version](https://img.shields.io/badge/version-v0.6.5-2563EB)](https://github.com/siegzeon0079/open-loguito/releases/tag/v0.6.5)
 [![Python](https://img.shields.io/badge/python-%3E%3D3.11-3776AB)](https://www.python.org/)
 [![Dependencies](https://img.shields.io/badge/dependencies-zero%20(stdlib)-16A34A)](#overview--key-features)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0F172A)](LICENSE)
@@ -28,7 +28,7 @@ English | [Español](README.es.md)
 
 ## Supported & Protected Format Matrix
 
-| Format | Extension | Description | `v0.6.4` Status |
+| Format | Extension | Description | `v0.6.5` Status |
 | :--- | :--- | :--- | :--- |
 | **LOGO! FBD** | `.lsc` | Cleartext `0x77 0x10` (LOGO! 8.2 or earlier target) | Full FBD, Networks, IEC LAD & ST |
 | **LOGO! KOP / LAD** | `.lld` | Cleartext `0x77 0x10` native Ladder | Full native KOP, IEC LAD & ST |

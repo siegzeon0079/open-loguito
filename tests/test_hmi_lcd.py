@@ -1,9 +1,20 @@
 """Tests for LOGO! LCD/TDE HMI rendering."""
 
 from open_zba.javaser import JSerObject
-from open_zba.model import BlockNode, Diagram, MessageText, ProjectDossier
-from open_zba.parser_lsc import _decode_message_lines, compute_io_summary
-from open_zba.render_hmi import detect_backlight_flags, render_hmi_panel_html
+from open_zba.model import (
+    BlockNode,
+    ConnectionEdge,
+    Diagram,
+    MessageText,
+    ProjectDossier,
+    VersionInfo,
+)
+from open_zba.parser_lsc import _decode_message_lines, _record_param, compute_io_summary
+from open_zba.render_hmi import (
+    _trace_screen_backlight,
+    detect_backlight_flags,
+    render_hmi_panel_html,
+)
 from open_zba.render_html import render_html_dossier
 
 
@@ -98,3 +109,58 @@ def test_real_dynamic_ref_fallback_and_screen_metadata_data():
     assert 'select class="hmi-screen"' in panel
     assert 'addEventListener("change"' in panel
     assert "BM+TDE" in panel
+
+
+def test_legacy_message_lines_and_v7_geometry():
+    block = JSerObject(
+        class_name="DE.siemens.ad.logo.model.MessageBlock",
+        fields={"fBlockNumber": 32, "fBlockNumberPrefix": ""},
+    )
+    param = JSerObject(
+        class_name="DE.siemens.ad.logo.model.MessageParameter",
+        fields={
+            "fBlock": block,
+            "fMessageRTFs": [None],
+            "fMsgNumber": 7,
+            "fPriority": JSerObject(class_name="java.lang.Integer", fields={"value": 1}),
+            "fReceipt": True,
+            "fDefaultCharSetID": 0,
+            "fMessage": [
+                JSerObject(class_name="DE.siemens.ad.logo.util.MessageLine", fields={"fLineNumber": 0, "fText": "\x00\x00\x00"}),
+                JSerObject(class_name="DE.siemens.ad.logo.util.MessageLine", fields={"fLineNumber": 1, "fText": "\x00\x00\x00"}),
+                JSerObject(class_name="DE.siemens.ad.logo.util.MessageLine", fields={"fLineNumber": 2, "fText": "STAR MODE\x00"}),
+                JSerObject(class_name="DE.siemens.ad.logo.util.MessageLine", fields={"fLineNumber": 3, "fText": "MOTOR\x00"}),
+            ],
+        },
+    )
+    diagram = Diagram()
+    _record_param(param, "", diagram)
+    assert len(diagram.messages) == 1
+    assert diagram.messages[0].lines == ["", "", "STAR MODE", "MOTOR"]
+    dossier = ProjectDossier(path="synthetic", format_id="lld", hardware="Unknown", version=VersionInfo(major=7), diagrams=[diagram])
+    panel = render_hmi_panel_html(dossier)
+    assert "4×12" in panel
+
+
+def test_backlight_trace_and_clickable_tints():
+    red = _dossier("0BA8", blocks=[BlockNode(id="MSG"), BlockNode(id="M29")])
+    red.diagrams[0].connections = [ConnectionEdge(source_block="MSG", target_block="M29")]
+    assert _trace_screen_backlight(red, "MSG") == "red"
+
+    amber = _dossier("0BA8", blocks=[BlockNode(id="MSG"), BlockNode(id="M28")])
+    amber.diagrams[0].connections = [ConnectionEdge(source_block="MSG", target_block="M28")]
+    assert _trace_screen_backlight(amber, "MSG") == "amber"
+
+    white = _dossier("0BA8", blocks=[BlockNode(id="MSG"), BlockNode(id="M25")])
+    white.diagrams[0].connections = [ConnectionEdge(source_block="MSG", target_block="M25")]
+    assert _trace_screen_backlight(white, "MSG") == "white"
+
+    dark = _dossier("LOGO! 9.1", blocks=[BlockNode(id="MSG"), BlockNode(id="M25")])
+    dark.diagrams[0].connections = [ConnectionEdge(source_block="MSG", target_block="M25")]
+    assert _trace_screen_backlight(dark, "MSG") == "dark-green"
+
+    panel = render_hmi_panel_html(
+        _dossier("0BA8", [MessageText(block_id="MSG", lines=["TEST"])], [BlockNode(id="MSG"), BlockNode(id="M25")])
+    )
+    assert "data-hmi-tint=" in panel
+    assert "data-hmi-meta=" in panel

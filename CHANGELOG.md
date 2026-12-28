@@ -4,6 +4,10 @@ All notable changes to `open-loguito` (`open-zba`) are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.7.4] - 2026-12-27
+### Added
+- **Legacy MessageLine 4x12 Decoding & Dynamic LCD Backlights (`L7.2.3`):** Added legacy message extraction, per-screen backlight tracing, and clickable LCD tint previews.
+
 ## [0.7.3] - 2026-12-27
 ### Added
 - **Real Message Dynamic References & FBD De-Overlap (`L7.2.2`):** Added control-code reference resolution and actual-size FBD SVG de-overlap padding.

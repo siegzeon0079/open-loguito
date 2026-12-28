@@ -887,6 +887,73 @@ def _record_param(param: Any, block_id: str, diagram: Diagram) -> None:
                 decimal_place=param.fields.get("fDecimalPlace"),
             )
         )
+    elif sname == "MessageParameter":
+        rtf_entries = param.fields.get("fMessageRTFs")
+        has_structured_text = isinstance(rtf_entries, list) and any(
+            isinstance(entry, JSerObject) for entry in rtf_entries
+        )
+        if not has_structured_text:
+            raw_lines = param.fields.get("fMessage")
+            if isinstance(raw_lines, list):
+                rows: dict[int, str] = {}
+                for line in raw_lines:
+                    if not isinstance(line, JSerObject) or _short_class(line.class_name) != "MessageLine":
+                        continue
+                    text = line.fields.get("fText")
+                    if not isinstance(text, str):
+                        continue
+                    text = text.rstrip("\x00")
+                    try:
+                        line_number = int(line.fields.get("fLineNumber"))
+                    except (TypeError, ValueError):
+                        line_number = len(rows)
+                    if 0 <= line_number < 4:
+                        block_param = line.fields.get("fBlockParameter")
+                        if isinstance(block_param, JSerObject):
+                            ref_block = block_param.fields.get("fBlock")
+                            ref_id = _format_block_id(ref_block) if isinstance(ref_block, JSerObject) else ""
+                            param_name = _as_str(
+                                block_param.fields.get("fParameterItemIdentifier")
+                                or block_param.fields.get("fParameterName")
+                                or block_param.fields.get("fName")
+                                or ""
+                            )
+                            tag = f"[{ref_id or 'PARAM'}{'.' + param_name if param_name else ''}]"
+                            position = line.fields.get("fParameterPosition")
+                            try:
+                                pos = max(0, min(len(text), int(position)))
+                            except (TypeError, ValueError):
+                                pos = len(text)
+                            text = text[:pos] + tag + text[pos:]
+                        rows[line_number] = text
+                if rows and any(text.strip() for text in rows.values()):
+                    normalized = [rows.get(index, "") for index in range(4)]
+                    if not any(normalized):
+                        normalized = []
+                    parent_block = param.fields.get("fBlock")
+                    owning_id = _format_block_id(parent_block) if isinstance(parent_block, JSerObject) else block_id
+                    existing = {
+                        (message.block_id, tuple(message.lines), message.text_id)
+                        for message in diagram.messages
+                    }
+                    text_id = _unwrap_int_or_ref(param.fields.get("fMsgNumber"))
+                    key = (owning_id or "", tuple(normalized), text_id)
+                    if key not in existing:
+                        priority = _unwrap_int_or_ref(param.fields.get("fPriority"))
+                        ack = param.fields.get("fReceipt")
+                        char_set = param.fields.get("fDefaultCharSetID")
+                        diagram.messages.append(
+                            MessageText(
+                                block_id=owning_id or "",
+                                text_id=text_id,
+                                char_set=char_set,
+                                show_dest="BM",
+                                priority=priority,
+                                ack=ack,
+                                lines=normalized,
+                                message_line_rtf="\n".join(normalized),
+                            )
+                        )
     elif sname == "MessageParameter$MessageText":
         owner = param.fields.get("fOwner")
         owner_fields = owner.fields if isinstance(owner, JSerObject) else {}
@@ -1211,7 +1278,7 @@ def parse_lsc_bytes(data: bytes, *, path: str = "") -> ProjectDossier:
                     "position": pos.to_dict() if pos else None,
                 }
             )
-        elif sname in ("Timer", "CounterParameter", "PIDParameter", "MessageParameter$MessageText"):
+        elif sname in ("Timer", "CounterParameter", "PIDParameter", "MessageParameter", "MessageParameter$MessageText"):
             if id(obj) not in seen_param_ids:
                 seen_param_ids.add(id(obj))
                 _record_param(obj, "", diagram)

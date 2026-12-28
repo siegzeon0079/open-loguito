@@ -18,6 +18,43 @@ _BACKLIGHTS = {
     "M31": ("TDE red alarm", "red"),
 }
 
+_TINT_PALETTE = {
+    "default": "#dff4ce",
+    "white": "#f1f5f9",
+    "dark-green": "#a7f3d0",
+    "amber": "#fde68a",
+    "red": "#fca5a5",
+}
+
+
+def _trace_screen_backlight(dossier: ProjectDossier, block_id: str) -> str:
+    """Find the highest-priority backlight reached downstream from a message block."""
+    start = str(block_id or "").upper()
+    if not start:
+        return "default"
+    found: set[str] = set()
+    front = {start}
+    for _ in range(4):
+        next_front: set[str] = set()
+        for diagram in dossier.diagrams:
+            for connection in diagram.connections:
+                source = str(getattr(connection, "source_block", "") or "").upper()
+                target = str(getattr(connection, "target_block", "") or "").upper()
+                if source in front:
+                    next_front.add(target)
+                    if target in {"M29", "M31", "M28", "M30", "M25", "M26"}:
+                        found.add(target)
+        if not next_front:
+            break
+        front = next_front
+    if found & {"M29", "M31"}:
+        return "red"
+    if found & {"M28", "M30"}:
+        return "amber"
+    if found & {"M25", "M26"}:
+        return "dark-green" if _is_v9(dossier) else "white"
+    return "default"
+
 
 def _is_v9(dossier: ProjectDossier) -> bool:
     text = f"{dossier.hardware or ''} {dossier.settings}".lower()
@@ -77,6 +114,8 @@ def _family(dossier: ProjectDossier) -> str:
         return "0BA6"
     if "0ba7" in hw or "logo 7" in hw or "logo7" in hw:
         return "0BA7"
+    if (not hw or "unknown" in hw) and dossier.version.major is not None and dossier.version.major <= 7:
+        return "0BA6"
     return "0BA8"
 
 
@@ -96,18 +135,12 @@ def render_hmi_panel_html(dossier: ProjectDossier) -> str:
     else:
         canvas_note = ""
 
-    backlight = next((flag["color"] for flag in flags if flag["block_id"] in ("M25", "M26")), "off")
-    tint = {
-        "white": "#dff4ce",
-        "dark-green": "#9dbb73",
-        "amber": "#e9cf72",
-        "red": "#e4a09a",
-    }.get(backlight, "#bfcab8")
-
     cards = []
     for index, message in enumerate(messages):
         lines = list(message.lines) if getattr(message, "lines", None) else rtf_to_plain_text(message.message_line_rtf).splitlines()
         cards.append((index, message, [line.replace("\r", "") for line in lines]))
+    backlight = _trace_screen_backlight(dossier, getattr(cards[0][1], "block_id", "") if cards else "")
+    tint = _TINT_PALETTE.get(backlight, _TINT_PALETTE["default"])
 
     def lcd_rows(cols: int, rows: int, message_lines: list[str]) -> str:
         result = []
@@ -133,9 +166,13 @@ def render_hmi_panel_html(dossier: ProjectDossier) -> str:
         block_id = priority = ack = destination = ticker = charset = ""
 
     flag_pills = "".join(
-        f'<span class="hmi-pill hmi-light-{_esc(flag["color"])}">{_esc(flag["block_id"])} {_esc(flag["meaning"])}</span>'
+        f'<button type="button" class="hmi-pill hmi-light-btn hmi-light-{_esc(flag["color"])}" data-hmi-tint="{_TINT_PALETTE.get(flag["color"], _TINT_PALETTE["default"])}">{_esc(flag["block_id"])} {_esc(flag["meaning"])}</button>'
         for flag in flags
-    ) or '<span class="hmi-pill">No wired backlight flags</span>'
+    )
+    if flags:
+        flag_pills += f'<button type="button" class="hmi-pill hmi-light-btn hmi-tint-default" data-hmi-tint="{_TINT_PALETTE["default"]}">Default</button>'
+    else:
+        flag_pills = '<span class="hmi-pill">No wired backlight flags</span>'
     screen_options = "".join(
         f'<option value="{index}">{_esc(getattr(message, "block_id", "") or f"MSG #{index + 1}")}</option>'
         for index, message, _lines in cards
@@ -143,6 +180,7 @@ def render_hmi_panel_html(dossier: ProjectDossier) -> str:
 
     message_meta = []
     for index, message, _lines in cards:
+        screen_backlight = _trace_screen_backlight(dossier, getattr(message, "block_id", "") or "")
         message_meta.append({
             "block": getattr(message, "block_id", "") or f"MSG #{index + 1}",
             "priority": getattr(message, "priority", None),
@@ -150,6 +188,7 @@ def render_hmi_panel_html(dossier: ProjectDossier) -> str:
             "destination": _show_dest(getattr(message, "show_dest", None)),
             "ticker": _ticker(getattr(message, "ticker_type", None)),
             "charset": _charset(getattr(message, "char_set", None)),
+            "tint": _TINT_PALETTE[screen_backlight],
         })
 
     return (
@@ -188,6 +227,7 @@ def render_hmi_panel_html(dossier: ProjectDossier) -> str:
         'var card=document.currentScript.closest(".hmi-bezel-card");'
         'if(!card)return;'
         'var wrap=card.querySelector(".hmi-lcd-wrap");'
+        'var setTint=function(color){wrap.style.setProperty("--hmi-tint",color)};'
         'var lines=[];try{lines=JSON.parse(wrap.dataset.hmiLines||"[]")}catch(e){lines=[]}'
         'function pad(rows,cols,index){var source=lines[index]||[];var out=[];'
         'for(var r=0;r<rows;r++){var text=(source[r]||"").slice(0,cols);out.push(text.padEnd(cols," "))}'
@@ -203,6 +243,10 @@ def render_hmi_panel_html(dossier: ProjectDossier) -> str:
         'var meta=card.querySelector(".hmi-meta");var items=[];try{items=JSON.parse(meta.dataset.hmiMeta||"[]")}catch(e){items=[]}var item=items[index]||{};'
         'var labels={block:"Block ID ",priority:"Priority ",ack:"Ack ",destination:"Destination ",ticker:"Ticker ",charset:"Charset "};'
         'Object.keys(labels).forEach(function(key){var el=meta.querySelector("[data-hmi-field="+key+"]");if(el)el.textContent=labels[key]+(item[key]===undefined||item[key]===null||item[key]===""?"-":item[key])});'
+        'if(item.tint)setTint(item.tint);'
         '});'
+        'card.querySelectorAll(".hmi-light-btn").forEach(function(button){button.addEventListener("click",function(){'
+        'card.querySelectorAll(".hmi-light-btn").forEach(function(b){b.classList.remove("hmi-active")});'
+        'button.classList.add("hmi-active");setTint(button.dataset.hmiTint||"'+_TINT_PALETTE["default"]+'")})});'
         '})();</script></section>'
     )

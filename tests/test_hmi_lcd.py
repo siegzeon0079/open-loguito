@@ -65,7 +65,7 @@ def test_structured_message_line_decoding_and_enum_pills():
         ),
     ]
     lines = _decode_message_lines(rtf)
-    assert lines == ["STATUS [B0xx.Param]", "PUMP 1"]
+    assert lines == ["STATUS [PARAM.Param]", "PUMP 1"]
     assert "<DE.siemens.ad." not in "\n".join(lines)
     assert "JSerObject(" not in "\n".join(lines)
     message = MessageText(
@@ -79,3 +79,22 @@ def test_structured_message_line_decoding_and_enum_pills():
     assert "BM+TDE" in panel
     assert "Line" in panel
     assert "Set 1" in panel
+
+
+def test_real_dynamic_ref_fallback_and_screen_metadata_data():
+    rtf = JSerObject(
+        class_name="DE.siemens.ad.logo.model.MessageLineRTF",
+        fields={
+            "fLineNumber": 0,
+            "fContents": [65, 32, 21, 32, 67, 110, 116],
+        },
+    )
+    lines = _decode_message_lines([rtf])
+    assert "JSerObject(" not in "\n".join(lines)
+    assert "<DE.siemens.ad." not in "\n".join(lines)
+    message = MessageText(block_id="B032", lines=["A [B032.Cnt]"], show_dest=2, ticker_type=1, char_set=0)
+    panel = render_hmi_panel_html(_dossier("0BA8", [message]))
+    assert "data-hmi-meta=" in panel
+    assert 'select class="hmi-screen"' in panel
+    assert 'addEventListener("change"' in panel
+    assert "BM+TDE" in panel

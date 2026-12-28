@@ -390,10 +390,10 @@ def _layout_and_draw_fbd_fragment(
             # Nudge downward if overlapping an already placed box
             for _ in range(14):
                 hit = any(
-                    gx < px + pw + 24
-                    and gx + bw_cur + 24 > px
-                    and gy < py + ph + 22
-                    and gy + bh_cur + 22 > py
+                    gx < px + pw + 32
+                    and gx + bw_cur + 32 > px
+                    and gy < py + ph + 24
+                    and gy + bh_cur + 24 > py
                     for px, py, pw, ph in placed
                 )
                 if not hit:
@@ -452,7 +452,7 @@ def _layout_and_draw_fbd_fragment(
                     x2, y2 = positions[b2]
                     h2 = heights[b2]
                     if y1 < y2 + h2 + 8 and y2 < y1 + h1 + 8:
-                        gap = 96 if (b1, b2) in cut_pairs else 44
+                        gap = 96 if (b1, b2) in cut_pairs else 32
                         min_x2 = x1 + w1 + gap
                         if x2 < min_x2 and min_x2 + widths[b2] + 20 <= MAX_CANVAS_WIDTH:
                             positions[b2] = (min_x2, y2)
@@ -475,8 +475,8 @@ def _layout_and_draw_fbd_fragment(
                     x2, y2 = positions[b2]
                     w2 = widths[b2]
                     if x1 < x2 + w2 + 8 and x2 < x1 + w1 + 8:
-                        min_y2 = y1 + h1 + 18
-                        if y2 < min_y2 and min_y2 + heights[b2] + 20 <= MAX_CANVAS_HEIGHT:
+                        min_y2 = y1 + h1 + 24
+                        if y2 < min_y2 and min_y2 + heights[b2] + 24 <= MAX_CANVAS_HEIGHT:
                             positions[b2] = (x2, min_y2)
                             moved = True
             if not moved:
@@ -504,8 +504,8 @@ def _layout_and_draw_fbd_fragment(
                     x2, y2 = positions[b2]
                     w2 = widths[b2]
                     if x1 < x2 + w2 + 8 and x2 < x1 + w1 + 8:
-                        min_y2 = y1 + h1 + 18
-                        if y2 < min_y2 and min_y2 + heights[b2] + 20 <= MAX_CANVAS_HEIGHT:
+                        min_y2 = y1 + h1 + 24
+                        if y2 < min_y2 and min_y2 + heights[b2] + 24 <= MAX_CANVAS_HEIGHT:
                             positions[b2] = (x2, min_y2)
                             moved = True
             if not moved:

@@ -4,6 +4,10 @@ All notable changes to `open-loguito` (`open-zba`) are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.7.3] - 2026-12-27
+### Added
+- **Real Message Dynamic References & FBD De-Overlap (`L7.2.2`):** Added control-code reference resolution and actual-size FBD SVG de-overlap padding.
+
 ## [0.7.2] - 2026-12-27
 ### Added
 - **UDFBlockFigure Recovery, MessageLineRTF Decoding & LAD/HMI Polish (`L7.2.1`):** Recovered embedded UDF figures and wires, decoded structured message rows, linked message blocks, mapped HMI enum values, promoted LCD/TDE to a top-level tab, and preserved LAD pin wiring.

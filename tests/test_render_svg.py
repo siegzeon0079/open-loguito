@@ -364,6 +364,21 @@ def test_fbd_vertical_cascade_de_overlap_tall_comment_blocks() -> None:
         assert y2 >= y1 + h1 + 18
 
 
+def test_fbd_wide_comment_blocks_do_not_intersect() -> None:
+    diag = Diagram(
+        blocks=[
+            BlockNode(id="Q4", opcode="Q", name="Q4", comment="A very wide operational comment for this output", position=Position(120, 80)),
+            BlockNode(id="B051", opcode="WIPE", name="WIPE B051", position=Position(120, 82)),
+        ],
+    )
+    svg = render_fbd_svg(diag)
+    rects = _extract_outer_block_rects(svg)
+    assert len(rects) == 2
+    ax, ay, aw, ah = rects[0]
+    bx, by, bw, bh = rects[1]
+    assert not (ax < bx + bw and ax + aw > bx and ay < by + bh and ay + ah > by)
+
+
 def test_fbd_wire_endpoints_never_dangle() -> None:
     """Every non-cut wire path must start on a box edge or drawn trunk dot and end on a target box."""
     import re

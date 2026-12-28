@@ -753,13 +753,72 @@ def _decode_message_lines(raw_rtf: Any) -> list[str]:
     if not isinstance(raw_rtf, list):
         return []
 
+    def resolved_ref(value: Any) -> tuple[str, str] | None:
+        if not isinstance(value, JSerObject):
+            return None
+        fields = value.fields
+        block = fields.get("fBlock")
+        block_id = _format_block_id(block) if isinstance(block, JSerObject) else ""
+        if not block_id:
+            block_id = _as_str(fields.get("fBlockNumber") or fields.get("fBlock") or "")
+        param = _as_str(
+            fields.get("fParamName")
+            or fields.get("fParameterName")
+            or fields.get("fName")
+            or fields.get("fParameter")
+        )
+        if block_id or param:
+            return block_id, param
+        return None
+
     def decode_item(item: JSerObject) -> str:
         contents = item.fields.get("fContents")
         if not isinstance(contents, list):
             return ""
         out: list[str] = []
-        for code in contents:
+        explicit_refs: list[Any] = []
+        for key in ("fRef", "fParamRef", "fParameterRef", "fBlockRef"):
+            ref = item.fields.get(key)
+            if ref is not None:
+                explicit_refs.append(ref)
+        mp = item.fields.get("fMessageParameter")
+        if isinstance(mp, JSerObject):
+            explicit_refs.extend(mp.fields.get(key) for key in ("fRef", "fParamRef", "fParameterRef", "fBlockRef"))
+        ref_index = 0
+        i = 0
+        while i < len(contents):
+            code = contents[i]
             if not isinstance(code, int):
+                i += 1
+                continue
+            if code in (20, 21, 22):
+                ref = explicit_refs[ref_index] if ref_index < len(explicit_refs) else None
+                ref_index += 1
+                resolved = resolved_ref(ref)
+                if resolved:
+                    block_id, param = resolved
+                    if code == 22:
+                        out.append(f"[BAR:{block_id or 'IO'}]")
+                    elif param:
+                        out.append(f"[{block_id or 'B000'}.{param}]")
+                    else:
+                        out.append(f"[{block_id or 'PARAM'}]")
+                else:
+                    encoded = contents[i + 1] if i + 1 < len(contents) else None
+                    trailing = contents[i + 2] if i + 2 < len(contents) else None
+                    if code in (20, 22) and encoded == 0 and isinstance(trailing, int):
+                        encoded = trailing
+                    block_id = ""
+                    if isinstance(encoded, int) and encoded > 0:
+                        block_id = f"B{encoded:03d}"
+                    if code == 20:
+                        out.append(f"[{block_id or 'PARAM'}]")
+                    elif code == 21:
+                        param_code = trailing if isinstance(trailing, int) else "Param"
+                        out.append(f"[{block_id or 'PARAM'}.{param_code}]")
+                    else:
+                        out.append(f"[BAR:{block_id or 'IO'}]")
+                i += 3 if code in (20, 21, 22) and i + 2 < len(contents) else 1
                 continue
             if code >= 32:
                 out.append(chr(code) if code <= 0x10FFFF else "")
@@ -767,6 +826,7 @@ def _decode_message_lines(raw_rtf: Any) -> list[str]:
                 out.append("[B0xx.Param]" if code == 21 else "[B0xx]")
             elif code == 22:
                 out.append("[BAR]" if isinstance(item.fields.get("fBarInfo"), JSerObject) else "[IO]")
+            i += 1
         return "".join(out).strip("\x00 ").rstrip()
 
     lines: list[tuple[int, str]] = []

@@ -408,12 +408,14 @@ html[data-layout="compact"] .be-detail {
   background: var(--bg-surface); border-bottom: 1px solid var(--border);
 }
 .st-wrap { background: var(--bg-elevated); }
-.svg-view-alt, .svg-view-nets, .svg-view-st { display: none; }
-.card.show-alt .svg-view-native, .card.show-alt .svg-view-nets, .card.show-alt .svg-view-st { display: none; }
+.svg-view-alt, .svg-view-nets, .svg-view-sfc, .svg-view-st { display: none; }
+.card.show-alt .svg-view-native, .card.show-alt .svg-view-nets, .card.show-alt .svg-view-sfc, .card.show-alt .svg-view-st { display: none; }
 .card.show-alt .svg-view-alt { display: block; }
-.card.show-nets .svg-view-native, .card.show-nets .svg-view-alt, .card.show-nets .svg-view-st { display: none; }
+.card.show-nets .svg-view-native, .card.show-nets .svg-view-alt, .card.show-nets .svg-view-sfc, .card.show-nets .svg-view-st { display: none; }
 .card.show-nets .svg-view-nets { display: block; }
-.card.show-st .svg-view-native, .card.show-st .svg-view-alt, .card.show-st .svg-view-nets { display: none; }
+.card.show-sfc .svg-view-native, .card.show-sfc .svg-view-alt, .card.show-sfc .svg-view-nets, .card.show-sfc .svg-view-st { display: none; }
+.card.show-sfc .svg-view-sfc { display: block; }
+.card.show-st .svg-view-native, .card.show-st .svg-view-alt, .card.show-st .svg-view-nets, .card.show-st .svg-view-sfc { display: none; }
 .card.show-st .svg-view-st { display: block; }
 tbody tr:hover td { background: #F7F8FA; }
 [data-theme="dark"] tbody tr:hover td { background: #333C48; }
@@ -645,6 +647,7 @@ _JS = r"""
       if (!card) return;
       card.classList.toggle('show-alt', mode === 'alt');
       card.classList.toggle('show-nets', mode === 'nets');
+      card.classList.toggle('show-sfc', mode === 'sfc');
       card.classList.toggle('show-st', mode === 'st');
       card.querySelectorAll('[data-toggle-view]').forEach(function (x) {
         x.classList.toggle('active', x.getAttribute('data-toggle-view') === mode);
@@ -669,7 +672,9 @@ _JS = r"""
       ? card.querySelector('.svg-view-nets')
       : card.classList.contains('show-alt')
         ? card.querySelector('.svg-view-alt')
-        : card.querySelector('.svg-view-native');
+        : card.classList.contains('show-sfc')
+          ? card.querySelector('.svg-view-sfc')
+          : card.querySelector('.svg-view-native');
     var svg = activeWrap ? activeWrap.querySelector('svg') : card.querySelector('svg');
     if (!svg) return;
     var vb = (svg.getAttribute('viewBox') || '').split(/\s+/).map(Number);
@@ -800,6 +805,7 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
         alt_kind = view["alt_kind"]
         alt_svg = view["alt_svg"]
         alt_nets_svg = view.get("alt_nets_svg")
+        sfc_svg = view.get("sfc_svg")
         vkind = view["kind"] or "FBD"
         vtitle = view["title"] or fname
         svg_b64 = base64.b64encode(svg_xml.encode("utf-8")).decode("ascii")
@@ -821,11 +827,18 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
             if alt_nets_svg
             else ""
         )
+        sfc_btn = (
+            '<button type="button" data-toggle-view="sfc">SFC</button>'
+            if sfc_svg
+            else ""
+        )
+        sfc_wrap_html = f'<div class="svg-wrap svg-view-sfc">{sfc_svg}</div>' if sfc_svg else ""
         if view.get("alt_hint") == "lad_not_convertible":
             toggle_html = (
                 '<div class="seg">'
                 f'<button type="button" class="active" data-toggle-view="native">{_esc(vkind)}</button>'
                 f'{nets_btn}'
+                f'{sfc_btn}'
                 '<button type="button" disabled data-toggle-view="alt" data-lad-disabled="1" '
                 'title="Native FBD only \u2014 not faithfully convertible to LAD" '
                 'data-i18n-title="lad_not_conv">LAD</button>'
@@ -837,15 +850,17 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
                 '<div class="seg">'
                 f'<button type="button" class="active" data-toggle-view="native">{_esc(vkind)}</button>'
                 f'{nets_btn}'
+                f'{sfc_btn}'
                 f'<button type="button" data-toggle-view="alt">{_esc(alt_kind)}</button>'
                 f'{st_btn}'
                 '</div>'
             )
             alt_wrap_html = f'<div class="svg-wrap svg-view-alt">{alt_svg}</div>'
-        if st_btn and not toggle_html:
+        if (st_btn or sfc_btn) and not toggle_html:
             toggle_html = (
                 '<div class="seg">'
                 f'<button type="button" class="active" data-toggle-view="native">{_esc(vkind)}</button>'
+                f'{sfc_btn}'
                 f'{st_btn}'
                 '</div>'
             )
@@ -883,6 +898,7 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
             f'<div class="svg-wrap svg-view-native">{svg_xml}</div>'
             f'{nets_wrap_html}'
             f'{alt_wrap_html}'
+            f'{sfc_wrap_html}'
             f'{st_wrap_html}</div>'
         )
 

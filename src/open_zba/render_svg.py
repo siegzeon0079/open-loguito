@@ -17,6 +17,7 @@ from open_zba.model import (
     UdfBlock,
     rtf_to_plain_text,
 )
+from open_zba.render_sfc import extract_sfc_model, render_diagram_sfc_svg
 
 MIN_LAD_WIDTH = 960
 MAX_CANVAS_WIDTH = 16384
@@ -1791,6 +1792,8 @@ def render_dossier_views(dossier: ProjectDossier) -> list[dict[str, str | None]]
                 if lad_nets
                 else render_kop_svg(diagram, title=title, native=True)
             )
+            sfc_model = extract_sfc_model(diagram) if has_blocks else None
+            sfc_svg = render_diagram_sfc_svg(diagram) if sfc_model is not None else None
             views.append(
                 {
                     "fname": fname,
@@ -1799,6 +1802,8 @@ def render_dossier_views(dossier: ProjectDossier) -> list[dict[str, str | None]]
                     "svg": kop_svg,
                     "alt_kind": "FBD" if has_blocks else None,
                     "alt_svg": render_fbd_svg(diagram, title=f"{title} (derived FBD)") if has_blocks else None,
+                    "sfc_kind": "Inferred SFC / GRAFCET" if sfc_svg else None,
+                    "sfc_svg": sfc_svg,
                 }
             )
         else:
@@ -1809,6 +1814,8 @@ def render_dossier_views(dossier: ProjectDossier) -> list[dict[str, str | None]]
                 split_nets = partition_fbd_networks(diagram)
                 if len(split_nets) >= 2:
                     alt_nets_svg = render_fbd_networks_svg(diagram, title=f"{title} (FBD Networks)")
+            sfc_model = extract_sfc_model(diagram) if has_blocks else None
+            sfc_svg = render_diagram_sfc_svg(diagram) if sfc_model is not None else None
             views.append(
                 {
                     "fname": fname,
@@ -1824,6 +1831,8 @@ def render_dossier_views(dossier: ProjectDossier) -> list[dict[str, str | None]]
                     "alt_hint": None if lad_ok else "lad_not_convertible",
                     "alt_nets_kind": "Networks" if alt_nets_svg else None,
                     "alt_nets_svg": alt_nets_svg,
+                    "sfc_kind": "Inferred SFC / GRAFCET" if sfc_svg else None,
+                    "sfc_svg": sfc_svg,
                 }
             )
 

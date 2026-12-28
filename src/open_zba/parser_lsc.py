@@ -895,7 +895,7 @@ def _record_param(param: Any, block_id: str, diagram: Diagram) -> None:
         if not has_structured_text:
             raw_lines = param.fields.get("fMessage")
             if isinstance(raw_lines, list):
-                rows: dict[int, str] = {}
+                rows: list[str] = []
                 for line in raw_lines:
                     if not isinstance(line, JSerObject) or _short_class(line.class_name) != "MessageLine":
                         continue
@@ -903,33 +903,31 @@ def _record_param(param: Any, block_id: str, diagram: Diagram) -> None:
                     if not isinstance(text, str):
                         continue
                     text = text.rstrip("\x00")
-                    try:
-                        line_number = int(line.fields.get("fLineNumber"))
-                    except (TypeError, ValueError):
-                        line_number = len(rows)
-                    if 0 <= line_number < 4:
-                        block_param = line.fields.get("fBlockParameter")
-                        if isinstance(block_param, JSerObject):
-                            ref_block = block_param.fields.get("fBlock")
-                            ref_id = _format_block_id(ref_block) if isinstance(ref_block, JSerObject) else ""
-                            param_name = _as_str(
-                                block_param.fields.get("fParameterItemIdentifier")
-                                or block_param.fields.get("fParameterName")
-                                or block_param.fields.get("fName")
-                                or ""
-                            )
-                            tag = f"[{ref_id or 'PARAM'}{'.' + param_name if param_name else ''}]"
-                            position = line.fields.get("fParameterPosition")
-                            try:
-                                pos = max(0, min(len(text), int(position)))
-                            except (TypeError, ValueError):
-                                pos = len(text)
-                            text = text[:pos] + tag + text[pos:]
-                        rows[line_number] = text
-                if rows and any(text.strip() for text in rows.values()):
-                    normalized = [rows.get(index, "") for index in range(4)]
-                    if not any(normalized):
-                        normalized = []
+                    block_param = line.fields.get("fBlockParameter")
+                    if isinstance(block_param, JSerObject):
+                        ref_block = block_param.fields.get("fBlock")
+                        ref_id = _format_block_id(ref_block) if isinstance(ref_block, JSerObject) else ""
+                        param_name = _as_str(
+                            block_param.fields.get("fParameterItemIdentifier")
+                            or block_param.fields.get("fParameterName")
+                            or block_param.fields.get("fName")
+                            or ""
+                        )
+                        tag = f"[{ref_id or 'PARAM'}{'.' + param_name if param_name else ''}]"
+                        position = line.fields.get("fParameterPosition")
+                        try:
+                            pos = max(0, min(len(text), int(position)))
+                        except (TypeError, ValueError):
+                            pos = len(text)
+                        text = text[:pos] + tag + text[pos:]
+                    rows.append(text)
+                if len(rows) > 4:
+                    rows = rows[:4]
+                if rows:
+                    normalized = (rows + [""] * 4)[:4]
+                else:
+                    normalized = []
+                if normalized and any(text.strip() for text in normalized):
                     parent_block = param.fields.get("fBlock")
                     owning_id = _format_block_id(parent_block) if isinstance(parent_block, JSerObject) else block_id
                     existing = {

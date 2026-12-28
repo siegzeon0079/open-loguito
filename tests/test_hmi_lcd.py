@@ -127,9 +127,9 @@ def test_legacy_message_lines_and_v7_geometry():
             "fDefaultCharSetID": 0,
             "fMessage": [
                 JSerObject(class_name="DE.siemens.ad.logo.util.MessageLine", fields={"fLineNumber": 0, "fText": "\x00\x00\x00"}),
-                JSerObject(class_name="DE.siemens.ad.logo.util.MessageLine", fields={"fLineNumber": 1, "fText": "\x00\x00\x00"}),
-                JSerObject(class_name="DE.siemens.ad.logo.util.MessageLine", fields={"fLineNumber": 2, "fText": "STAR MODE\x00"}),
-                JSerObject(class_name="DE.siemens.ad.logo.util.MessageLine", fields={"fLineNumber": 3, "fText": "MOTOR\x00"}),
+                JSerObject(class_name="DE.siemens.ad.logo.util.MessageLine", fields={"fLineNumber": 0, "fText": "\x00\x00\x00"}),
+                JSerObject(class_name="DE.siemens.ad.logo.util.MessageLine", fields={"fLineNumber": 0, "fText": "STAR MODE\x00"}),
+                JSerObject(class_name="DE.siemens.ad.logo.util.MessageLine", fields={"fLineNumber": 0, "fText": "MOTOR\x00"}),
             ],
         },
     )
@@ -138,6 +138,12 @@ def test_legacy_message_lines_and_v7_geometry():
     assert len(diagram.messages) == 1
     assert diagram.messages[0].lines == ["", "", "STAR MODE", "MOTOR"]
     dossier = ProjectDossier(path="synthetic", format_id="lld", hardware="Unknown", version=VersionInfo(major=7), diagrams=[diagram])
+    panel = render_hmi_panel_html(dossier)
+    assert "4×12" in panel
+
+
+def test_logo5_geometry():
+    dossier = _dossier("Logo5", [MessageText(block_id="B001", lines=["ONE"])])
     panel = render_hmi_panel_html(dossier)
     assert "4×12" in panel
 

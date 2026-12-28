@@ -110,6 +110,8 @@ def _family(dossier: ProjectDossier) -> str:
     hw = f"{dossier.hardware or ''} {dossier.settings}".lower()
     if "9.0" in hw or "9.1" in hw or "0ba3" in hw:
         return "9.1"
+    if "0ba5" in hw or "logo 5" in hw or "logo5" in hw or "0ba4" in hw or "logo 4" in hw or "logo4" in hw:
+        return "0BA5"
     if "0ba6" in hw or "logo 6" in hw or "logo6" in hw:
         return "0BA6"
     if "0ba7" in hw or "logo 7" in hw or "logo7" in hw:
@@ -126,7 +128,7 @@ def render_hmi_panel_html(dossier: ProjectDossier) -> str:
         return ""
 
     family = _family(dossier)
-    bm_cols, bm_rows = (12, 4) if family in ("0BA6", "0BA7") else (16, 6)
+    bm_cols, bm_rows = (12, 4) if family in ("0BA5", "0BA6", "0BA7") else (16, 6)
     tde_cols, tde_rows = (20, 6)
     if family == "9.1":
         canvas_note = " 320×176 BM / 480×208 TDE graphical canvas"

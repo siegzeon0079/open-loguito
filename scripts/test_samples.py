@@ -39,7 +39,8 @@ def _run_one(sample_path: str) -> tuple[str, bool, str, float]:
         path = Path(sample_path)
         dossier = inspect_bytes(path.read_bytes(), path=str(path))
         dt = time.perf_counter() - t0
-        summary = f"blocks={len(dossier.blocks)} diags={len(dossier.diagnostics)}"
+        counts = dossier.summary_counts()
+        summary = f"diagrams={counts['diagrams']} blocks={counts['blocks']} diags={counts['diagnostics']}"
         return (sample_path, True, summary, dt)
     except Exception as exc:  # noqa: BLE001 - report per-sample failures without aborting pool
         dt = time.perf_counter() - t0

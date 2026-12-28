@@ -12,6 +12,7 @@ from open_zba.fbd_to_st import lower_diagram_to_st
 from open_zba.model import ProjectDossier, rtf_to_plain_text
 from open_zba.render_hardware import render_hardware_panel_html
 from open_zba.render_hmi import render_hmi_panel_html
+from open_zba.render_il import export_project_il, render_diagram_il
 from open_zba.render_svg import render_dossier_views
 
 
@@ -407,16 +408,18 @@ html[data-layout="compact"] .be-detail {
   padding: 8px 14px; min-height: 44px;
   background: var(--bg-surface); border-bottom: 1px solid var(--border);
 }
-.st-wrap { background: var(--bg-elevated); }
-.svg-view-alt, .svg-view-nets, .svg-view-sfc, .svg-view-st { display: none; }
-.card.show-alt .svg-view-native, .card.show-alt .svg-view-nets, .card.show-alt .svg-view-sfc, .card.show-alt .svg-view-st { display: none; }
+.st-wrap, .il-wrap { background: var(--bg-elevated); }
+.svg-view-alt, .svg-view-nets, .svg-view-sfc, .svg-view-st, .svg-view-il { display: none; }
+.card.show-alt .svg-view-native, .card.show-alt .svg-view-nets, .card.show-alt .svg-view-sfc, .card.show-alt .svg-view-st, .card.show-alt .svg-view-il { display: none; }
 .card.show-alt .svg-view-alt { display: block; }
-.card.show-nets .svg-view-native, .card.show-nets .svg-view-alt, .card.show-nets .svg-view-sfc, .card.show-nets .svg-view-st { display: none; }
+.card.show-nets .svg-view-native, .card.show-nets .svg-view-alt, .card.show-nets .svg-view-sfc, .card.show-nets .svg-view-st, .card.show-nets .svg-view-il { display: none; }
 .card.show-nets .svg-view-nets { display: block; }
-.card.show-sfc .svg-view-native, .card.show-sfc .svg-view-alt, .card.show-sfc .svg-view-nets, .card.show-sfc .svg-view-st { display: none; }
+.card.show-sfc .svg-view-native, .card.show-sfc .svg-view-alt, .card.show-sfc .svg-view-nets, .card.show-sfc .svg-view-st, .card.show-sfc .svg-view-il { display: none; }
 .card.show-sfc .svg-view-sfc { display: block; }
-.card.show-st .svg-view-native, .card.show-st .svg-view-alt, .card.show-st .svg-view-nets, .card.show-st .svg-view-sfc { display: none; }
+.card.show-st .svg-view-native, .card.show-st .svg-view-alt, .card.show-st .svg-view-nets, .card.show-st .svg-view-sfc, .card.show-st .svg-view-il { display: none; }
 .card.show-st .svg-view-st { display: block; }
+.card.show-il .svg-view-native, .card.show-il .svg-view-alt, .card.show-il .svg-view-nets, .card.show-il .svg-view-sfc, .card.show-il .svg-view-st { display: none; }
+.card.show-il .svg-view-il { display: block; }
 tbody tr:hover td { background: #F7F8FA; }
 [data-theme="dark"] tbody tr:hover td { background: #333C48; }
 pre.code-well {
@@ -512,6 +515,8 @@ _JS = r"""
       theme: 'Toggle Theme', classic: 'Classic', compact: 'Compact',
       download_svg: 'Download SVG', save_png: 'Save PNG', copy_png: 'Copy PNG',
       copy_st: 'Copy ST', download_st: 'Download .st',
+      copy_il: 'Copy IL', download_il: 'Download .il',
+      sfc_inferred: 'SFC (Inferred)',
       fit: 'Fit', zoom100: '100%', lad_not_conv: 'Native FBD only \u2014 not faithfully convertible to LAD',
       fbd_nets: 'Networks',
       copied_png: 'Copied!', copied_st: 'Copied!', copy_blocked: 'Clipboard blocked',
@@ -548,6 +553,8 @@ _JS = r"""
       theme: 'Cambiar Tema', classic: 'Clásico', compact: 'Compacto',
       download_svg: 'Descargar SVG', fit: 'Ajustar', zoom100: '100%',
       copy_st: 'Copiar ST', download_st: 'Descargar .st',
+      copy_il: 'Copiar IL', download_il: 'Descargar .il',
+      sfc_inferred: 'SFC (Inferido)',
       fbd_nets: 'Redes',
       lad_not_conv: 'Solo FBD nativo \u2014 no convertible fielmente a LAD', save_png: 'Guardar PNG', copy_png: 'Copiar PNG',
       copied_png: '¡Copiado!', copied_st: '¡Copiado!', copy_blocked: 'Portapapeles bloqueado',
@@ -649,6 +656,7 @@ _JS = r"""
       card.classList.toggle('show-nets', mode === 'nets');
       card.classList.toggle('show-sfc', mode === 'sfc');
       card.classList.toggle('show-st', mode === 'st');
+      card.classList.toggle('show-il', mode === 'il');
       card.querySelectorAll('[data-toggle-view]').forEach(function (x) {
         x.classList.toggle('active', x.getAttribute('data-toggle-view') === mode);
       });
@@ -777,6 +785,8 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
     json_b64 = base64.b64encode(json_str.encode("utf-8")).decode("ascii")
     hw_csv = build_hardware_csv(dossier)
     hw_csv_b64 = base64.b64encode(hw_csv.encode("utf-8")).decode("ascii")
+    il_all = export_project_il(dossier)
+    il_all_b64 = base64.b64encode(il_all.encode("utf-8")).decode("ascii")
 
     views = render_dossier_views(dossier)
     counts = dossier.summary_counts()
@@ -813,22 +823,29 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
         card_id = f"diag-card-{idx}"
         diagram = diagram_for_view.get(pos)
         st_text = lower_diagram_to_st(diagram) if diagram is not None else None
+        il_text = render_diagram_il(diagram) if diagram is not None else None
         st_btn = (
             '<button type="button" data-toggle-view="st">ST</button>'
             if st_text is not None
+            else ""
+        )
+        il_btn = (
+            '<button type="button" data-toggle-view="il">IL</button>'
+            if il_text is not None
             else ""
         )
         toggle_html = ""
         alt_wrap_html = ""
         nets_wrap_html = ""
         st_wrap_html = ""
+        il_wrap_html = ""
         nets_btn = (
             '<button type="button" data-toggle-view="nets" data-i18n="fbd_nets">Networks</button>'
             if alt_nets_svg
             else ""
         )
         sfc_btn = (
-            '<button type="button" data-toggle-view="sfc">SFC</button>'
+            '<button type="button" data-toggle-view="sfc" data-i18n="sfc_inferred">SFC (Inferred)</button>'
             if sfc_svg
             else ""
         )
@@ -843,6 +860,7 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
                 'title="Native FBD only \u2014 not faithfully convertible to LAD" '
                 'data-i18n-title="lad_not_conv">LAD</button>'
                 f'{st_btn}'
+                f'{il_btn}'
                 '</div>'
             )
         if alt_kind and alt_svg:
@@ -853,15 +871,17 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
                 f'{sfc_btn}'
                 f'<button type="button" data-toggle-view="alt">{_esc(alt_kind)}</button>'
                 f'{st_btn}'
+                f'{il_btn}'
                 '</div>'
             )
             alt_wrap_html = f'<div class="svg-wrap svg-view-alt">{alt_svg}</div>'
-        if (st_btn or sfc_btn) and not toggle_html:
+        if (st_btn or il_btn or sfc_btn) and not toggle_html:
             toggle_html = (
                 '<div class="seg">'
                 f'<button type="button" class="active" data-toggle-view="native">{_esc(vkind)}</button>'
                 f'{sfc_btn}'
                 f'{st_btn}'
+                f'{il_btn}'
                 '</div>'
             )
         if alt_nets_svg:
@@ -883,6 +903,23 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
                 f'<pre class="code-well"><code id="{st_id}">{_esc(st_text)}</code></pre>'
                 '</div>'
             )
+        if il_text is not None:
+            il_name = fname[:-4] + ".il" if fname.lower().endswith(".svg") else f"{fname}.il"
+            il_id = f"il-code-{idx}"
+            il_b64 = base64.b64encode(il_text.encode("utf-8")).decode("ascii")
+            il_wrap_html = (
+                '<div class="il-wrap svg-view-il">'
+                '<div class="code-head">'
+                f'<span class="mono">{_esc(il_name)}</span>'
+                '<div class="card-actions">'
+                f'<button type="button" class="btn" data-copy-st="{il_id}" '
+                'data-i18n="copy_il">Copy IL</button>'
+                f'<a class="btn btn-primary" download="{_esc(il_name)}" data-i18n="download_il" '
+                f'href="data:text/plain;base64,{il_b64}">Download .il</a>'
+                '</div></div>'
+                f'<pre class="code-well"><code id="{il_id}">{_esc(il_text)}</code></pre>'
+                '</div>'
+            )
         svg_cards.append(
             f'<div class="card" id="{card_id}">'
             f'<div class="card-head"><span class="mono">{_esc(vtitle)}</span>'
@@ -899,7 +936,8 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
             f'{nets_wrap_html}'
             f'{alt_wrap_html}'
             f'{sfc_wrap_html}'
-            f'{st_wrap_html}</div>'
+            f'{st_wrap_html}'
+            f'{il_wrap_html}</div>'
         )
 
     # Build Block Explorer sidebar items (Section 2 canonical layout)
@@ -1211,12 +1249,19 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
         '<table><thead><tr><th>Name</th><th>Model</th><th>Category</th><th>Address</th><th>Details</th></tr></thead><tbody>'),
         "".join(hw_rows) or '<tr><td colspan="5">No hardware inventory available.</td></tr>',
         '</tbody></table></div></section>',
-        # 6. Export tab (dossier.json + redacted settings + drawing history)
+        # 6. Export tab (dossier.json + .il + redacted settings + drawing history)
         '<section id="tab-export" class="panel">',
         ('<div class="card"><div class="card-head"><span class="mono">dossier.json</span>'
         f'<a class="btn btn-primary" download="dossier.json" data-i18n="download_json" '
         f'href="data:application/json;base64,{json_b64}">Download JSON</a></div>'
         f'<pre class="code-well">{_esc(json_str)}</pre></div>'),
+        ('<div class="card"><div class="card-head"><span class="mono">program.il</span>'
+        '<div class="card-actions">'
+        '<button type="button" class="btn" data-copy-st="export-il-code" data-i18n="copy_il">Copy IL</button>'
+        f'<a class="btn btn-primary" download="program.il" data-i18n="download_il" '
+        f'href="data:text/plain;base64,{il_all_b64}">Download .il</a>'
+        '</div></div>'
+        f'<pre class="code-well"><code id="export-il-code">{_esc(il_all)}</code></pre></div>'),
         ('<div class="card"><div class="card-head" data-i18n="card_settings">Settings (Redacted)</div>'
         '<table><thead><tr><th>Key</th><th>Value</th></tr></thead><tbody>'),
         "".join(setting_rows) or '<tr><td colspan="2">No settings extracted.</td></tr>',

@@ -199,8 +199,8 @@ def render_diagram_sfc_svg(diagram: Diagram) -> str | None:
         '.sfc-text{font:11px sans-serif;fill:var(--ink-primary,#1e242b)}',
         '.sfc-line{stroke:var(--svg-wire,#525d6b);stroke-width:2;fill:none}',
         '</style>',
-        '<text x="24" y="28" class="sfc-title">Inferred SFC / GRAFCET</text>',
-        '<text x="24" y="48" class="sfc-sub">Inferred SFC / GRAFCET Inferido · Derived sequential inference (latches/timers); not native LOGO! SFC</text>',
+        '<text x="24" y="28" class="sfc-title">SFC (Inferred) / SFC (Inferido)</text>',
+        '<text x="24" y="48" class="sfc-sub">Derived sequential inference (latches/timers); not native LOGO! SFC</text>',
     ]
 
     positions: dict[str, tuple[int, int]] = {}

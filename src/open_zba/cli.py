@@ -70,6 +70,12 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Optional path to write IEC 61131-3 Structured Text (.st) export.",
     )
+    report_parser.add_argument(
+        "--il-out",
+        type=Path,
+        default=None,
+        help="Optional path to write IEC 61131-3 Instruction List (.il) export.",
+    )
     return parser
 
 
@@ -181,6 +187,12 @@ def main(argv: list[str] | None = None) -> int:
             args.st_out.parent.mkdir(parents=True, exist_ok=True)
             args.st_out.write_text(export_project_st(dossier), encoding="utf-8")
             print(f"wrote ST: {args.st_out}")
+        if args.il_out is not None:
+            from open_zba.render_il import export_project_il
+
+            args.il_out.parent.mkdir(parents=True, exist_ok=True)
+            args.il_out.write_text(export_project_il(dossier), encoding="utf-8")
+            print(f"wrote IL: {args.il_out}")
         print(f"wrote report: {args.output}")
         return 0
 

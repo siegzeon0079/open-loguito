@@ -191,6 +191,6 @@ def test_cli_report_exports_st_file(tmp_path, monkeypatch) -> None:
 def test_open_zba_exports_st_helpers() -> None:
     import open_zba
 
-    assert open_zba.__version__ == "0.7.4"
+    assert open_zba.__version__ == "0.8.0"
     assert callable(open_zba.lower_diagram_to_st)
     assert callable(open_zba.export_project_st)

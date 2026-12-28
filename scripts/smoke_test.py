@@ -1,4 +1,4 @@
-"""Smoke test for open-loguito static web shell and CLI (local or --live)."""
+"""Smoke test for open-loguito static web shell and CLI (--local or --live)."""
 
 from __future__ import annotations
 
@@ -11,6 +11,8 @@ import threading
 import urllib.request
 from pathlib import Path
 
+from open_zba import __version__
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 WEB_DIR = REPO_ROOT / "web"
 LIVE_URL = "https://siegzeon0079.github.io/open-loguito/"
@@ -22,14 +24,16 @@ class _QuietHandler(http.server.SimpleHTTPRequestHandler):
 
 
 def _fetch_status(url: str) -> tuple[int, bytes]:
-    req = urllib.request.Request(url, headers={"User-Agent": "open-loguito-smoke/0.6.4"})
+    req = urllib.request.Request(url, headers={"User-Agent": f"open-loguito-smoke/{__version__}"})
     with urllib.request.urlopen(req, timeout=15) as resp:
         return resp.status, resp.read()
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Smoke test for open-loguito Pages & CLI.")
-    parser.add_argument("--live", action="store_true", help=f"Check live site ({LIVE_URL}).")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--local", action="store_true", help="Check locally built web/ directory.")
+    mode.add_argument("--live", action="store_true", help=f"Check live site ({LIVE_URL}).")
     args = parser.parse_args(argv)
 
     passed = 0
@@ -44,11 +48,15 @@ def main(argv: list[str] | None = None) -> int:
             failed += 1
             print(f"[FAIL] {label}: {detail}")
 
-    # CLI --version check
+    # CLI --version check against open_zba.__version__
     cli_bin = REPO_ROOT / ".venv" / "bin" / "open-zba"
     exe = str(cli_bin) if cli_bin.is_file() else "open-zba"
     ver = subprocess.run([exe, "--version"], capture_output=True, text=True, check=False)
-    check("CLI --version", ver.returncode == 0 and "0.6.4" in ver.stdout, ver.stdout + ver.stderr)
+    check(
+        "CLI --version",
+        ver.returncode == 0 and __version__ in ver.stdout,
+        ver.stdout + ver.stderr,
+    )
 
     server = None
     if args.live:
@@ -64,8 +72,13 @@ def main(argv: list[str] | None = None) -> int:
         st, body = _fetch_status(f"{base_url}/index.html")
         check(
             "GET index.html",
-            st == 200 and b"demo-select" in body and b'value="st"' in body,
+            st == 200 and b"demo-select" in body and b"viewer" in body,
             f"status={st}",
+        )
+        check(
+            f"index.html references ?v={__version__}",
+            f"?v={__version__}".encode() in body,
+            f"missing ?v={__version__}",
         )
 
         st, body = _fetch_status(f"{base_url}/demos/manifest.json")
@@ -74,7 +87,11 @@ def main(argv: list[str] | None = None) -> int:
         demos = manifest.get("demos", [])
         check("manifest has 5 demos", len(demos) == 5, f"count={len(demos)}")
         st_pkg, pkg_body = _fetch_status(f"{base_url}/demos/open_zba.zip")
-        check("GET demos/open_zba.zip", st_pkg == 200 and pkg_body.startswith(b"PK\x03\x04"), f"status={st_pkg}")
+        check(
+            "GET demos/open_zba.zip",
+            st_pkg == 200 and pkg_body.startswith(b"PK\x03\x04"),
+            f"status={st_pkg}",
+        )
 
         for d in demos:
             html_rel = d["html"]

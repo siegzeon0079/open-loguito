@@ -4,6 +4,13 @@ All notable changes to `open-loguito` (`open-zba`) are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.8.0] - 2026-12-27
+### Added
+- **IEC 61131-3 Instruction List (`IL`) Visualizer & Export (`L7.3`):** Added `src/open_zba/render_il.py` (`render_diagram_il()`, `export_project_il()`) supporting FBD, native KOP/LAD, and `.lma` UDF diagrams with standard mnemonics (`LD`, `LDN`, `AND`, `ANDN`, `OR`, `ORN`, `XOR`, `XORN`, `ST`, `S`, `R`, `CAL`, `(* ... *)`), topological ordering, parameter comments, and zero `JSerObject`/`DE.siemens.ad.` leaks.
+- **Viewer Switcher, Copy Button & `.il` Export:** Added `IL` toggle (`data-toggle-view="il"`) alongside FBD/LAD/ST/SFC, Copy IL / Copy ST clipboard button feedback, `.il` download card in the Export tab, and `--il-out` on `open-zba report`.
+- **Inferred SFC Badge Clarification:** Updated SFC toggle and SVG header to clearly badge `SFC (Inferred)` / `SFC (Inferido)`.
+- **Smoke Test Hardening:** Updated `scripts/smoke_test.py` with explicit `--local` / `--live` modes and dynamic `open_zba.__version__` verification.
+
 ## [0.7.4] - 2026-12-27
 ### Added
 - **Legacy MessageLine 4x12 Decoding & Dynamic LCD Backlights (`L7.2.3`):** Added legacy message extraction, per-screen backlight tracing, and clickable LCD tint previews.

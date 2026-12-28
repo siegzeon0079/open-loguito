@@ -44,8 +44,8 @@ def test_rs_sequence_qualifies_and_renders():
     assert len(model.steps) >= 3
     svg = render_diagram_sfc_svg(diagram)
     assert svg is not None
-    assert "Inferred SFC / GRAFCET" in svg
-    assert "SFC / GRAFCET Inferido" in svg
+    assert "SFC (Inferred)" in svg
+    assert "SFC (Inferido)" in svg
     root = ET.fromstring(svg)
     assert root.attrib["viewBox"]
 

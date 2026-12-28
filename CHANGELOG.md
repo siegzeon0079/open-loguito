@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ## [0.7.1] - 2026-12-27
 ### Added
 - **Built-In LCD & TDE HMI Visualizer (`L7.2`):** Added LOGO! BM/TDE bezel cards, wired backlight flags, 0BA6/0BA7/0BA8/0BA3 geometry, and per-series I/O capacities.
+
+## [0.7.0] - 2026-12-27
+### Added
 - **Hardware Profile, I/O Utilization & Ethernet/S7 Network (`L7.1`):**
   - Added `HardwareProfile` and `EthernetConnection` domain dataclasses in `model.py` (included in `to_dict()` and `summary_counts()`).
   - Extracted `NetworkConfiguration` (hardware model, IP, subnet, gateway, `fEthernetConnections`), `EthernetConnection` (`fClient`, TSAPs, remote IP, VM Read/Write transfers), and `CloudTransferSetting` (`cloud_enabled`, credentials redacted via `redact.py`) in `parser_lsc.py`, plus `Connector` endpoints/points merging in `parser_network.py`.

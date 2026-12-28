@@ -4,6 +4,11 @@ All notable changes to `open-loguito` (`open-zba`) are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.6.4] - 2026-12-27
+### Fixed
+- **IEC 61131-3 `TIME` Literal Normalization (`fbd_to_st.py`):** Colon-formatted LOGO! timer presets (`MM:SS` / `HH:MM:SS`, including already-prefixed forms) now normalize to valid IEC `TIME` literals (`00:05` -> `T#5s`, `01:30` -> `T#1m30s`, `01:02:03` -> `T#1h2m3s`); valid unit literals (`2.0s`, `T#2.0s`, `500ms`) are preserved and non-literal references fall back safely to `T#0s`. Eliminated malformed `T#HH:MM` literals across the corpus (`0` remaining).
+- **Git Workflow Safety (`AGENTS.md`):** Added explicit rule requiring agents to work on dedicated `feat/...` / `fix/...` branches and never edit on, commit to, merge into, or tag `main`.
+
 ## [0.6.3] - 2026-12-27
 ### Added
 - **IEC 61131-3 Structured Text (`ST`) Lowering & Export (`L6.3`):** Added pure-stdlib `fbd_to_st.py` (`lower_diagram_to_st`, `export_project_st`) lowering FBD, KOP/LAD, and `.lma` UDF diagrams into deterministic `PROGRAM` / `FUNCTION_BLOCK` ST with typed `VAR_INPUT` / `VAR_OUTPUT` / `VAR` sections, timers, counters, analog blocks, KOP FB-instance contact resolution, numeric `.lma` pin mapping, and natural numeric symbol ordering.

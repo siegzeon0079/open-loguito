@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from open_zba.fbd_to_st import export_project_st, lower_diagram_to_st
+from open_zba.fbd_to_st import _timer_literal, export_project_st, lower_diagram_to_st
 from open_zba.model import (
     BlockNode,
     ConnectionEdge,
@@ -358,6 +358,51 @@ def test_kop_contacts_referencing_fb_instances() -> None:
     assert "T1(IN := I1, PT := T#3s);" in st
     assert "C2(CU := I1, PV := 4);" in st
     assert "Q1 := T1.Q AND NOT (C2.QU);" in st
+
+
+def test_timer_literal_normalizes_colon_and_preserves_iec_time() -> None:
+    cases = {
+        "00:05": "T#5s",
+        "01:30": "T#1m30s",
+        "00:00": "T#0s",
+        "01:02:03": "T#1h2m3s",
+        "2.0s": "T#2.0s",
+        "T#2.0s": "T#2.0s",
+        "500ms": "T#500ms",
+        "T#500ms": "T#500ms",
+        "T#00:05": "T#5s",
+        "T1.Q": "T#0s",
+        "ref(B001)": "T#0s",
+    }
+    for raw, expected in cases.items():
+        assert _timer_literal(raw) == expected
+
+
+def test_timer_literal_used_in_lowered_st() -> None:
+    diag = Diagram(
+        kind="fbd",
+        name="TimerLiteralDemo",
+        blocks=[
+            BlockNode(id="I1", opcode="I", name="Start"),
+            BlockNode(id="T1", opcode="TON", name="Delay"),
+            BlockNode(id="T2", opcode="TON", name="PrefixedDelay"),
+            BlockNode(id="Q1", opcode="Q", name="Done"),
+        ],
+        connections=[
+            ConnectionEdge(source_block="I1", target_block="T1"),
+            ConnectionEdge(source_block="I1", target_block="T2"),
+            ConnectionEdge(source_block="T1", target_block="Q1"),
+        ],
+        timers=[
+            TimerParam(block_id="T1", param_time="01:30"),
+            TimerParam(block_id="T2", param_time="T#00:05"),
+        ],
+    )
+    st = lower_diagram_to_st(diag)
+    assert "T1(IN := I1, PT := T#1m30s);" in st
+    assert "T2(IN := I1, PT := T#5s);" in st
+    assert "T#01:30" not in st
+    assert "T#00:05" not in st
 
 
 def test_combine_deduplicates_repeated_expressions_in_order() -> None:

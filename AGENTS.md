@@ -16,6 +16,11 @@ Guidance for coding agents working on `open-loguito`.
 - Use English-only ASCII identifiers in synthetic demos and tests.
 - Never modify `docs/design_guidelines.md`; it is locked byte-for-byte to sibling `open-awl`.
 
+## Git Workflow
+
+- Coding agents must ALWAYS work on a dedicated feature/fix branch (`feat/...`, `fix/...`).
+- NEVER edit on, commit to, merge into, or tag `main`.
+
 ## Verification Gates
 
 Run these exact commands before finishing changes:

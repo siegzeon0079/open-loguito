@@ -4,7 +4,7 @@ Inspector offline en Python puro y visualizador ISA-101.01 para Siemens LOGO!Sof
 
 [English](README.md) | Español
 
-[![Versión](https://img.shields.io/badge/versi%C3%B3n-v0.6.3-2563EB)](https://github.com/siegzeon0079/open-loguito/releases/tag/v0.6.3)
+[![Versión](https://img.shields.io/badge/versi%C3%B3n-v0.6.4-2563EB)](https://github.com/siegzeon0079/open-loguito/releases/tag/v0.6.4)
 [![Python](https://img.shields.io/badge/python-%3E%3D3.11-3776AB)](https://www.python.org/)
 [![Dependencias](https://img.shields.io/badge/dependencias-cero%20(stdlib)-16A34A)](#descripción-y-características-principales)
 [![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-0F172A)](LICENSE)
@@ -28,7 +28,7 @@ Inspector offline en Python puro y visualizador ISA-101.01 para Siemens LOGO!Sof
 
 ## Matriz de Formatos Soportados y Protegidos
 
-| Formato | Extensión | Descripción | Estado `v0.6.3` |
+| Formato | Extensión | Descripción | Estado `v0.6.4` |
 | :--- | :--- | :--- | :--- |
 | **LOGO! FBD** | `.lsc` | Texto claro `0x77 0x10` (destino LOGO! 8.2 o anterior) | FBD, Redes, IEC LAD y ST completos |
 | **LOGO! KOP / LAD** | `.lld` | Texto claro `0x77 0x10` Escalera nativa | KOP nativo, IEC LAD y ST completos |

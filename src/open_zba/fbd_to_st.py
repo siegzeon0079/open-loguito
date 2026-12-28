@@ -5,6 +5,7 @@ from __future__ import annotations
 import heapq
 import re
 from dataclasses import dataclass, field
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -369,7 +370,12 @@ def _effective_params(diagram: Diagram, block: BlockNode) -> dict[str, str]:
 def _param_comment(params: dict[str, str]) -> str:
     if not params:
         return ""
-    parts = [f"{k}={params[k]}" for k in sorted(params, key=_param_sort_key)]
+    parts: list[str] = []
+    for key in sorted(params, key=_param_sort_key):
+        value = params[key]
+        if key == "time" and value.strip()[:2].lower() == "t#":
+            value = _timer_literal(value)
+        parts.append(f"{key}={value}")
     return _safe_comment("; ".join(parts), max_len=240)
 
 
@@ -387,13 +393,55 @@ def _block_annotations(diagram: Diagram, block: BlockNode, symbol_name: str) -> 
     return out
 
 
+_IEC_TIME_BODY_RE = re.compile(r"(?i)^(?:\d+(?:\.\d+)?(?:ms|d|h|m|s))+$")
+_COLON_MMSS_RE = re.compile(r"^(\d+):(\d+(?:\.\d+)?)$")
+_COLON_HHMMSS_RE = re.compile(r"^(\d+):(\d+):(\d+(?:\.\d+)?)$")
+_BARE_NUMBER_RE = re.compile(r"^\d+(?:\.\d+)?$")
+
+
+def _format_time_parts(hours: int, minutes: int, seconds: Decimal) -> str:
+    parts: list[str] = []
+    if hours:
+        parts.append(f"{hours}h")
+    if minutes:
+        parts.append(f"{minutes}m")
+    if seconds or not parts:
+        parts.append(f"{format(seconds, 'f')}s")
+    return "T#" + "".join(parts)
+
+
 def _timer_literal(value: str) -> str:
-    raw = value.strip()
+    """Normalize parser-emitted timer durations to valid IEC 61131-3 TIME literals."""
+    raw = str(value).strip()
     if not raw:
         return "T#0s"
-    if raw.upper().startswith("T#"):
-        return raw
-    return f"T#{raw}"
+    body = raw[2:].strip() if raw[:2].lower() == "t#" else raw
+    if not body:
+        return "T#0s"
+    if _IEC_TIME_BODY_RE.fullmatch(body):
+        return f"T#{body}"
+
+    match = _COLON_HHMMSS_RE.fullmatch(body)
+    if match:
+        hours = int(match.group(1))
+        minutes = int(match.group(2))
+        seconds = Decimal(match.group(3))
+    else:
+        match = _COLON_MMSS_RE.fullmatch(body)
+        if not match:
+            if _BARE_NUMBER_RE.fullmatch(body):
+                return f"T#{body}s"
+            return "T#0s"
+        hours = 0
+        minutes = int(match.group(1))
+        seconds = Decimal(match.group(2))
+
+    total_seconds = Decimal(hours * 3600 + minutes * 60) + seconds
+    whole_hours = int(total_seconds // 3600)
+    remainder = total_seconds - Decimal(whole_hours * 3600)
+    whole_minutes = int(remainder // 60)
+    whole_seconds = remainder - Decimal(whole_minutes * 60)
+    return _format_time_parts(whole_hours, whole_minutes, whole_seconds)
 
 
 def _dedupe_edges(connections: list[ConnectionEdge], by_id: dict[str, BlockNode]) -> list[ConnectionEdge]:

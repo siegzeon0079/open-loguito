@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "open-loguito"
-version = "0.7.1"
+version = "0.7.2"
 description = "Pure-Python offline inspector & ISA-101 visualizer for Siemens LOGO!Soft Comfort (.lsc, .lld, .lma, .lnp, .mnp)"
 readme = "README.md"
 license = { file = "LICENSE" }

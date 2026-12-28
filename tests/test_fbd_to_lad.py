@@ -284,3 +284,21 @@ def test_analog_inline_lad_and_key_opcodes() -> None:
     assert "AI1 · Temp" in svg
     assert "AQ1" in svg
     assert "<rect" in svg
+
+
+def test_ctud_reset_pin_preserved_and_unconnected_coil_suppressed() -> None:
+    diag = Diagram(
+        blocks=[
+            BlockNode(id="I1", opcode="I"),
+            BlockNode(id="B001", opcode="CTUD"),
+            BlockNode(id="M1", opcode="M"),
+        ],
+        connections=[
+            ConnectionEdge(source_block="I1", target_block="B001", target_pin="R"),
+            ConnectionEdge(source_block="I1", target_block="B001", target_pin="CU"),
+        ],
+    )
+    networks = translate_fbd_to_lad(diag)
+    ctud = next(network for network in networks if network.target_id == "B001")
+    assert ctud.primary_pin == "R"
+    assert all(network.target_id != "M1" for network in networks)

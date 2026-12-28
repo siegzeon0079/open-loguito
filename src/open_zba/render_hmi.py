@@ -51,6 +51,24 @@ def _esc(value: object) -> str:
     return html.escape(text, quote=True)
 
 
+def _enum_label(value: object, values: dict[object, str], fallback: str) -> str:
+    if isinstance(value, str):
+        return value
+    return values.get(value, fallback)
+
+
+def _show_dest(value: object) -> str:
+    return _enum_label(value, {0: "BM", 1: "TDE", 2: "BM+TDE"}, "-" if value in (None, "") else str(value))
+
+
+def _ticker(value: object) -> str:
+    return _enum_label(value, {0: "Off", 1: "Line", 2: "Char"}, "-" if value in (None, "") else str(value))
+
+
+def _charset(value: object) -> str:
+    return _enum_label(value, {0: "Set 1", 1: "Set 2"}, "-" if value in (None, "") else str(value))
+
+
 def _family(dossier: ProjectDossier) -> str:
     hw = f"{dossier.hardware or ''} {dossier.settings}".lower()
     if "9.0" in hw or "9.1" in hw or "0ba3" in hw:
@@ -106,9 +124,9 @@ def render_hmi_panel_html(dossier: ProjectDossier) -> str:
         block_id = getattr(first_message, "block_id", "") or ""
         priority = getattr(first_message, "priority", "")
         ack = getattr(first_message, "ack", "")
-        destination = getattr(first_message, "show_dest", "")
-        ticker = getattr(first_message, "ticker_type", "")
-        charset = getattr(first_message, "char_set", "")
+        destination = _show_dest(getattr(first_message, "show_dest", None))
+        ticker = _ticker(getattr(first_message, "ticker_type", None))
+        charset = _charset(getattr(first_message, "char_set", None))
     else:
         first_message = None
         first_lines = []
@@ -119,9 +137,20 @@ def render_hmi_panel_html(dossier: ProjectDossier) -> str:
         for flag in flags
     ) or '<span class="hmi-pill">No wired backlight flags</span>'
     screen_options = "".join(
-        f'<option value="{index}">{_esc(getattr(message, "block_id", "") or f"Message {index + 1}")}</option>'
+        f'<option value="{index}">{_esc(getattr(message, "block_id", "") or f"MSG #{index + 1}")}</option>'
         for index, message, _lines in cards
     ) if cards else ""
+
+    message_meta = []
+    for index, message, _lines in cards:
+        message_meta.append({
+            "block": getattr(message, "block_id", "") or f"MSG #{index + 1}",
+            "priority": getattr(message, "priority", None),
+            "ack": getattr(message, "ack", None),
+            "destination": _show_dest(getattr(message, "show_dest", None)),
+            "ticker": _ticker(getattr(message, "ticker_type", None)),
+            "charset": _charset(getattr(message, "char_set", None)),
+        })
 
     return (
         '<section class="hmi-bezel-card">'
@@ -132,13 +161,13 @@ def render_hmi_panel_html(dossier: ProjectDossier) -> str:
         '<button type="button" class="hmi-device" data-hmi-device="TDE">TDE</button>'
         f'<select class="hmi-screen" aria-label="Message screen">{screen_options}</select>'
         '</div></div>'
-        '<div class="hmi-meta">'
-        f'<span class="hmi-pill">Block ID {_esc(block_id)}</span>'
-        f'<span class="hmi-pill">Priority {_esc(priority if priority not in (None, "") else "-")}</span>'
-        f'<span class="hmi-pill">Ack {_esc(ack if ack not in (None, "") else "-")}</span>'
-        f'<span class="hmi-pill">Destination {_esc(destination if destination not in (None, "") else "-")}</span>'
-        f'<span class="hmi-pill">Ticker {_esc(ticker if ticker not in (None, "") else "-")}</span>'
-        f'<span class="hmi-pill">Charset {_esc(charset if charset not in (None, "") else "-")}</span>'
+        f'<div class="hmi-meta" data-hmi-meta=\'{html.escape(json.dumps(message_meta), quote=True)}\'>'
+        f'<span class="hmi-pill" data-hmi-field="block">Block ID {_esc(block_id)}</span>'
+        f'<span class="hmi-pill" data-hmi-field="priority">Priority {_esc(priority if priority not in (None, "") else "-")}</span>'
+        f'<span class="hmi-pill" data-hmi-field="ack">Ack {_esc(ack if ack not in (None, "") else "-")}</span>'
+        f'<span class="hmi-pill" data-hmi-field="destination">Destination {_esc(destination if destination not in (None, "") else "-")}</span>'
+        f'<span class="hmi-pill" data-hmi-field="ticker">Ticker {_esc(ticker if ticker not in (None, "") else "-")}</span>'
+        f'<span class="hmi-pill" data-hmi-field="charset">Charset {_esc(charset if charset not in (None, "") else "-")}</span>'
         f'{flag_pills}</div>'
         f'<div class="hmi-lcd-wrap hmi-bm" style="--hmi-tint:{tint}" data-hmi-bm-cols="{bm_cols}" data-hmi-bm-rows="{bm_rows}" data-hmi-tde-cols="{tde_cols}" data-hmi-tde-rows="{tde_rows}" '
         f'data-hmi-lines=\'{html.escape(json.dumps([lines for _i, _m, lines in cards]), quote=True)}\'>'
@@ -170,6 +199,10 @@ def render_hmi_panel_html(dossier: ProjectDossier) -> str:
         'card.querySelectorAll("[data-hmi-device]").forEach(function(button){button.addEventListener("click",function(){'
         'card.querySelectorAll("[data-hmi-device]").forEach(function(b){b.classList.remove("hmi-active")});'
         'button.classList.add("hmi-active");wrap.classList.toggle("hmi-tde-mode",button.dataset.hmiDevice==="TDE")})});'
-        'var select=card.querySelector(".hmi-screen");if(select)select.addEventListener("change",function(){paint(Number(select.value)||0)});'
+        'var select=card.querySelector(".hmi-screen");if(select)select.addEventListener("change",function(){var index=Number(select.value)||0;paint(index);'
+        'var meta=card.querySelector(".hmi-meta");var items=[];try{items=JSON.parse(meta.dataset.hmiMeta||"[]")}catch(e){items=[]}var item=items[index]||{};'
+        'var labels={block:"Block ID ",priority:"Priority ",ack:"Ack ",destination:"Destination ",ticker:"Ticker ",charset:"Charset "};'
+        'Object.keys(labels).forEach(function(key){var el=meta.querySelector("[data-hmi-field="+key+"]");if(el)el.textContent=labels[key]+(item[key]===undefined||item[key]===null||item[key]===""?"-":item[key])});'
+        '});'
         '})();</script></section>'
     )

@@ -747,6 +747,44 @@ def format_timer_preset(param_time: Any, *, _depth: int = 0) -> str:
     return ""
 
 
+def _decode_message_lines(raw_rtf: Any) -> list[str]:
+    if isinstance(raw_rtf, str):
+        return [line.strip() for line in rtf_to_plain_text(raw_rtf).splitlines() if line.strip()]
+    if not isinstance(raw_rtf, list):
+        return []
+
+    def decode_item(item: JSerObject) -> str:
+        contents = item.fields.get("fContents")
+        if not isinstance(contents, list):
+            return ""
+        out: list[str] = []
+        for code in contents:
+            if not isinstance(code, int):
+                continue
+            if code >= 32:
+                out.append(chr(code) if code <= 0x10FFFF else "")
+            elif code in (20, 21):
+                out.append("[B0xx.Param]" if code == 21 else "[B0xx]")
+            elif code == 22:
+                out.append("[BAR]" if isinstance(item.fields.get("fBarInfo"), JSerObject) else "[IO]")
+        return "".join(out).strip("\x00 ").rstrip()
+
+    lines: list[tuple[int, str]] = []
+    for item in raw_rtf:
+        if not isinstance(item, JSerObject) or _short_class(item.class_name) != "MessageLineRTF":
+            continue
+        line_number = item.fields.get("fLineNumber")
+        try:
+            number = int(line_number)
+        except (TypeError, ValueError):
+            number = 999
+        text = decode_item(item)
+        if text:
+            lines.append((number, text))
+    lines.sort(key=lambda pair: pair[0])
+    return [text for _number, text in lines]
+
+
 def _record_param(param: Any, block_id: str, diagram: Diagram) -> None:
     if not isinstance(param, JSerObject):
         return
@@ -791,22 +829,33 @@ def _record_param(param: Any, block_id: str, diagram: Diagram) -> None:
         )
     elif sname == "MessageParameter$MessageText":
         owner = param.fields.get("fOwner")
-        parent_fields = owner.fields if isinstance(owner, JSerObject) else {}
+        owner_fields = owner.fields if isinstance(owner, JSerObject) else {}
+        parent_block = owner_fields.get("fBlock")
+        parent_fields = parent_block.fields if isinstance(parent_block, JSerObject) else owner_fields
+        if isinstance(parent_block, JSerObject):
+            owning_block_id = _format_block_id(parent_block)
+        else:
+            owning_block_id = ""
         priority = _unwrap_int_or_ref(parent_fields.get("fPriority"))
-        ack = parent_fields.get("fReceipt")
+        if priority is None:
+            priority = _unwrap_int_or_ref(owner_fields.get("fPriority"))
+        ack = owner_fields.get("fReceipt")
+        if not isinstance(ack, bool):
+            ack = parent_fields.get("fReceipt")
         if not isinstance(ack, bool):
             ack = parent_fields.get("fAck")
         rtf = param.fields.get("fMessageLineRTF")
-        lines = [line.strip() for line in rtf_to_plain_text(rtf).splitlines() if line.strip()]
+        lines = _decode_message_lines(rtf)
+        clean_rtf = "\n".join(lines)
         diagram.messages.append(
             MessageText(
-                block_id=block_id or _as_str(param.fields.get("fBlockNumber") or param.fields.get("fID") or ""),
+                block_id=owning_block_id or block_id or _as_str(param.fields.get("fBlockNumber") or param.fields.get("fID") or ""),
                 text_id=param.fields.get("fTextID"),
                 char_set=param.fields.get("fCharSet"),
                 show_dest=param.fields.get("fShowDest"),
                 show_on_web_server=param.fields.get("fShowOnWebServer"),
                 ticker_type=param.fields.get("fTickerType"),
-                message_line_rtf=rtf,
+                message_line_rtf=clean_rtf,
                 priority=priority,
                 ack=ack,
                 lines=lines,
@@ -921,7 +970,7 @@ def parse_lsc_bytes(data: bytes, *, path: str = "") -> ProjectDossier:
 
     for obj in all_objects:
         sname = _short_class(obj.class_name)
-        if sname != "BlockFigure":
+        if sname not in ("BlockFigure", "UDFBlockFigure"):
             continue
         cfig = obj.fields.get("fCommentFigure")
         if isinstance(cfig, JSerObject):
@@ -940,7 +989,8 @@ def parse_lsc_bytes(data: bytes, *, path: str = "") -> ProjectDossier:
             if opcode == "ANALOG_CONTACT" and bid in ("?0", "B000", "") and kop_op:
                 bid = kop_op
             user_name = _as_str(fblock.fields.get("fUserDefinedName"))
-            name = user_name or kop_op or input_name_map.get(bid, "")
+            udf_name = _as_str(fblock.fields.get("identifier") or fblock.fields.get("realHWType"))
+            name = user_name or udf_name or kop_op or input_name_map.get(bid, "")
             comment = _extract_comment_from_figure(obj) or comment_map.get(bid, "")
             if comment:
                 attached_comment_texts.add(comment.strip().lower())

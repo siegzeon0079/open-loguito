@@ -99,8 +99,8 @@ _CHECK_SCRIPT = """
       errors.push("Blocks & Diagrams tab is not active by default");
     }
     const tabBtns = Array.from(idoc.querySelectorAll(".tab-btn"));
-    if (tabBtns.length !== 6) {
-      errors.push(`expected 6 tabs, got ${tabBtns.length}`);
+    if (tabBtns.length !== 7) {
+      errors.push(`expected 7 tabs, got ${tabBtns.length}`);
     }
     if (diagBtn) diagBtn.click();
     await wait(60);

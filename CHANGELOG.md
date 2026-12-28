@@ -4,6 +4,10 @@ All notable changes to `open-loguito` (`open-zba`) are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.7.2] - 2026-12-27
+### Added
+- **UDFBlockFigure Recovery, MessageLineRTF Decoding & LAD/HMI Polish (`L7.2.1`):** Recovered embedded UDF figures and wires, decoded structured message rows, linked message blocks, mapped HMI enum values, promoted LCD/TDE to a top-level tab, and preserved LAD pin wiring.
+
 ## [0.7.1] - 2026-12-27
 ### Added
 - **Built-In LCD & TDE HMI Visualizer (`L7.2`):** Added LOGO! BM/TDE bezel cards, wired backlight flags, 0BA6/0BA7/0BA8/0BA3 geometry, and per-series I/O capacities.

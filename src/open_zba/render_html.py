@@ -520,7 +520,7 @@ _JS = r"""
       kpi_errors_lbl: 'Errors', kpi_warnings_lbl: 'Warnings', kpi_info_lbl: 'Info',
       project_summary: 'Project Summary', lbl_hardware: 'Hardware',
       lbl_metadata_only: 'Metadata Only', lbl_diagrams: 'Diagrams', lbl_vm_mappings: 'VM Mappings',
-      card_blocks: 'Blocks', card_messages: 'Message Texts (Plain)',
+      card_blocks: 'Blocks', card_messages: 'Message Texts (LCD / TDE)',
       card_vm: 'VM Mappings', card_settings: 'Settings (Redacted)',
       card_xref: 'Cross-Reference (Wires & Connections)',
       card_history: 'Drawing History',
@@ -556,7 +556,7 @@ _JS = r"""
       kpi_errors_lbl: 'Errores', kpi_warnings_lbl: 'Advertencias', kpi_info_lbl: 'Info',
       project_summary: 'Resumen del Proyecto', lbl_hardware: 'Hardware',
       lbl_metadata_only: 'Solo Metadatos', lbl_diagrams: 'Diagramas', lbl_vm_mappings: 'Mapeos VM',
-      card_blocks: 'Bloques', card_messages: 'Textos de Mensaje (Plano)',
+      card_blocks: 'Bloques', card_messages: 'Textos de Mensaje (LCD / TDE)',
       card_vm: 'Mapeos VM', card_settings: 'Configuración (Redactada)',
       card_xref: 'Referencias Cruzadas (Cables y Conexiones)',
       card_history: 'Historial del Proyecto',
@@ -1116,6 +1116,7 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
         f'<button type="button" class="tab-btn" data-tab="tab-symbols"><span data-i18n="tab_symbols">Symbol Table</span> ({n_symbols_tab})</button>',
         f'<button type="button" class="tab-btn" data-tab="tab-xref"><span data-i18n="tab_xref">Cross-Reference</span> ({n_xref_tab})</button>',
         f'<button type="button" class="tab-btn" data-tab="tab-lint"><span data-i18n="tab_lint">Lint</span> ({n_lint_tab})</button>',
+        f'<button type="button" class="tab-btn" data-tab="tab-hmi"><span data-i18n="card_messages">LCD / TDE</span> ({sum(len(d.messages) for d in dossier.diagrams)})</button>',
         f'<button type="button" class="tab-btn" data-tab="tab-hardware"><span data-i18n="tab_hardware">Hardware</span> ({n_hw_tab})</button>',
         '<button type="button" class="tab-btn" data-tab="tab-export"><span data-i18n="tab_export">Export</span></button>',
         '</nav><main class="workspace">',
@@ -1179,6 +1180,10 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
         '<table><thead><tr><th>Severity</th><th>Code</th><th>Message</th><th>Location</th></tr></thead><tbody>'),
         "".join(diag_rows) or '<tr><td colspan="4">No diagnostics emitted.</td></tr>',
         '</tbody></table></div></section>',
+        '<section id="tab-hmi" class="panel">',
+        ('<div class="card"><div class="card-head" data-i18n="card_messages">Message Texts (LCD / TDE)</div>'
+        + (render_hmi_panel_html(dossier) or '<div data-i18n="hmi_empty">No message texts or backlight flags.</div>')
+        + '</div></section>'),
         # 5. Hardware tab
         '<section id="tab-hardware" class="panel">',
         render_hardware_panel_html(dossier),

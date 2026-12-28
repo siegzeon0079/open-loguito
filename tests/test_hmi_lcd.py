@@ -1,7 +1,8 @@
 """Tests for LOGO! LCD/TDE HMI rendering."""
 
+from open_zba.javaser import JSerObject
 from open_zba.model import BlockNode, Diagram, MessageText, ProjectDossier
-from open_zba.parser_lsc import compute_io_summary
+from open_zba.parser_lsc import _decode_message_lines, compute_io_summary
 from open_zba.render_hmi import detect_backlight_flags, render_hmi_panel_html
 from open_zba.render_html import render_html_dossier
 
@@ -47,4 +48,34 @@ def test_hmi_geometry_escaping_and_html_views():
     classic = render_html_dossier(dossier)
     compact = render_html_dossier(dossier)
     assert "LCD / TDE" in classic
+    assert 'id="tab-hmi"' in classic
+    assert 'data-tab="tab-hmi"' in classic
     assert "LCD / TDE" in compact
+
+
+def test_structured_message_line_decoding_and_enum_pills():
+    rtf = [
+        JSerObject(
+            class_name="DE.siemens.ad.logo.model.MessageLineRTF",
+            fields={"fLineNumber": 1, "fContents": [80, 85, 77, 80, 32, 49]},
+        ),
+        JSerObject(
+            class_name="DE.siemens.ad.logo.model.MessageLineRTF",
+            fields={"fLineNumber": 0, "fContents": [83, 84, 65, 84, 85, 83, 32, 21]},
+        ),
+    ]
+    lines = _decode_message_lines(rtf)
+    assert lines == ["STATUS [B0xx.Param]", "PUMP 1"]
+    assert "<DE.siemens.ad." not in "\n".join(lines)
+    assert "JSerObject(" not in "\n".join(lines)
+    message = MessageText(
+        block_id="B001",
+        lines=lines,
+        show_dest=2,
+        ticker_type=1,
+        char_set=0,
+    )
+    panel = render_hmi_panel_html(_dossier("0BA8", [message]))
+    assert "BM+TDE" in panel
+    assert "Line" in panel
+    assert "Set 1" in panel

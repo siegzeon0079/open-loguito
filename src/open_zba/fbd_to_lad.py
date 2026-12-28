@@ -326,6 +326,8 @@ def _lower_kop_to_lad(diagram: Diagram) -> list[LadNetwork]:
             continue
         ins = incoming.get(blk.id, [])
         is_coil = blk.opcode in COIL_OPCODES
+        if not ins and is_coil:
+            continue
         if not ins and not is_coil:
             continue
         badge = _param_badge(diagram, blk)
@@ -362,7 +364,11 @@ def _lower_kop_to_lad(diagram: Diagram) -> list[LadNetwork]:
                 param_badge=badge,
                 expr=primary,
                 extra_pins=extra_pins,
-                primary_pin=_primary_pin_name(title_op),
+                primary_pin=(
+                    ins[0].target_pin.strip()
+                    if ins and title_op.upper() in ("CTU", "CTUD") and ins[0].target_pin.strip()
+                    else _primary_pin_name(title_op)
+                ),
             )
         )
     return networks
@@ -490,6 +496,8 @@ def translate_fbd_to_lad(diagram: Diagram) -> list[LadNetwork]:
             continue
 
         ins = incoming.get(blk.id, [])
+        if not ins and blk.opcode in COIL_OPCODES:
+            continue
         if not ins and blk.opcode not in COIL_OPCODES:
             # Skip disconnected non-coil internal nodes
             continue
@@ -587,7 +595,11 @@ def translate_fbd_to_lad(diagram: Diagram) -> list[LadNetwork]:
                 param_badge=badge,
                 expr=primary_expr,
                 extra_pins=extra_pins,
-                primary_pin=_primary_pin_name(target_opcode),
+                primary_pin=(
+                    ins[0].target_pin.strip()
+                    if ins and target_opcode.upper() in ("CTU", "CTUD") and ins[0].target_pin.strip()
+                    else _primary_pin_name(target_opcode)
+                ),
             )
         )
 

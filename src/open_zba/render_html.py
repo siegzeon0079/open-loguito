@@ -434,26 +434,32 @@ pre.code-well {
   font-size: 11px; color: var(--ink-secondary); padding: 8px 14px;
   background: var(--bg-surface); border-top: 1px solid var(--border);
 }
-.hmi-bezel-card { border: 1px solid #6b7280; border-radius: 8px; background: #34393f; color: #eef2f7; padding: 10px; margin: 8px 0; }
+.hmi-bezel-card { border: 1px solid var(--border); border-radius: 8px; background: var(--bg-surface); color: var(--ink-primary); padding: 10px; margin: 8px 0; }
 .hmi-bezel-head, .hmi-meta, .hmi-controls { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
 .hmi-bezel-head { justify-content:space-between; }
-.hmi-family { margin-left:6px; font:700 11px var(--font-mono); color:#cbd5e1; }
-.hmi-pill { border:1px solid #7c8ba1; border-radius:999px; padding:2px 7px; font:11px var(--font-mono); background:#252b33; color:#eef2f7; }
-.hmi-device { border:1px solid #64748b; background:#252b33; color:#fff; border-radius:4px; padding:3px 8px; cursor:pointer; }
-.hmi-device.hmi-active { background:#2563eb; }
-.hmi-light-btn { cursor:pointer; color:#eef2f7; }
-.hmi-light-btn:hover { border-color:#cbd5e1; background:#2f3742; }
-.hmi-light-btn:focus-visible { outline:2px solid #60a5fa; outline-offset:1px; }
-.hmi-light-btn.hmi-active { outline:2px solid #60a5fa; background:#1d4ed8; border-color:#93c5fd; color:#ffffff; }
-.hmi-screen { max-width:180px; }
-.hmi-lcd-wrap { margin:10px auto; width:max-content; max-width:100%; padding:10px 14px; background:#20242a; border:3px solid #111827; border-radius:12px; box-shadow:inset 0 0 16px #0009; overflow:auto; }
-.hmi-lcd { background:var(--hmi-tint); color:#17202a; padding:5px 8px; border:1px solid #718096; font:700 14px/1.25 var(--font-mono); letter-spacing:.08em; white-space:pre; }
+.hmi-family { margin-left:6px; font:700 11px var(--font-mono); color:var(--ink-secondary); }
+.hmi-pill { border:1px solid var(--border); border-radius:999px; padding:2px 7px; font:11px var(--font-mono); background:var(--bg-elevated); color:var(--ink-primary); }
+.hmi-device { border:1px solid var(--border); background:var(--bg-elevated); color:var(--ink-primary); border-radius:4px; padding:3px 8px; cursor:pointer; }
+.hmi-device.hmi-active { background:var(--accent-active); border-color:var(--accent-active); color:#FFFFFF; }
+.hmi-device:focus-visible, .hmi-screen:focus-visible { outline:2px solid var(--accent-active); outline-offset:1px; }
+[data-theme="dark"] .hmi-device:focus-visible, [data-theme="dark"] .hmi-screen:focus-visible { outline-color:#60A5FA; }
+.hmi-light-btn { cursor:pointer; color:var(--ink-primary); }
+.hmi-light-btn:hover { border-color:var(--accent-active); background:var(--accent-active-bg); }
+.hmi-light-btn:focus-visible { outline:2px solid var(--accent-active); outline-offset:1px; }
+[data-theme="dark"] .hmi-light-btn:focus-visible { outline-color:#60A5FA; }
+.hmi-light-btn.hmi-active { outline:2px solid var(--accent-active); background:#1D4ED8; border-color:#1D4ED8; color:#FFFFFF; }
+[data-theme="dark"] .hmi-light-btn.hmi-active { outline-color:#60A5FA; border-color:#93C5FD; }
+.hmi-screen { max-width:180px; border:1px solid var(--border); border-radius:4px; padding:3px 6px; background:var(--bg-elevated); color:var(--ink-primary); font:inherit; font-size:12px; }
+.hmi-screen option { background:var(--bg-elevated); color:var(--ink-primary); }
+.hmi-lcd-wrap { margin:10px auto; width:max-content; max-width:100%; padding:10px 14px; background:#20242a; border:3px solid #111827; border-radius:12px; box-shadow:inset 0 0 16px #0009; overflow:auto; color:#E5E7EB; }
+.hmi-lcd { background:var(--hmi-tint, #DFF4CE); color:#17202A; padding:5px 8px; border:1px solid #718096; font:700 14px/1.25 var(--font-mono); letter-spacing:.08em; white-space:pre; }
 .hmi-lcd-row { height:1.25em; }
 .hmi-tde-lcd { display:none; }
 .hmi-tde-mode .hmi-lcd[data-hmi-bm] { display:none; }
 .hmi-tde-mode .hmi-tde-lcd { display:block; }
-.hmi-geometry { text-align:center; font:11px var(--font-mono); color:#cbd5e1; }
-.hmi-fallback { margin-top:8px; color:#cbd5e1; }
+.hmi-geometry { text-align:center; font:11px var(--font-mono); color:var(--ink-secondary); }
+.hmi-fallback { margin-top:8px; color:var(--ink-primary); }
+.hmi-fallback summary { cursor:pointer; }
 .hmi-fallback table { color:var(--ink-primary); background:var(--bg-elevated); }
 """
 

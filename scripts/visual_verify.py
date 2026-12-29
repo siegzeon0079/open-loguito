@@ -256,10 +256,44 @@ _CHECK_SCRIPT = """
       if (diagBtn) diagBtn.click();
     }
     if (demoId === "pump_control_fbd") {
-      const bezel = idoc.querySelector(".hmi-bezel-card");
+      const bezel = idoc.querySelector("#tab-hmi .hmi-bezel-card") || idoc.querySelector(".hmi-bezel-card");
       if (!bezel) {
         errors.push("pump_control_fbd: missing .hmi-bezel-card HMI preview");
       } else {
+        const isLight = mode.theme === "light";
+        const cardSt = getComputedStyle(bezel);
+        const cardFg = rgbParts(cardSt.color);
+        const cardBg = rgbParts(cardSt.backgroundColor);
+        const cardBorder = rgbParts(cardSt.borderTopColor);
+        if (!cardFg || !cardBg) {
+          errors.push("pump_control_fbd: cannot parse .hmi-bezel-card colors");
+        } else {
+          const cardRatio = contrastRatio(cardFg, cardBg);
+          if (cardRatio < 4.5) {
+            errors.push(
+              `pump_control_fbd: .hmi-bezel-card text contrast ${cardRatio.toFixed(2)} < 4.5 ` +
+              `(${cardSt.color} on ${cardSt.backgroundColor}) in ${mode.name}`
+            );
+          }
+          if (isLight) {
+            if (relLuminance(cardBg) < 0.6) {
+              errors.push(`pump_control_fbd: Light .hmi-bezel-card background not light (${cardSt.backgroundColor}) in ${mode.name}`);
+            }
+            if (relLuminance(cardFg) > 0.35) {
+              errors.push(`pump_control_fbd: Light .hmi-bezel-card text not dark (${cardSt.color}) in ${mode.name}`);
+            }
+          } else {
+            if (relLuminance(cardBg) > 0.15) {
+              errors.push(`pump_control_fbd: Dark .hmi-bezel-card background not dark (${cardSt.backgroundColor}) in ${mode.name}`);
+            }
+            if (relLuminance(cardFg) < 0.45) {
+              errors.push(`pump_control_fbd: Dark .hmi-bezel-card text not light (${cardSt.color}) in ${mode.name}`);
+            }
+          }
+        }
+        if (parseFloat(cardSt.borderTopWidth) < 1 || cardSt.borderTopStyle === "none" || !cardBorder) {
+          errors.push(`pump_control_fbd: .hmi-bezel-card border missing in ${mode.name}`);
+        }
         const pills = Array.from(bezel.querySelectorAll(".hmi-pill"));
         const lightBtns = Array.from(bezel.querySelectorAll(".hmi-light-btn"));
         if (pills.length === 0) {
@@ -285,12 +319,89 @@ _CHECK_SCRIPT = """
               `(${st.color} on ${st.backgroundColor}) in ${mode.name}`
             );
           }
+          if (isLight && relLuminance(bg) < 0.6) {
+            errors.push(`pump_control_fbd: Light HMI pill '${label}' background not light (${st.backgroundColor}) in ${mode.name}`);
+          }
+          if (!isLight && relLuminance(bg) > 0.15) {
+            errors.push(`pump_control_fbd: Dark HMI pill '${label}' background not dark (${st.backgroundColor}) in ${mode.name}`);
+          }
           if (pill.classList.contains("hmi-light-btn")) {
-            if (parseFloat(st.borderTopWidth) < 1 || !bc || contrastRatio(bc, bg) < 3) {
+            if (parseFloat(st.borderTopWidth) < 1 || st.borderTopStyle === "none" || !bc) {
+              errors.push(`pump_control_fbd: HMI backlight pill '${label}' border not visible in ${mode.name}`);
+            }
+          }
+        }
+        for (const control of Array.from(bezel.querySelectorAll(".hmi-device, .hmi-screen"))) {
+          const st = getComputedStyle(control);
+          const fg = rgbParts(st.color);
+          const bg = rgbParts(st.backgroundColor);
+          const label = (control.textContent || control.getAttribute("aria-label") || control.tagName).trim().slice(0, 28);
+          if (!fg || !bg) {
+            errors.push(`pump_control_fbd: cannot parse HMI control colors for '${label}'`);
+            continue;
+          }
+          const ratio = contrastRatio(fg, bg);
+          if (ratio < 4.5) {
+            errors.push(
+              `pump_control_fbd: HMI control '${label}' contrast ${ratio.toFixed(2)} < 4.5 ` +
+              `(${st.color} on ${st.backgroundColor}) in ${mode.name}`
+            );
+          }
+          if (!control.classList.contains("hmi-active")) {
+            if (isLight && relLuminance(bg) < 0.6) {
+              errors.push(`pump_control_fbd: Light HMI control '${label}' background not light (${st.backgroundColor}) in ${mode.name}`);
+            }
+            if (!isLight && relLuminance(bg) > 0.15) {
+              errors.push(`pump_control_fbd: Dark HMI control '${label}' background not dark (${st.backgroundColor}) in ${mode.name}`);
+            }
+          }
+        }
+        for (const muted of Array.from(bezel.querySelectorAll(".hmi-family, .hmi-geometry"))) {
+          if (!cardBg) continue;
+          const st = getComputedStyle(muted);
+          const fg = rgbParts(st.color);
+          const label = (muted.textContent || "").trim().slice(0, 28);
+          if (!fg || contrastRatio(fg, cardBg) < 4.5) {
+            errors.push(`pump_control_fbd: muted HMI label '${label}' contrast below 4.5 in ${mode.name}`);
+          }
+        }
+        const fallback = bezel.querySelector(".hmi-fallback");
+        if (fallback && cardBg) {
+          const fst = getComputedStyle(fallback);
+          const ffg = rgbParts(fst.color);
+          if (!ffg || contrastRatio(ffg, cardBg) < 4.5) {
+            errors.push(`pump_control_fbd: HMI fallback text contrast below 4.5 in ${mode.name}`);
+          }
+        }
+        const lcdWrap = bezel.querySelector(".hmi-lcd-wrap");
+        const lcdScreen = bezel.querySelector(".hmi-lcd[data-hmi-bm]") || bezel.querySelector(".hmi-lcd");
+        if (!lcdWrap || !lcdScreen) {
+          errors.push("pump_control_fbd: missing inner physical LCD bezel/screen");
+        } else {
+          const wrapSt = getComputedStyle(lcdWrap);
+          const wrapBg = rgbParts(wrapSt.backgroundColor);
+          const wrapBorder = rgbParts(wrapSt.borderTopColor);
+          if (!wrapBg || relLuminance(wrapBg) > 0.05) {
+            errors.push(`pump_control_fbd: inner physical LCD bezel must stay dark in ${mode.name} (${wrapSt.backgroundColor})`);
+          }
+          if (!wrapBorder || relLuminance(wrapBorder) > 0.05) {
+            errors.push(`pump_control_fbd: inner physical LCD bezel border must stay dark in ${mode.name} (${wrapSt.borderTopColor})`);
+          }
+          const lcdSt = getComputedStyle(lcdScreen);
+          const lfg = rgbParts(lcdSt.color);
+          const lbg = rgbParts(lcdSt.backgroundColor);
+          if (!lfg || !lbg) {
+            errors.push(`pump_control_fbd: cannot parse inner LCD screen colors in ${mode.name}`);
+          } else {
+            const lcdRatio = contrastRatio(lfg, lbg);
+            if (lcdRatio < 4.5) {
               errors.push(
-                `pump_control_fbd: HMI backlight pill '${label}' border not visibly distinct ` +
-                `(${st.borderTopColor} on ${st.backgroundColor}) in ${mode.name}`
+                `pump_control_fbd: inner LCD text contrast ${lcdRatio.toFixed(2)} < 4.5 ` +
+                `(${lcdSt.color} on ${lcdSt.backgroundColor}) in ${mode.name}`
               );
+            }
+            if (relLuminance(lbg) < 0.5) {
+              errors.push(`pump_control_fbd: inner LCD screen tint not light in ${mode.name} (${lcdSt.backgroundColor})`);
             }
           }
         }
@@ -416,6 +527,44 @@ _SIM_CHECK_SCRIPT = """
     const hi = Math.max(l1, l2);
     const lo = Math.min(l1, l2);
     return (hi + 0.05) / (lo + 0.05);
+  };
+
+  const checkSimLcd = (label, themeName) => {
+    const screen = document.getElementById("sim-lcd-screen");
+    if (!screen) {
+      errors.push(`${label}: missing #sim-lcd-screen mini-LCD preview`);
+      return;
+    }
+    const st = getComputedStyle(screen);
+    const fg = rgbParts(st.color);
+    const bg = rgbParts(st.backgroundColor);
+    const border = rgbParts(st.borderTopColor);
+    if (!fg || !bg || !border) {
+      errors.push(`${label}: cannot parse mini-LCD screen colors`);
+    } else {
+      const ratio = contrastRatio(fg, bg);
+      if (ratio < 4.5) {
+        errors.push(`${label}: mini-LCD screen contrast ${ratio.toFixed(2)} < 4.5 (${st.color} on ${st.backgroundColor})`);
+      }
+      if (relLuminance(bg) < 0.5) {
+        errors.push(`${label}: mini-LCD tint should remain light (${st.backgroundColor})`);
+      }
+      if (relLuminance(border) > 0.05) {
+        errors.push(`${label}: mini-LCD physical frame should remain dark (${st.borderTopColor})`);
+      }
+    }
+    const group = screen.closest(".sim-group");
+    if (group) {
+      const gst = getComputedStyle(group);
+      const gbg = rgbParts(gst.backgroundColor);
+      if (!gbg) {
+        errors.push(`${label}: cannot parse mini-LCD group background`);
+      } else if (themeName === "dark" && relLuminance(gbg) > 0.15) {
+        errors.push(`${label}: Dark mini-LCD group background not dark (${gst.backgroundColor})`);
+      } else if (themeName === "light" && relLuminance(gbg) < 0.6) {
+        errors.push(`${label}: Light mini-LCD group background not light (${gst.backgroundColor})`);
+      }
+    }
   };
 
   async function selectDemo(demoId) {
@@ -637,6 +786,7 @@ _SIM_CHECK_SCRIPT = """
     if (simBl.textContent !== "AMBER") {
       errors.push(`pump_control_fbd: expected AMBER backlight, got '${simBl.textContent}'`);
     }
+    checkSimLcd("pump_control_fbd sim Light", "light");
 
     // Verify inner dossier LOGO! LCD Preview (.hmi-bezel-card) updated live as well
     const innerBm = idoc.querySelector(".hmi-bezel-card [data-hmi-bm]");
@@ -657,6 +807,13 @@ _SIM_CHECK_SCRIPT = """
       if (!afg || !abg || contrastRatio(afg, abg) < 4.5) {
         errors.push(`pump_control_fbd: active M28 backlight pill contrast too low (${ast.color} on ${ast.backgroundColor})`);
       }
+      const inactive = idoc.querySelector(".hmi-bezel-card .hmi-light-btn:not(.hmi-active)");
+      if (inactive && getComputedStyle(inactive).backgroundColor === ast.backgroundColor) {
+        errors.push("pump_control_fbd: active M28 backlight pill background not distinct from inactive pills");
+      }
+      if (parseFloat(ast.outlineWidth) < 2 || ast.outlineStyle === "none") {
+        errors.push("pump_control_fbd: active M28 backlight pill highlight outline missing");
+      }
     }
 
     // Switch M28 OFF and M25 ON -> WHITE (#f1f5f9)
@@ -670,6 +827,11 @@ _SIM_CHECK_SCRIPT = """
     const activeWhite = idoc.querySelector(".hmi-bezel-card .hmi-light-btn.hmi-active");
     if (!activeWhite || !(activeWhite.textContent || "").includes("M25")) {
       errors.push("pump_control_fbd: active M25 backlight pill highlight missing in Simulate mode");
+    } else {
+      const wst = getComputedStyle(activeWhite);
+      if (parseFloat(wst.outlineWidth) < 2 || wst.outlineStyle === "none") {
+        errors.push("pump_control_fbd: active M25 backlight pill highlight outline missing");
+      }
     }
 
     // Check Dark + ES + Compact overflow while Simulate panel is active
@@ -677,6 +839,7 @@ _SIM_CHECK_SCRIPT = """
     document.getElementById("btn-lang-es").click();
     document.getElementById("btn-layout-compact").click();
     await wait(80);
+    checkSimLcd("pump_control_fbd sim Dark", "dark");
     checkOverflow("pump_control_fbd sim Dark+ES+Compact");
     document.getElementById("btn-theme").click();
     document.getElementById("btn-lang-en").click();

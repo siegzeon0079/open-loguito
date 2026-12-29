@@ -148,17 +148,70 @@ def test_logo5_geometry():
     assert "4×12" in panel
 
 
-def test_bezel_pill_css_forces_light_text_and_border_contrast():
+def _contrast_ratio(fg: str, bg: str) -> float:
+    def luminance(color: str) -> float:
+        raw = color.lstrip("#")
+        channels = [int(raw[i : i + 2], 16) / 255 for i in (0, 2, 4)]
+
+        def linear(value: float) -> float:
+            return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+
+        r, g, b = (linear(channel) for channel in channels)
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+    hi, lo = sorted((luminance(fg), luminance(bg)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def test_hmi_bezel_card_is_theme_aware_with_dark_lcd_bezel():
     message = MessageText(block_id="MSG", lines=["TEST"], priority=1)
     dossier = _dossier(
         "0BA8",
         [message],
         [BlockNode(id="MSG"), BlockNode(id="M25"), BlockNode(id="M28")],
     )
+    panel = render_hmi_panel_html(dossier)
     doc = render_html_dossier(dossier)
-    assert ".hmi-pill { border:1px solid #7c8ba1; border-radius:999px; padding:2px 7px; font:11px var(--font-mono); background:#252b33; color:#eef2f7; }" in doc
-    assert ".hmi-light-btn { cursor:pointer; color:#eef2f7; }" in doc
-    assert ".hmi-light-btn.hmi-active { outline:2px solid #60a5fa; background:#1d4ed8; border-color:#93c5fd; color:#ffffff; }" in doc
+
+    assert "M25 BM backlight" in panel
+    assert "M28 BM amber alarm" in panel
+    assert ">Default</button>" in panel
+
+    # Outer HMI card, pills, and controls follow the active page theme tokens.
+    assert ":root, [data-theme=\"light\"] {" in doc
+    assert "[data-theme=\"dark\"] {" in doc
+    assert "--bg-surface: #F7F8FA;" in doc
+    assert "--bg-surface: #252B33;" in doc
+    assert "--bg-elevated: #FFFFFF;" in doc
+    assert "--bg-elevated: #2D3540;" in doc
+    assert "--ink-primary: #1E242B;" in doc
+    assert "--ink-primary: #E2E6EC;" in doc
+    assert "--border: #CFD5DE;" in doc
+    assert "--border: #38414D;" in doc
+    assert ".hmi-bezel-card { border: 1px solid var(--border); border-radius: 8px; background: var(--bg-surface); color: var(--ink-primary); padding: 10px; margin: 8px 0; }" in doc
+    assert ".hmi-pill { border:1px solid var(--border); border-radius:999px; padding:2px 7px; font:11px var(--font-mono); background:var(--bg-elevated); color:var(--ink-primary); }" in doc
+    assert ".hmi-device { border:1px solid var(--border); background:var(--bg-elevated); color:var(--ink-primary); border-radius:4px; padding:3px 8px; cursor:pointer; }" in doc
+    assert ".hmi-light-btn.hmi-active { outline:2px solid var(--accent-active); background:#1D4ED8; border-color:#1D4ED8; color:#FFFFFF; }" in doc
+    assert '[data-theme="dark"] .hmi-light-btn.hmi-active { outline-color:#60A5FA; border-color:#93C5FD; }' in doc
+
+    # Only the compact physical LCD enclosure remains dark; screen text stays dark on light tint.
+    assert ".hmi-lcd-wrap { margin:10px auto; width:max-content; max-width:100%; padding:10px 14px; background:#20242a; border:3px solid #111827;" in doc
+    assert ".hmi-lcd { background:var(--hmi-tint, #DFF4CE); color:#17202A;" in doc
+    assert ".hmi-geometry { text-align:center; font:11px var(--font-mono); color:var(--ink-secondary); }" in doc
+    assert ".hmi-fallback { margin-top:8px; color:var(--ink-primary); }" in doc
+
+    for fg, bg in (
+        ("#1E242B", "#F7F8FA"),
+        ("#1E242B", "#FFFFFF"),
+        ("#E2E6EC", "#252B33"),
+        ("#E2E6EC", "#2D3540"),
+        ("#FFFFFF", "#1D4ED8"),
+        ("#17202A", "#DFF4CE"),
+        ("#17202A", "#F1F5F9"),
+        ("#17202A", "#FDE68A"),
+        ("#17202A", "#FCA5A5"),
+    ):
+        assert _contrast_ratio(fg, bg) >= 4.5
 
 
 def test_backlight_trace_and_clickable_tints():

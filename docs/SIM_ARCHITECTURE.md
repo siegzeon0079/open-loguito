@@ -91,7 +91,7 @@ This document defines the 3-layer modular simulator architecture designed for by
 - **Deterministic `dtMs` Timers:** `TON`, `TOF`, `TON_TOF`, `TONR`, `TP`, `APULSE`, `SPULSE`, `PULSEGEN`, `OFF_DELAY_PREWARN` (retriggerable off-delay with optional pre-warning blink window)
 - **Counters:** `CTU`, `CTD`, `CTUD` (IEC dual-clock or vendor single-clock `DIR`)
 - **Analog & Math:** `ACMP`, `ATHR`, `AAMP`, `AMUX` (four fixed slots), `AMATH` (wired-slot substitution and scientific notation), `MOVE` (retentive enable)
-- **Fallback:** `UNSUPPORTED` nodes with manual-override support so downstream logic remains testable
+- **Fallback & Termination:** `UNSUPPORTED` nodes with manual-override support so downstream logic remains testable; `SINK` terminates a wire (returns `asBool(wiredInput)`, never writes any I/O address, and never appears in `unsupportedBlocks` or `entryBlocks`)
 
 #### Public API
 
@@ -110,7 +110,7 @@ This document defines the 3-layer modular simulator architecture designed for by
 Each inspector ships a small vendor adapter that translates its parsed dossier JSON into `SimProgramIR` and optionally provides a `postScanHook`:
 
 - **`web/sim_adapter_logo.js` (`open-loguito`):**
-  - Translates `.lsc` / `.lld` / `.lma` diagrams into `SimProgramIR`, handling native KOP `POWER_RAIL` / `CONTACT` / `COIL` bindings, `is_cut` visual stubs, `C*` / `F*` cursor and TDE keys, `.lma` numeric connector tables (`CTUD` `"0"` → `R`, `"1"` → `CU`, `"2"` → `DIR`; plus `TOF`/`TONR`/`WIPE`/`OFF_DELAY_PREWARN` `"0"` → `IN`, `"1"` → `R`; `RS`/`SR` `"0"` → `S`, `"1"` → `R`; `PULSE` `"0"` → `IN`, `"1"` → `R`; `AMUX` `"0"` → `EN`, `"1"` → `S1`, `"2"` → `S2`), per-diagram parameter reference canonicalization restricted to `on`/`off`/`v1`–`v4`/`sp`/`kc`, standalone UDF `IN`/`OUT` digital ranges (embedded `kind === "udf"` definition sub-diagrams are skipped in multi-diagram projects), open-connector `X` and unnamed key blocks kept as unsupported manual-overridable sinks, RTF/LCD Message Text interpolation (`Ta`/`ET` in seconds, bare counter counts, `[BAR:]` bargraphs), dynamic block-reference analog parameters, the vendor `divZeroValue`, and `STAIR` mapping onto the generic `OFF_DELAY_PREWARN` timer (`time`, `warn_at`, `warn_time`).
+  - Translates `.lsc` / `.lld` / `.lma` diagrams into `SimProgramIR`, handling native KOP `POWER_RAIL` / `CONTACT` / `COIL` bindings, `is_cut` visual stubs, `C*` / `F*` cursor and TDE keys, `.lma` numeric connector tables (`CTUD` `"0"` → `R`, `"1"` → `CU`, `"2"` → `DIR`; plus `TOF`/`TONR`/`WIPE`/`OFF_DELAY_PREWARN` `"0"` → `IN`, `"1"` → `R`; `RS`/`SR` `"0"` → `S`, `"1"` → `R`; `PULSE` `"0"` → `IN`, `"1"` → `R`; `AMUX` `"0"` → `EN`, `"1"` → `S1`, `"2"` → `S2`), per-diagram parameter reference canonicalization restricted to `on`/`off`/`v1`–`v4`/`sp`/`kc`, standalone UDF `IN`/`OUT` digital ranges (embedded `kind === "udf"` definition sub-diagrams are skipped in multi-diagram projects), open-connector `X` mapped to the generic `SINK` opcode (never writing physical I/O) and unnamed key blocks kept as unsupported manual-overridable sinks, RTF/LCD Message Text interpolation (`Ta`/`ET` in seconds, bare counter counts, `[BAR:]` bargraphs, and arrow control-byte glyphs `\u0080`–`\u0083` → `↑`/`↓`/`←`/`→`), dynamic block-reference analog parameters, the vendor `divZeroValue`, and `STAIR` mapping onto the generic `OFF_DELAY_PREWARN` timer (`time`, `warn_at`, `warn_time`).
   - Provides `postScanHook` for LOGO! Message Text (`[B002.Ta]` / block-reference) interpolation and `M25` / `M28` / `M29` LCD backlight state.
 - **Future Sibling Adapters:**
   - `web/sim_adapter_smc2.js` (`open-smc2`, with optional `postMessage` `sim_frame` hook to `smc2-3d-viewer`)
@@ -128,8 +128,9 @@ Each inspector ships a small vendor adapter that translates its parsed dossier J
 - Auto-generates digital input toggles, analog input sliders with numeric readouts (`io.analogMeta` `min` / `max` / `step`, default `0..1000` step `1`), output LEDs, and Manual Override controls from `snapshot`.
 - Manages the `setInterval` scan loop and deterministic teardown on demo switch, archive load, or toggle-off.
 - Delegates diagram and custom-panel updates through two clean callbacks:
-  - `onHighlightDiagram(snapshot)` — Energize/de-energize blocks, contacts, coils, and wires in the active FBD/LAD SVG.
+  - `onHighlightDiagram(snapshot)` — Energize/de-energize blocks, contacts, coils, and wires only inside the active diagram card, so highlights never bleed onto sibling variant cards in multi-diagram archives.
   - `onCustomView(snapshot)` — Update inspector-specific views (such as the LOGO! LCD preview or 3D viewer bridge).
+- In `web/app.js`, multi-diagram projects expose a compact toolbar diagram `<select>` (shown only when more than one non-UDF diagram exists) and pass a single-diagram scoped copy of the dossier JSON to the engine factory; Block Explorer diagram clicks and `[data-jump-diagram]` jumps keep the selector and active highlight card synchronized.
 
 ---
 

@@ -24,6 +24,8 @@
   const btnCompact = document.getElementById("btn-layout-compact");
   const btnEn = document.getElementById("btn-lang-en");
   const btnEs = document.getElementById("btn-lang-es");
+  const simDiagramPicker = document.getElementById("sim-diagram-picker");
+  const simDiagramSelect = document.getElementById("sim-diagram-select");
 
 
   let demos = [];
@@ -32,6 +34,7 @@
   let currentExports = null; // { name, urls?: {html,json,csv,st}, html?, json?, csv?, st? }
   let currentBlobUrl = null;
   let currentProgramData = null;
+  let selectedSimDiagramIndex = -1;
   let loadGeneration = 0;
 
   let simPanelController = null;
@@ -68,6 +71,7 @@
       theme: "Toggle Theme",
       classic: "Classic",
       compact: "Compact",
+      simDiagram: "Diagram",
       loadingPyodide: "Loading local WebAssembly Python engine (first drop only)…",
       parsingFile: "Inspecting locally in browser RAM…",
       errPyodideCdn: "Pyodide CDN unavailable offline. Use CLI: open-zba report <file> -o report.html",
@@ -85,6 +89,7 @@
       theme: "Cambiar Tema",
       classic: "Clásico",
       compact: "Compacto",
+      simDiagram: "Diagrama",
       loadingPyodide: "Cargando motor Python WebAssembly local (solo la primera vez)…",
       parsingFile: "Inspeccionando localmente en RAM del navegador…",
       errPyodideCdn: "Pyodide CDN no disponible sin conexión. Usa la CLI: open-zba report <archivo> -o report.html",
@@ -178,9 +183,9 @@
 
   function buildDiagramIdMaps(programData) {
     const diagrams = programData && Array.isArray(programData.diagrams) ? programData.diagrams : [];
-    const usedIds = new Set();
-    return diagrams.map((diagram) => {
+    return diagrams.map((diagram, index) => {
       const idMap = new Map();
+      const usedIds = new Set();
       const blocks = Array.isArray(diagram && diagram.blocks) ? diagram.blocks : [];
       blocks.forEach((raw, idx) => {
         if (!raw || typeof raw !== "object") return;
@@ -196,8 +201,84 @@
         usedIds.add(id.toLowerCase());
         idMap.set(rawId.toLowerCase(), id);
       });
-      return { diagram, idMap };
+      return { diagram, index, idMap };
     });
+  }
+
+  function getSimulatableDiagramEntries(programData) {
+    const diagrams = programData && Array.isArray(programData.diagrams) ? programData.diagrams : [];
+    const entries = [];
+    const seenLabels = new Map();
+    diagrams.forEach((diagram, index) => {
+      if (!diagram || typeof diagram !== "object") return;
+      const kind = String(diagram.kind || "").toLowerCase();
+      if (kind === "udf") return;
+      const fallback = kind === "kop" ? `kop_${index + 1}` : `fbd_${index + 1}`;
+      let label = diagram.name ? String(diagram.name) : fallback;
+      const labelKey = label.toLowerCase();
+      const count = (seenLabels.get(labelKey) || 0) + 1;
+      seenLabels.set(labelKey, count);
+      if (count > 1) label = `${label} (${count})`;
+      entries.push({ diagram, index, label });
+    });
+    return entries;
+  }
+
+  function updateSimDiagramSelector() {
+    if (!simDiagramPicker || !simDiagramSelect) return;
+    const entries = getSimulatableDiagramEntries(currentProgramData);
+    const show = entries.length > 1;
+    simDiagramPicker.hidden = !show;
+    if (!show) {
+      simDiagramSelect.innerHTML = "";
+      return;
+    }
+    if (!entries.some((entry) => entry.index === selectedSimDiagramIndex)) {
+      selectedSimDiagramIndex = entries[0].index;
+    }
+    simDiagramSelect.innerHTML = "";
+    for (const entry of entries) {
+      const opt = document.createElement("option");
+      opt.value = String(entry.index);
+      opt.textContent = entry.label;
+      if (entry.index === selectedSimDiagramIndex) opt.selected = true;
+      simDiagramSelect.appendChild(opt);
+    }
+    simDiagramSelect.value = String(selectedSimDiagramIndex);
+  }
+
+  function resetSimDiagramSelection() {
+    const entries = getSimulatableDiagramEntries(currentProgramData);
+    selectedSimDiagramIndex = entries.length > 0 ? entries[0].index : -1;
+    updateSimDiagramSelector();
+  }
+
+  function buildScopedProgramData() {
+    const base = currentProgramData || { diagrams: [] };
+    const entries = getSimulatableDiagramEntries(currentProgramData);
+    if (entries.length === 0) return base;
+    let selected = entries.find((entry) => entry.index === selectedSimDiagramIndex);
+    if (!selected) {
+      selected = entries[0];
+      selectedSimDiagramIndex = selected.index;
+    }
+    return Object.assign({}, base, { diagrams: [selected.diagram] });
+  }
+
+  function selectSimDiagramByIndex(index) {
+    const entries = getSimulatableDiagramEntries(currentProgramData);
+    if (!entries.some((entry) => entry.index === index)) return false;
+    if (selectedSimDiagramIndex === index) {
+      updateSimDiagramSelector();
+      return true;
+    }
+    selectedSimDiagramIndex = index;
+    updateSimDiagramSelector();
+    clearIframeSimVisuals();
+    if (simPanelController && simPanelController.isActive()) {
+      simPanelController.activate();
+    }
+    return true;
   }
 
   function bindFbdSvg(svg, diagram, idMap) {
@@ -427,13 +508,25 @@
       return doc;
     }
 
-    const matchDiagram = (title, fallbackIdx) => {
-      const clean = String(title || "").trim();
-      const byExact = diagEntries.find((e) => e.diagram && e.diagram.name === clean);
-      if (byExact) return byExact;
-      if (fallbackIdx >= 0 && fallbackIdx < diagEntries.length) return diagEntries[fallbackIdx];
-      return null;
+    const makeDiagramMatcher = () => {
+      const used = new Set();
+      return (title, fallbackIdx) => {
+        const clean = String(title || "").trim();
+        const byExact = diagEntries.find((entry) =>
+          !used.has(entry.index) && entry.diagram && entry.diagram.name === clean);
+        if (byExact) {
+          used.add(byExact.index);
+          return byExact;
+        }
+        if (fallbackIdx >= 0 && fallbackIdx < diagEntries.length && !used.has(diagEntries[fallbackIdx].index)) {
+          used.add(diagEntries[fallbackIdx].index);
+          return diagEntries[fallbackIdx];
+        }
+        return null;
+      };
     };
+    const matchClassicDiagram = makeDiagramMatcher();
+    const matchCompactDiagram = makeDiagramMatcher();
 
     const isLogicBadge = (svg) => {
       const hdrTexts = svg ? svg.querySelectorAll("g.svg-hdr text") : [];
@@ -454,8 +547,9 @@
         skippedUdfSummaries++;
         continue;
       }
-      const entry = matchDiagram(card.getAttribute("data-diagram-name"), classicLogicIdx++);
+      const entry = matchClassicDiagram(card.getAttribute("data-diagram-name"), classicLogicIdx++);
       if (!entry) continue;
+      card.setAttribute("data-sim-diagram-index", String(entry.index));
       for (const fbdSvg of Array.from(card.querySelectorAll("svg.fbd-svg"))) {
         bindFbdSvg(fbdSvg, entry.diagram, entry.idMap);
       }
@@ -477,8 +571,9 @@
         continue;
       }
       const titleEl = card.querySelector(".compact-block-head .mono");
-      const entry = matchDiagram(titleEl ? titleEl.textContent : "", compactLogicIdx++);
+      const entry = matchCompactDiagram(titleEl ? titleEl.textContent : "", compactLogicIdx++);
       if (!entry) continue;
+      card.setAttribute("data-sim-diagram-index", String(entry.index));
       if (svg.classList.contains("fbd-svg")) bindFbdSvg(svg, entry.diagram, entry.idMap);
       if (svg.classList.contains("lad-svg")) bindLadSvg(svg, entry.diagram, entry.idMap);
     }
@@ -487,9 +582,55 @@
     return doc;
   }
 
+  function bindIframeDiagramClicks(doc) {
+    if (!doc || !doc.documentElement || doc.documentElement.getAttribute("data-sim-diagram-click-bound") === "1") return;
+    doc.documentElement.setAttribute("data-sim-diagram-click-bound", "1");
+    doc.addEventListener("click", (ev) => {
+      const target = ev.target && ev.target.closest
+        ? ev.target.closest("[data-jump-diagram], .be-item[data-target-card], .compact-block-card")
+        : null;
+      if (!target) return;
+      let card = null;
+      const jumpName = target.getAttribute("data-jump-diagram");
+      if (jumpName) {
+        card = Array.from(doc.querySelectorAll("[data-diagram-name]"))
+          .find((el) => el.getAttribute("data-diagram-name") === jumpName) || null;
+      } else if (target.getAttribute("data-target-card")) {
+        card = doc.getElementById(target.getAttribute("data-target-card"));
+      } else if (target.classList && target.classList.contains("compact-block-card")) {
+        card = target;
+      }
+      if (!card) return;
+      const indexAttr = card.getAttribute("data-sim-diagram-index");
+      if (indexAttr === null || indexAttr === "") return;
+      const index = Number(indexAttr);
+      if (Number.isInteger(index)) selectSimDiagramByIndex(index);
+    });
+  }
+
   function isOutputEnergized(val) {
     if (typeof val === "number") return Number.isFinite(val) && val !== 0;
     return Boolean(val);
+  }
+
+  const SIM_HIGHLIGHT_CLASSES = [
+    "sim-blk-on",
+    "sim-blk-unsupported",
+    "sim-wire-on",
+    "sim-bubble-on",
+    "sim-lad-on",
+    "sim-lad-box-on",
+    "sim-lad-hdr-on",
+    "sim-lad-pill-on",
+  ];
+
+  function clearSimHighlightClasses(doc) {
+    if (!doc || !doc.body) return;
+    for (const cls of SIM_HIGHLIGHT_CLASSES) {
+      for (const el of Array.from(doc.querySelectorAll("." + cls))) {
+        el.classList.remove(cls);
+      }
+    }
   }
 
   function clearIframeSimVisuals() {
@@ -500,21 +641,7 @@
       return;
     }
     if (!doc || !doc.body) return;
-    const clsList = [
-      "sim-blk-on",
-      "sim-blk-unsupported",
-      "sim-wire-on",
-      "sim-bubble-on",
-      "sim-lad-on",
-      "sim-lad-box-on",
-      "sim-lad-hdr-on",
-      "sim-lad-pill-on",
-    ];
-    for (const cls of clsList) {
-      for (const el of Array.from(doc.querySelectorAll("." + cls))) {
-        el.classList.remove(cls);
-      }
-    }
+    clearSimHighlightClasses(doc);
 
     // Restore static dossier LCD preview cards if modified
     for (const card of Array.from(doc.querySelectorAll(".hmi-bezel-card"))) {
@@ -644,20 +771,35 @@
     const outputs = snap.blockOutputs || {};
     const unsupportedSet = new Set(snap.unsupportedBlocks || []);
 
+    clearSimHighlightClasses(doc);
+    const activeCards = selectedSimDiagramIndex >= 0
+      ? Array.from(doc.querySelectorAll(`[data-sim-diagram-index="${selectedSimDiagramIndex}"]`))
+      : [];
+    const allEntries = getSimulatableDiagramEntries(currentProgramData);
+    const scopes = activeCards.length > 0 ? activeCards : (allEntries.length <= 1 ? [doc] : []);
+    const queryScoped = (selector) => {
+      const found = [];
+      for (const scope of scopes) {
+        if (scope === doc) found.push(...Array.from(doc.querySelectorAll(selector)));
+        else found.push(...Array.from(scope.querySelectorAll(selector)));
+      }
+      return found;
+    };
+
     // Incoming energized state per target block for LAD rung bus highlight
     const targetInputEnergized = {};
     for (const ws of snap.wireStates || []) {
       if (ws.energized) targetInputEnergized[ws.target_block] = true;
     }
 
-    for (const el of Array.from(doc.querySelectorAll("[data-sim-block]"))) {
+    for (const el of queryScoped("[data-sim-block]")) {
       const id = el.getAttribute("data-sim-block");
       const on = isOutputEnergized(outputs[id]);
       el.classList.toggle("sim-blk-on", on);
       el.classList.toggle("sim-blk-unsupported", unsupportedSet.has(id));
     }
 
-    for (const el of Array.from(doc.querySelectorAll("[data-sim-wire-src]"))) {
+    for (const el of queryScoped("[data-sim-wire-src]")) {
       const srcId = el.getAttribute("data-sim-wire-src");
       const on = Object.prototype.hasOwnProperty.call(outputs, srcId)
         ? isOutputEnergized(outputs[srcId])
@@ -665,7 +807,7 @@
       el.classList.toggle("sim-wire-on", on);
     }
 
-    for (const el of Array.from(doc.querySelectorAll("[data-sim-bubble-src]"))) {
+    for (const el of queryScoped("[data-sim-bubble-src]")) {
       const srcId = el.getAttribute("data-sim-bubble-src");
       const srcOn = Object.prototype.hasOwnProperty.call(outputs, srcId)
         ? isOutputEnergized(outputs[srcId])
@@ -673,7 +815,7 @@
       el.classList.toggle("sim-bubble-on", !srcOn);
     }
 
-    for (const el of Array.from(doc.querySelectorAll("[data-sim-lad-contact]"))) {
+    for (const el of queryScoped("[data-sim-lad-contact]")) {
       const id = el.getAttribute("data-sim-lad-contact");
       const isNeg = el.getAttribute("data-sim-lad-neg") === "1";
       const rawOn = Object.prototype.hasOwnProperty.call(outputs, id)
@@ -684,24 +826,24 @@
       else el.classList.toggle("sim-lad-on", cond);
     }
 
-    for (const el of Array.from(doc.querySelectorAll("[data-sim-lad-box]"))) {
+    for (const el of queryScoped("[data-sim-lad-box]")) {
       const id = el.getAttribute("data-sim-lad-box");
       el.classList.toggle("sim-lad-box-on", isOutputEnergized(outputs[id]));
     }
-    for (const el of Array.from(doc.querySelectorAll("[data-sim-lad-hdr]"))) {
+    for (const el of queryScoped("[data-sim-lad-hdr]")) {
       const id = el.getAttribute("data-sim-lad-hdr");
       el.classList.toggle("sim-lad-hdr-on", isOutputEnergized(outputs[id]));
     }
-    for (const el of Array.from(doc.querySelectorAll("[data-sim-lad-pill]"))) {
+    for (const el of queryScoped("[data-sim-lad-pill]")) {
       const id = el.getAttribute("data-sim-lad-pill");
       el.classList.toggle("sim-lad-pill-on", isOutputEnergized(outputs[id]));
     }
-    for (const el of Array.from(doc.querySelectorAll("[data-sim-lad-coil]"))) {
+    for (const el of queryScoped("[data-sim-lad-coil]")) {
       const id = el.getAttribute("data-sim-lad-coil");
       const on = isOutputEnergized(outputs[id]) || Boolean(snap.digital && snap.digital[id]);
       el.classList.toggle("sim-lad-on", on);
     }
-    for (const el of Array.from(doc.querySelectorAll("[data-sim-lad-rung]"))) {
+    for (const el of queryScoped("[data-sim-lad-rung]")) {
       const id = el.getAttribute("data-sim-lad-rung");
       const on = Boolean(targetInputEnergized[id]) || isOutputEnergized(outputs[id]);
       el.classList.toggle("sim-lad-on", on);
@@ -807,10 +949,17 @@
         if (!window.OpenLoguitoSim || typeof window.OpenLoguitoSim.loadLogoProgram !== "function") {
           return null;
         }
-        return window.OpenLoguitoSim.loadLogoProgram(currentProgramData || { diagrams: [] });
+        return window.OpenLoguitoSim.loadLogoProgram(buildScopedProgramData());
       },
       onHighlightDiagram: handleHighlightDiagram,
       onCustomView: handleCustomView,
+    });
+  }
+
+  if (simDiagramSelect) {
+    simDiagramSelect.addEventListener("change", () => {
+      const index = Number(simDiagramSelect.value);
+      if (Number.isInteger(index)) selectSimDiagramByIndex(index);
     });
   }
 
@@ -833,6 +982,8 @@
       if (layoutBtn) layoutBtn.click();
       const langBtn = doc.querySelector(`[data-set-lang="${lang}"]`);
       if (langBtn) langBtn.click();
+      bindIframeDiagramClicks(doc);
+      ensureIframeSimBindings();
       viewer.style.visibility = "visible";
       if (simPanelController && simPanelController.isActive() && simPanelController.getEngine()) {
         simPanelController.refresh();
@@ -872,6 +1023,9 @@
     if (exportSel.options.length > 0) exportSel.options[0].textContent = t.exportPlaceholder;
     const exportStOpt = document.getElementById("export-option-st");
     if (exportStOpt) exportStOpt.textContent = t.exportSt;
+    const simDiagLabel = document.getElementById("lbl-sim-diagram");
+    if (simDiagLabel) simDiagLabel.textContent = t.simDiagram;
+    if (simDiagramSelect) simDiagramSelect.setAttribute("aria-label", t.simDiagram);
     if (simPanelController) simPanelController.setLang(lang);
     syncIframeState();
   }
@@ -915,6 +1069,7 @@
     const gen = ++loadGeneration;
     if (simPanelController) simPanelController.deactivate();
     currentProgramData = null;
+    resetSimDiagramSelection();
     setStatus("");
     currentExports = {
       name: demo.id,
@@ -932,6 +1087,7 @@
       .then(([htmlText, parsedJson]) => {
         if (gen !== loadGeneration) return;
         currentProgramData = parsedJson;
+        resetSimDiagramSelection();
         setViewerHtml(htmlText);
       })
       .catch(() => {
@@ -1013,6 +1169,7 @@ if "/pkg" not in sys.path:
     const gen = ++loadGeneration;
     if (simPanelController) simPanelController.deactivate();
     currentProgramData = null;
+    resetSimDiagramSelection();
     const t = I18N[root.lang] || I18N.en;
     let py = null;
     let inPath = null;
@@ -1059,6 +1216,7 @@ json.dumps({
       } catch (_) {
         currentProgramData = null;
       }
+      resetSimDiagramSelection();
       demoSel.value = "";
       exportSel.disabled = false;
       exportSel.value = "";

@@ -41,7 +41,7 @@
     "TON", "TOF", "TON/TOF", "TON_TOF", "TONR", "TP", "APULSE", "ASYNC_PULSE", "SPULSE", "PULSEGEN",
     "OFF_DELAY_PREWARN",
     "CTU", "CTD", "CTUD",
-    "AMPLIFIER", "AAMP", "ACMP", "ATHR", "AMUX", "AMATH", "MOVE",
+    "AMPLIFIER", "AAMP", "ACMP", "ATHR", "AMUX", "AMATH", "MOVE", "SINK",
     "MSG",
     "I", "Q", "M", "AI", "AQ", "AM",
     "HI", "LO", "CONTACT", "NC_CONTACT", "COIL", "SET_COIL", "RESET_COIL",
@@ -102,6 +102,7 @@
     AMUX: ["S1", "S2", "EN", "AX", "AY", "AZ", "AW"],
     AMATH: ["IN1", "IN2", "IN3", "IN4", "EN"],
     MOVE: ["IN", "EN"],
+    SINK: ["IN"],
     MSG: ["EN"]
   };
 
@@ -492,6 +493,7 @@
     }
 
     _addressOfBlock(block) {
+      if (block.opcode === "SINK") return null;
       const paramAddr = getParam(block, ["address", "addr", "operand", "io_address", "ioAddress"], "");
       const op = block.opcode;
       const nameFirstOps = op === "CONTACT" || op === "NC_CONTACT" || op === "ANALOG_CONTACT" ||
@@ -846,7 +848,7 @@
         }
         const incoming = this.incomingByKey.get(block.key) || [];
         if (incoming.length === 0 && !block.unsupported && !addr &&
-            op !== "POWER_RAIL" && op !== "HI" && op !== "LO" && op !== "MSG") {
+            op !== "POWER_RAIL" && op !== "HI" && op !== "LO" && op !== "MSG" && op !== "SINK") {
           entryBlocks.push(block.id);
         }
       }
@@ -1127,6 +1129,7 @@
       if (op === "AMUX") return this._evalMux(block);
       if (op === "AMATH") return this._evalMath(block);
       if (op === "MOVE") return this._evalMove(block, state);
+      if (op === "SINK") return this._evalSink(block);
       if (op === "MSG") return this._evalMessage(block);
       if (op === "HI" || op === "POWER_RAIL") return true;
       if (op === "LO") return false;
@@ -1858,9 +1861,17 @@
       return resolved[0].value;
     }
 
+    _evalSink(block) {
+      const resolved = this._resolveEdges(block);
+      return resolved.length > 0 ? asBool(resolved[0].value) : false;
+    }
+
     _syncAddressBlock(block, output) {
       if (block.unsupported) return;
       const op = block.opcode;
+      // A sink terminates a wire without ever writing to digital/analog I/O,
+      // regardless of its block name or any address-like parameter.
+      if (op === "SINK") return;
       if (op === "CONTACT" || op === "NC_CONTACT" || op === "ANALOG_CONTACT" ||
           op === "I" || op === "AI") {
         return;

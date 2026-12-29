@@ -85,8 +85,20 @@ def main(argv: list[str] | None = None) -> int:
             st_sim, sim_body = _fetch_status(f"{base_url}/sim_core.js")
             check(
                 "GET sim_core.js",
-                st_sim == 200 and b"PlcSimEngine" in sim_body and b"loadLogoProgram" in sim_body,
+                st_sim == 200 and b"PlcSimEngine" in sim_body and b"loadIR" in sim_body,
                 f"status={st_sim}",
+            )
+            st_adapter, adapter_body = _fetch_status(f"{base_url}/sim_adapter_logo.js")
+            check(
+                "GET sim_adapter_logo.js",
+                st_adapter == 200 and b"adaptLogoProgram" in adapter_body and b"loadLogoProgram" in adapter_body,
+                f"status={st_adapter}",
+            )
+            st_panel, panel_body = _fetch_status(f"{base_url}/sim_panel.js")
+            check(
+                "GET sim_panel.js",
+                st_panel == 200 and b"SimPanel" in panel_body and b"createSimPanel" in panel_body,
+                f"status={st_panel}",
             )
 
         st, body = _fetch_status(f"{base_url}/demos/manifest.json")

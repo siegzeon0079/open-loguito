@@ -1,6 +1,7 @@
-/* open-loguito standalone pure-JS simulation core (zero dependencies).
+/* Vendor-agnostic IEC 61131-3 scan-cycle simulation core (zero dependencies).
  * Works as a classic browser <script>, an ES module import (Node), and CommonJS.
- * Deterministic scan-cycle engine: no timers, no Date.now(), no network access.
+ * Deterministic scan-cycle engine: no DOM, no timers, no Date.now(), no network access.
+ * Canonical program contract: SimProgramIR { nodes, edges, io, postScanHook }.
  */
 (function (root, factory) {
   "use strict";
@@ -8,108 +9,39 @@
   if (typeof module === "object" && module && module.exports) {
     module.exports = api;
     module.exports.PlcSimEngine = api.PlcSimEngine;
-    module.exports.loadLogoProgram = api.loadLogoProgram;
+    module.exports.loadIR = api.loadIR;
     module.exports.parseDurationMs = api.parseDurationMs;
-    module.exports.OPCODE_ALIASES = api.OPCODE_ALIASES;
+    module.exports.evaluateMathFormula = api.evaluateMathFormula;
+    module.exports.SUPPORTED_OPCODES = api.SUPPORTED_OPCODES;
   } else {
-    root.OpenLoguitoSim = api;
+    root.PlcSimCore = api;
     root.PlcSimEngine = api.PlcSimEngine;
-    root.loadLogoProgram = api.loadLogoProgram;
   }
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
 
-  const DIGITAL_RANGES = { I: 24, Q: 20, M: 64, C: 4, F: 4 };
-  const ANALOG_RANGES = { AI: 8, AQ: 8, AM: 64 };
-  const BACKLIGHT_IDS = ["M8", "M25", "M26", "M27", "M28", "M29", "M30", "M31"];
-  const ADDRESS_RE = /^(AI|AQ|AM|I|Q|M|C|F)(\d+)$/i;
+  const BASE_DIGITAL_RANGES = { I: 24, Q: 20, M: 64 };
+  const BASE_ANALOG_RANGES = { AI: 8, AQ: 8, AM: 64 };
+  const ADDRESS_RE = /^([A-Za-z]+)(\d+)$/;
 
-  const OPCODE_ALIASES = {
-    "AND&": "AND",
-    "NAND&": "NAND",
-    "AND WITH EDGE EVALUATION": "AND_EDGE",
-    "NAND WITH EDGE EVALUATION": "NAND_EDGE",
-    "PULSE_RELAY": "PULSE",
-    "PULSERELAY": "PULSE",
-    "PulseRelay": "PULSE",
-    "WipingRelay": "WIPE",
-    "UpDownCounter": "CTUD",
-    "AnalogComparator": "ACMP",
-    "AnalogThresholdTrigger": "ATHR",
-    "AnalogAmplifier": "AMPLIFIER",
-    "AnalogMux": "AMUX",
-    "MathInstruction": "AMATH",
-    "PulseGenerator": "PULSEGEN",
-    "LATCHING_RELAY": "RS",
-    "LATCHINGRELAY": "RS",
-    "WIPING_RELAY": "WIPE",
-    "WIPINGRELAY": "WIPE",
-    "RTRIG": "R_TRIG",
-    "FTRIG": "F_TRIG",
-    "TON_TOF": "TON/TOF",
-    "TONTOF": "TON/TOF",
-    "TONTOF_DELAY": "TON/TOF",
-    "PULSEGENERATOR": "PULSEGEN",
-    "PULSE_GENERATOR": "PULSEGEN",
-    "ASYNC_PULSE": "APULSE",
-    "ASYNCPULSEGENERATOR": "APULSE",
-    "ASYNC_PULSE_GENERATOR": "APULSE",
-    "SYMMETRICAL_PULSE_GENERATOR": "SPULSE",
-    "SYMMETRICALPULSEGENERATOR": "SPULSE",
-    "SYM_PULSE_GENERATOR": "SPULSE",
-    "UP_DOWN_COUNTER": "CTUD",
-    "UPDOWNCOUNTER": "CTUD",
-    "UPDOWN": "CTUD",
-    "ANALOG_COMPARATOR": "ACMP",
-    "ANALOGCOMPARATOR": "ACMP",
-    "ANALOG_THRESHOLD_TRIGGER": "ATHR",
-    "ANALOGTHRESHOLDTRIGGER": "ATHR",
-    "ANALOG_AMPLIFIER": "AMPLIFIER",
-    "ANALOGAMPLIFIER": "AMPLIFIER",
-    "ANALOG_MUX": "AMUX",
-    "ANALOGMUX": "AMUX",
-    "MATH_INSTRUCTION": "AMATH",
-    "MATHINSTRUCTION": "AMATH",
-    "MATH": "AMATH",
-    "ARITHMETIC": "AMATH",
-    "ARITHMETIK": "AMATH",
-    "ANALOG_MATH": "AMATH",
-    "ANALOGMATH": "AMATH",
-    "ANALOGMATHS": "AMATH",
-    "MESSAGE_TEXT": "MSG",
-    "MESSAGETEXT": "MSG",
-    "TEXT": "MSG",
-    "DIGITAL_INPUT": "I",
-    "DIGITAL_OUTPUT": "Q",
-    "ANALOG_INPUT": "AI",
-    "ANALOG_OUTPUT": "AQ",
-    "MARKER": "M",
-    "ANALOG_MARKER": "AM",
-    "SHIFT_REGISTER": "SHREG",
-    "SHIFTREGISTER": "SHREG",
-    "WEEKLY_TIMER": "WTIM",
-    "YEARLY_TIMER": "YTIM",
-    "ASTRONOMICAL_CLOCK": "ASTRO",
-    "PI_CONTROLLER": "PI",
-    "PID": "PI",
-    "NETWORK_INPUT": "NI",
-    "NETWORK_OUTPUT": "NQ",
-    "NETWORK_ANALOG_INPUT": "NAI",
-    "NETWORK_ANALOG_OUTPUT": "NAQ",
-    "TRUE": "HI",
-    "FALSE": "LO"
+  const CORE_OPCODE_SYNONYMS = {
+    TOGGLE: "PULSE",
+    TON_TOF: "TON/TOF",
+    ASYNC_PULSE: "APULSE",
+    WIPING: "WIPE",
+    AAMP: "AMPLIFIER"
   };
 
   const SUPPORTED_OPCODES = new Set([
     "AND", "AND_EDGE", "NAND", "NAND_EDGE", "OR", "NOR", "XOR", "NOT",
-    "RS", "SR", "PULSE", "WIPE", "R_TRIG", "F_TRIG",
-    "TON", "TOF", "TON/TOF", "TONR", "TP", "APULSE", "SPULSE", "PULSEGEN",
+    "RS", "SR", "PULSE", "TOGGLE", "WIPE", "WIPING", "R_TRIG", "F_TRIG",
+    "TON", "TOF", "TON/TOF", "TON_TOF", "TONR", "TP", "APULSE", "ASYNC_PULSE", "SPULSE", "PULSEGEN",
     "CTU", "CTD", "CTUD",
-    "AMPLIFIER", "ACMP", "ATHR", "AMUX", "AMATH",
+    "AMPLIFIER", "AAMP", "ACMP", "ATHR", "AMUX", "AMATH",
     "MSG",
-    "I", "Q", "M", "C", "F", "AI", "AQ", "AM",
+    "I", "Q", "M", "AI", "AQ", "AM",
     "HI", "LO", "CONTACT", "NC_CONTACT", "COIL", "ANALOG_CONTACT", "ANALOG_COIL",
-    "KEY", "TD_KEY", "CKEY", "UDF_IN", "UDF_OUT", "X", "POWER_RAIL"
+    "POWER_RAIL"
   ]);
 
   const PIN_ALIASES = {
@@ -169,12 +101,10 @@
   }
 
   function normalizeOpcode(raw) {
-    let key = normKey(raw).replace(/\s+/g, " ");
+    const key = normKey(raw).replace(/\s+/g, " ");
     if (!key) return "";
     const compact = key.replace(/[\s-]+/g, "_");
-    if (OPCODE_ALIASES[key]) return OPCODE_ALIASES[key];
-    if (OPCODE_ALIASES[compact]) return OPCODE_ALIASES[compact];
-    if (OPCODE_ALIASES[compact.replace(/_/g, "")]) return OPCODE_ALIASES[compact.replace(/_/g, "")];
+    if (CORE_OPCODE_SYNONYMS[compact]) return CORE_OPCODE_SYNONYMS[compact];
     if (key.includes("/")) return key;
     return compact;
   }
@@ -241,18 +171,6 @@
     return fb;
   }
 
-  function formatValue(value) {
-    if (typeof value === "number") {
-      if (!Number.isFinite(value)) return "0";
-      if (Object.is(value, -0)) return "0";
-      if (Number.isInteger(value)) return String(value);
-      return String(Math.round(value * 10000) / 10000);
-    }
-    if (typeof value === "boolean") return value ? "1" : "0";
-    if (value === null || value === undefined) return "0";
-    return String(value);
-  }
-
   function cloneValue(value) {
     if (Array.isArray(value)) return value.map(cloneValue);
     if (value && typeof value === "object") {
@@ -273,17 +191,6 @@
     const m = ADDRESS_RE.exec(text);
     if (!m) return null;
     return { text, prefix: m[1], number: Number(m[2]) };
-  }
-
-  function isValidIoAddress(parsed) {
-    if (!parsed) return false;
-    if (parsed.prefix in DIGITAL_RANGES) {
-      return parsed.number >= 1 && parsed.number <= DIGITAL_RANGES[parsed.prefix];
-    }
-    if (parsed.prefix in ANALOG_RANGES) {
-      return parsed.number >= 1 && parsed.number <= ANALOG_RANGES[parsed.prefix];
-    }
-    return false;
   }
 
   function getParam(block, names, fallback) {
@@ -311,29 +218,11 @@
     return parseDurationMs(getParam(block, names, fallback), fallback || 0);
   }
 
-  function rtfToLines(raw) {
-    if (typeof raw !== "string" || !raw) return [];
-    let text = raw;
-    if (text.replace(/^\s+/, "").startsWith("{\\rtf")) {
-      text = text
-        .replace(/\{\\\*(?:[^{}]|\{[^{}]*\})*\}/g, "")
-        .replace(/\{\\(?:fonttbl|colortbl|stylesheet|info)(?:[^{}]|\{[^{}]*\})*\}/g, "")
-        .replace(/\\par\b|\\line\b/g, "\n")
-        .replace(/\\tab\b/g, "\t")
-        .replace(/\\'([0-9a-fA-F]{2})/g, (_m, hex) => {
-          try { return String.fromCharCode(parseInt(hex, 16)); } catch (_e) { return ""; }
-        })
-        .replace(/\\[a-zA-Z]+-?\d* ?/g, "")
-        .replace(/\\[{}\\]/g, (m) => m.slice(1))
-        .replace(/[{}]/g, "");
-    }
-    return text.replace(/\r/g, "").split("\n").map((s) => s.trim()).filter((s) => s !== "");
-  }
-
   class PlcSimEngine {
     constructor(program) {
-      this.program = { name: "", blocks: [], connections: [] };
+      this.program = { name: "", kind: "program", hardware: "", blocks: [], connections: [], source: null };
       this.blocks = [];
+      this.connections = [];
       this.blocksByKey = new Map();
       this.incomingByKey = new Map();
       this.blockStates = {};
@@ -357,19 +246,114 @@
       this.scanCount = 0;
       this.simTimeMs = 0;
       this.hardware = "";
+      this.postScanHook = null;
+      this.irIo = null;
+      this._digitalRanges = Object.assign({}, BASE_DIGITAL_RANGES);
+      this._analogRanges = Object.assign({}, BASE_ANALOG_RANGES);
+      this._digitalInputPrefixes = new Set(["I"]);
+      this._digitalOutputPrefixes = new Set(["Q"]);
+      this._digitalMarkerPrefixes = new Set(["M"]);
+      this._analogInputPrefixes = new Set(["AI"]);
+      this._analogOutputPrefixes = new Set(["AQ"]);
+      this._analogMarkerPrefixes = new Set(["AM"]);
       this._writtenDigitalInScan = new Set();
       this._initRuntime();
-      if (program !== undefined && program !== null) this.loadProgram(program);
+      if (program !== undefined && program !== null) {
+        if (typeof program !== "object" || (!Array.isArray(program.nodes) && !Array.isArray(program.edges))) {
+          throw new TypeError("PlcSimEngine expects a canonical SimProgramIR passed to loadIR(ir)");
+        }
+        this.loadIR(program);
+      }
+    }
+
+    _configureAddressRanges(io) {
+      this._digitalRanges = Object.assign({}, BASE_DIGITAL_RANGES);
+      this._analogRanges = Object.assign({}, BASE_ANALOG_RANGES);
+      this._digitalInputPrefixes = new Set(["I"]);
+      this._digitalOutputPrefixes = new Set(["Q"]);
+      this._digitalMarkerPrefixes = new Set(["M"]);
+      this._analogInputPrefixes = new Set(["AI"]);
+      this._analogOutputPrefixes = new Set(["AQ"]);
+      this._analogMarkerPrefixes = new Set(["AM"]);
+      if (io && typeof io === "object" && io.ranges && typeof io.ranges === "object") {
+        const dRanges = io.ranges.digital && typeof io.ranges.digital === "object" ? io.ranges.digital : {};
+        const aRanges = io.ranges.analog && typeof io.ranges.analog === "object" ? io.ranges.analog : {};
+        for (const prefix of Object.keys(dRanges)) {
+          const max = Number(dRanges[prefix]);
+          if (Number.isFinite(max) && max > 0) this._digitalRanges[prefix] = Math.round(max);
+        }
+        for (const prefix of Object.keys(aRanges)) {
+          const max = Number(aRanges[prefix]);
+          if (Number.isFinite(max) && max > 0) this._analogRanges[prefix] = Math.round(max);
+        }
+        for (const prefix of Array.isArray(io.ranges.digitalInputPrefixes) ? io.ranges.digitalInputPrefixes : []) {
+          this._digitalInputPrefixes.add(String(prefix).toUpperCase());
+        }
+        for (const prefix of Array.isArray(io.ranges.digitalOutputPrefixes) ? io.ranges.digitalOutputPrefixes : []) {
+          this._digitalOutputPrefixes.add(String(prefix).toUpperCase());
+        }
+        for (const prefix of Array.isArray(io.ranges.digitalMarkerPrefixes) ? io.ranges.digitalMarkerPrefixes : []) {
+          this._digitalMarkerPrefixes.add(String(prefix).toUpperCase());
+        }
+        for (const prefix of Array.isArray(io.ranges.analogInputPrefixes) ? io.ranges.analogInputPrefixes : []) {
+          this._analogInputPrefixes.add(String(prefix).toUpperCase());
+        }
+        for (const prefix of Array.isArray(io.ranges.analogOutputPrefixes) ? io.ranges.analogOutputPrefixes : []) {
+          this._analogOutputPrefixes.add(String(prefix).toUpperCase());
+        }
+      }
+      const register = (addr, kind) => {
+        const parsed = parseAddress(addr);
+        if (!parsed) return;
+        const analog = kind === "analogInput" || kind === "analogOutput";
+        if (analog) {
+          const existing = this._analogRanges[parsed.prefix];
+          this._analogRanges[parsed.prefix] = Math.max(existing || 0, parsed.number, existing ? 0 : 64);
+          if (kind === "analogInput") this._analogInputPrefixes.add(parsed.prefix);
+          if (kind === "analogOutput") this._analogOutputPrefixes.add(parsed.prefix);
+        } else {
+          const existing = this._digitalRanges[parsed.prefix];
+          this._digitalRanges[parsed.prefix] = Math.max(existing || 0, parsed.number, existing ? 0 : 64);
+          if (kind === "digitalInput") this._digitalInputPrefixes.add(parsed.prefix);
+          if (kind === "digitalOutput") this._digitalOutputPrefixes.add(parsed.prefix);
+          if (kind === "digitalMarker") this._digitalMarkerPrefixes.add(parsed.prefix);
+        }
+      };
+      if (!io || typeof io !== "object") return;
+      for (const addr of Array.isArray(io.digitalInputs) ? io.digitalInputs : []) register(addr, "digitalInput");
+      for (const addr of Array.isArray(io.digitalOutputs) ? io.digitalOutputs : []) register(addr, "digitalOutput");
+      for (const addr of Array.isArray(io.analogInputs) ? io.analogInputs : []) register(addr, "analogInput");
+      for (const addr of Array.isArray(io.analogOutputs) ? io.analogOutputs : []) register(addr, "analogOutput");
+      for (const addr of Array.isArray(io.markers) ? io.markers : []) register(addr, "digitalMarker");
+    }
+
+    _isValidIoAddress(parsed) {
+      if (!parsed) return false;
+      if (Object.prototype.hasOwnProperty.call(this._digitalRanges, parsed.prefix)) {
+        return parsed.number >= 1 && parsed.number <= this._digitalRanges[parsed.prefix];
+      }
+      if (Object.prototype.hasOwnProperty.call(this._analogRanges, parsed.prefix)) {
+        return parsed.number >= 1 && parsed.number <= this._analogRanges[parsed.prefix];
+      }
+      return false;
+    }
+
+    _isAnalogPrefix(prefix) {
+      return Object.prototype.hasOwnProperty.call(this._analogRanges, prefix);
+    }
+
+    _isDigitalPrefix(prefix) {
+      return Object.prototype.hasOwnProperty.call(this._digitalRanges, prefix);
     }
 
     _initAddressMaps() {
       const digital = {};
       const analog = {};
-      for (const prefix of Object.keys(DIGITAL_RANGES)) {
-        for (let i = 1; i <= DIGITAL_RANGES[prefix]; i++) digital[prefix + i] = false;
+      for (const prefix of Object.keys(this._digitalRanges)) {
+        for (let i = 1; i <= this._digitalRanges[prefix]; i++) digital[prefix + i] = false;
       }
-      for (const prefix of Object.keys(ANALOG_RANGES)) {
-        for (let i = 1; i <= ANALOG_RANGES[prefix]; i++) analog[prefix + i] = 0;
+      for (const prefix of Object.keys(this._analogRanges)) {
+        for (let i = 1; i <= this._analogRanges[prefix]; i++) analog[prefix + i] = 0;
       }
       this.digital = digital;
       this.analog = analog;
@@ -391,20 +375,26 @@
 
     _initialBlockState(block) {
       const op = block.opcode;
+      let state;
       if (op === "TON" || op === "TOF" || op === "TON/TOF" || op === "TONR" || op === "TP" || op === "WIPE" ||
           op === "APULSE" || op === "SPULSE" || op === "PULSEGEN") {
-        return { etMs: 0, q: false, prevIn: false, phase: "idle", active: false };
-      }
-      if (op === "CTU" || op === "CTD" || op === "CTUD") {
+        state = { etMs: 0, q: false, prevIn: false, phase: "idle", active: false };
+      } else if (op === "CTU" || op === "CTD" || op === "CTUD") {
         const start = Math.round(getNumberParam(block, ["start", "start_value", "startValue", "initial"], 0));
-        return { count: start, q: false, prevCnt: false, prevInput: false };
+        state = { count: start, q: false, prevCnt: false, prevInput: false };
+      } else if (op === "RS" || op === "SR" || op === "PULSE") {
+        state = { q: false, prevIn: false };
+      } else if (op === "AND_EDGE" || op === "NAND_EDGE" || op === "R_TRIG" || op === "F_TRIG") {
+        state = { q: false, prevIn: false };
+      } else if (op === "ATHR") {
+        state = { q: false, prevIn: false, etMs: 0 };
+      } else {
+        state = { q: false };
       }
-      if (op === "RS" || op === "SR" || op === "PULSE") return { q: false, prevIn: false };
-      if (op === "AND_EDGE" || op === "NAND_EDGE" || op === "R_TRIG" || op === "F_TRIG") {
-        return { q: false, prevIn: false };
+      if (block.initialState && typeof block.initialState === "object") {
+        Object.assign(state, cloneValue(block.initialState));
       }
-      if (op === "ATHR") return { q: false, prevIn: false, etMs: 0 };
-      return { q: false };
+      return state;
     }
 
     _initialBlockOutput(block) {
@@ -413,12 +403,13 @@
       if (op === "POWER_RAIL" || op === "HI") return true;
       if (op === "LO") return false;
       if (op === "AMPLIFIER" || op === "AMUX" || op === "AMATH" || op === "AM" || op === "AQ" || op === "AI" || op === "ANALOG_CONTACT" || op === "ANALOG_COIL") return 0;
-      if (op === "I" || op === "Q" || op === "M" || op === "C" || op === "F") {
+      if (op === "I" || op === "Q" || op === "M") {
         const addr = this._addressOfBlock(block);
-        if (addr && addr.prefix in ANALOG_RANGES) return asNumber(this.analog[addr.text], 0);
+        if (addr && this._isAnalogPrefix(addr.prefix)) return asNumber(this.analog[addr.text], 0);
         return false;
       }
-      if (parseAddress(op) && parseAddress(op).prefix in ANALOG_RANGES) return 0;
+      const opAddr = parseAddress(op);
+      if (opAddr && this._isAnalogPrefix(opAddr.prefix)) return 0;
       return false;
     }
 
@@ -426,9 +417,8 @@
       const paramAddr = getParam(block, ["address", "addr", "operand", "io_address", "ioAddress"], "");
       const op = block.opcode;
       const nameFirstOps = op === "CONTACT" || op === "NC_CONTACT" || op === "ANALOG_CONTACT" ||
-        op === "COIL" || op === "ANALOG_COIL" || op === "KEY" || op === "TD_KEY" || op === "CKEY";
-      const ioOps = op === "I" || op === "Q" || op === "M" || op === "C" || op === "F" ||
-        op === "AI" || op === "AQ" || op === "AM";
+        op === "COIL" || op === "ANALOG_COIL";
+      const ioOps = op === "I" || op === "Q" || op === "M" || op === "AI" || op === "AQ" || op === "AM";
       const candidates = nameFirstOps
         ? [paramAddr, block.name, block.id, block.opcode]
         : ioOps
@@ -436,37 +426,108 @@
           : [paramAddr, block.id, block.opcode];
       for (const candidate of candidates) {
         const parsed = parseAddress(candidate);
-        if (isValidIoAddress(parsed)) return parsed;
+        if (this._isValidIoAddress(parsed)) return parsed;
       }
       return null;
     }
 
     _isAddressInput(op) {
-      if (op === "I" || op === "AI" || op === "C" || op === "F" ||
-          op === "KEY" || op === "TD_KEY" || op === "CKEY" || op === "HI" || op === "LO" || op === "POWER_RAIL") return true;
+      if (op === "I" || op === "AI" || op === "HI" || op === "LO" || op === "POWER_RAIL") return true;
       const parsed = parseAddress(op);
-      return Boolean(parsed && (parsed.prefix === "I" || parsed.prefix === "AI" || parsed.prefix === "C" || parsed.prefix === "F"));
+      if (!parsed) return false;
+      return parsed.prefix === "I" || parsed.prefix === "AI" ||
+        this._digitalInputPrefixes.has(parsed.prefix) || this._analogInputPrefixes.has(parsed.prefix);
     }
 
     _isAddressOutput(op) {
       if (op === "Q" || op === "AQ" || op === "M" || op === "AM" ||
-          op === "COIL" || op === "ANALOG_COIL" || op === "UDF_OUT" || op === "X") return true;
+          op === "COIL" || op === "ANALOG_COIL") return true;
       const parsed = parseAddress(op);
-      return Boolean(parsed && (parsed.prefix === "Q" || parsed.prefix === "AQ" || parsed.prefix === "M" || parsed.prefix === "AM"));
+      if (!parsed) return false;
+      return parsed.prefix === "Q" || parsed.prefix === "AQ" || parsed.prefix === "M" || parsed.prefix === "AM" ||
+        this._digitalOutputPrefixes.has(parsed.prefix) || this._analogOutputPrefixes.has(parsed.prefix);
     }
 
-    loadLogoProgram(program) {
-      return this.loadProgram(program);
-    }
-
-    loadProgram(program) {
-      const normalized = this._normalizeProgram(program);
-      this.program = normalized.program;
-      this.blocks = normalized.blocks;
+    loadIR(ir) {
+      const program = ir && typeof ir === "object" ? ir : {};
+      this._configureAddressRanges(program.io || null);
+      const result = {
+        program: {
+          name: String(program.name || ""),
+          kind: String(program.kind || "program"),
+          hardware: String(program.hardware || (program.meta && program.meta.hardware) || ""),
+          blocks: [],
+          connections: [],
+          source: program
+        },
+        blocks: [],
+        connections: []
+      };
+      this.hardware = result.program.hardware;
+      const rawNodes = Array.isArray(program.nodes) ? program.nodes : [];
+      const idMap = new Map();
+      for (let index = 0; index < rawNodes.length; index++) {
+        const raw = rawNodes[index];
+        if (!raw || typeof raw !== "object") continue;
+        const rawId = raw.id !== undefined && raw.id !== null && raw.id !== "" ? String(raw.id) : "N" + String(index + 1).padStart(3, "0");
+        const id = rawId;
+        idMap.set(rawId.toLowerCase(), id);
+        if (raw.sourceId !== undefined && raw.sourceId !== null) idMap.set(String(raw.sourceId).toLowerCase(), id);
+        const op = normalizeOpcode(raw.op !== undefined ? raw.op : (raw.opcode !== undefined ? raw.opcode : raw.kind));
+        const params = raw.params && typeof raw.params === "object" ? cloneValue(raw.params) : {};
+        result.blocks.push({
+          id,
+          key: id.toLowerCase(),
+          sourceId: raw.sourceId !== undefined && raw.sourceId !== null ? String(raw.sourceId) : rawId,
+          kind: raw.kind !== undefined && raw.kind !== null ? String(raw.kind) : "",
+          opcode: op,
+          name: raw.name !== undefined && raw.name !== null ? String(raw.name) : (params.name !== undefined ? String(params.name) : ""),
+          comment: raw.comment !== undefined && raw.comment !== null ? String(raw.comment) : "",
+          params,
+          inputs: raw.inputs !== undefined ? cloneValue(raw.inputs) : [],
+          initialState: raw.initialState && typeof raw.initialState === "object" ? cloneValue(raw.initialState) : null,
+          unsupported: raw.unsupported === true,
+          index: result.blocks.length
+        });
+      }
+      const resolveNodeId = (value) => {
+        if (value === undefined || value === null) return "";
+        const raw = String(value).trim();
+        if (!raw) return "";
+        return idMap.get(raw.toLowerCase()) || raw;
+      };
+      const rawEdges = Array.isArray(program.edges) ? program.edges : [];
+      for (let index = 0; index < rawEdges.length; index++) {
+        const edge = rawEdges[index];
+        if (!edge || typeof edge !== "object") continue;
+        const rawFrom = edge.from !== undefined ? edge.from : (edge.source !== undefined ? edge.source : edge.source_block);
+        const rawTo = edge.to !== undefined ? edge.to : (edge.target !== undefined ? edge.target : edge.target_block);
+        const from = resolveNodeId(rawFrom);
+        const to = resolveNodeId(rawTo);
+        if (!from || !to) continue;
+        result.connections.push({
+          id: edge.id !== undefined && edge.id !== null ? String(edge.id) : "E" + index,
+          source_block: from,
+          source_pin: String(edge.sourcePin !== undefined ? edge.sourcePin : (edge.source_pin !== undefined ? edge.source_pin : "")),
+          target_block: to,
+          target_pin: String(edge.pin !== undefined ? edge.pin : (edge.target_pin !== undefined ? edge.target_pin : "")),
+          negate: Boolean(edge.inverted !== undefined ? edge.inverted : (edge.negate !== undefined ? edge.negate : edge.invert)),
+          is_cut: Boolean(edge.visualCut !== undefined ? edge.visualCut : (edge.isCut !== undefined ? edge.isCut : edge.is_cut)),
+          kind: String(edge.kind || "wire"),
+          index: result.connections.length
+        });
+      }
+      result.program.blocks = result.blocks;
+      result.program.connections = result.connections;
+      this.program = result.program;
+      this.blocks = result.blocks;
+      this.connections = result.connections;
+      this.postScanHook = typeof program.postScanHook === "function" ? program.postScanHook : null;
+      this.irIo = program.io && typeof program.io === "object" ? program.io : null;
       this.blocksByKey = new Map(this.blocks.map((b) => [b.key, b]));
       this.incomingByKey = new Map();
       for (const block of this.blocks) this.incomingByKey.set(block.key, []);
-      for (const edge of normalized.connections) {
+      for (const edge of result.connections) {
         const target = this.blocksByKey.get(String(edge.target_block || "").toLowerCase());
         if (!target) continue;
         const key = target.key;
@@ -476,7 +537,7 @@
       this.unsupportedBlocks = [];
       this.loadWarnings = [];
       for (const block of this.blocks) {
-        block.unsupported = !this._isSupportedOpcode(block.opcode);
+        block.unsupported = block.unsupported || !this._isSupportedOpcode(block.opcode);
         if (block.unsupported) {
           this.unsupportedBlocks.push(block.id);
           this.loadWarnings.push(
@@ -494,156 +555,7 @@
     _isSupportedOpcode(opcode) {
       if (SUPPORTED_OPCODES.has(opcode)) return true;
       const parsed = parseAddress(opcode);
-      return Boolean(parsed && parsed.prefix in DIGITAL_RANGES || parsed && parsed.prefix in ANALOG_RANGES);
-    }
-
-    _normalizeProgram(program) {
-      const result = { program: { name: "", blocks: [], connections: [] }, blocks: [], connections: [] };
-      if (!program || typeof program !== "object") return result;
-      const diagrams = Array.isArray(program.diagrams) ? program.diagrams : [program];
-      const allBlocks = [];
-      const allConnections = [];
-      const usedIds = new Set();
-      const meta = { timers: new Map(), counters: new Map(), pids: new Map(), messages: new Map() };
-      const metaSources = [program].concat(diagrams || []);
-      for (const source of metaSources) {
-        if (!source || typeof source !== "object") continue;
-        for (const item of Array.isArray(source.timers) ? source.timers : []) {
-          const id = normKey(item && (item.block_id || item.blockId || item.id));
-          if (id) meta.timers.set(id, item);
-        }
-        for (const item of Array.isArray(source.counters) ? source.counters : []) {
-          const id = normKey(item && (item.block_id || item.blockId || item.id));
-          if (id) meta.counters.set(id, item);
-        }
-        for (const item of Array.isArray(source.pids) ? source.pids : []) {
-          const id = normKey(item && (item.block_id || item.blockId || item.id));
-          if (id) meta.pids.set(id, item);
-        }
-        for (const item of Array.isArray(source.messages) ? source.messages : []) {
-          const id = normKey(item && (item.block_id || item.blockId || item.id));
-          if (id) meta.messages.set(id, item);
-        }
-      }
-      result.program.name = String(program.name || program.path || "");
-      result.program.kind = String(program.kind || program.format_id || "program");
-      result.program.hardware = String(program.hardware || "");
-      this.hardware = result.program.hardware;
-
-      let diagramIndex = 0;
-      for (const diagram of diagrams) {
-        if (!diagram || typeof diagram !== "object") continue;
-        const rawBlocks = Array.isArray(diagram.blocks) ? diagram.blocks : [];
-        const idMap = new Map();
-        const localBlocks = [];
-        let blockIndex = 0;
-        for (const raw of rawBlocks) {
-          if (!raw || typeof raw !== "object") continue;
-          const rawId = raw.id !== undefined && raw.id !== null && raw.id !== "" ? String(raw.id) : "B" + String(blockIndex + 1).padStart(3, "0");
-          let id = rawId;
-          if (usedIds.has(id.toLowerCase())) {
-            let suffix = 2;
-            while (usedIds.has((rawId + "_" + suffix).toLowerCase())) suffix++;
-            id = rawId + "_" + suffix;
-          }
-          usedIds.add(id.toLowerCase());
-          idMap.set(rawId.toLowerCase(), id);
-          const params = raw.params && typeof raw.params === "object" ? cloneValue(raw.params) : {};
-          const upperId = rawId.toUpperCase();
-          this._mergeMetaParams(params, meta, upperId);
-          const opcode = normalizeOpcode(raw.opcode !== undefined ? raw.opcode : raw.type);
-          const block = {
-            id,
-            key: id.toLowerCase(),
-            sourceId: rawId,
-            opcode,
-            name: raw.name !== undefined && raw.name !== null ? String(raw.name) : "",
-            comment: raw.comment !== undefined && raw.comment !== null ? String(raw.comment) : "",
-            params,
-            unsupported: false,
-            index: allBlocks.length
-          };
-          localBlocks.push(block);
-          allBlocks.push(block);
-          blockIndex++;
-        }
-        const rawConnections = Array.isArray(diagram.connections) ? diagram.connections : [];
-        for (const conn of rawConnections) {
-          if (!conn || typeof conn !== "object") continue;
-          const isCut = Boolean(conn.is_cut || conn.isCut);
-          const rawSrc = conn.source_block !== undefined && conn.source_block !== null ? conn.source_block
-            : (conn.sourceBlock !== undefined && conn.sourceBlock !== null ? conn.sourceBlock
-              : (conn.source !== undefined && conn.source !== null ? conn.source : ""));
-          const rawDst = conn.target_block !== undefined && conn.target_block !== null ? conn.target_block
-            : (conn.targetBlock !== undefined && conn.targetBlock !== null ? conn.targetBlock
-              : (conn.target !== undefined && conn.target !== null ? conn.target : ""));
-          const rawSrcPin = conn.source_pin !== undefined && conn.source_pin !== null ? conn.source_pin
-            : (conn.sourcePin !== undefined && conn.sourcePin !== null ? conn.sourcePin : "");
-          const rawDstPin = conn.target_pin !== undefined && conn.target_pin !== null ? conn.target_pin
-            : (conn.targetPin !== undefined && conn.targetPin !== null ? conn.targetPin : "");
-          const srcRaw = String(rawSrc).trim();
-          const dstRaw = String(rawDst).trim();
-          if (!srcRaw || !dstRaw) continue;
-          const src = idMap.get(srcRaw.toLowerCase()) || srcRaw;
-          const dst = idMap.get(dstRaw.toLowerCase()) || dstRaw;
-          allConnections.push({
-            source_block: src,
-            source_pin: String(rawSrcPin),
-            target_block: dst,
-            target_pin: String(rawDstPin),
-            negate: Boolean(conn.negate || conn.invert || conn.inverted),
-            is_cut: isCut,
-            kind: String(conn.kind || "wire"),
-            index: allConnections.length
-          });
-        }
-        diagramIndex++;
-      }
-      result.blocks = allBlocks;
-      result.connections = allConnections;
-      result.program.blocks = allBlocks;
-      result.program.connections = allConnections;
-      result.program.source = program;
-      return result;
-    }
-
-    _mergeMetaParams(params, meta, blockId) {
-      const setIfMissing = (key, value) => {
-        if (value === undefined || value === null) return;
-        if (!Object.prototype.hasOwnProperty.call(params, key) || params[key] === undefined || params[key] === null) {
-          params[key] = value;
-        }
-      };
-      const timer = meta.timers.get(blockId);
-      if (timer) {
-        setIfMissing("time", timer.param_time !== undefined ? timer.param_time : timer.time);
-        setIfMissing("timerState", timer.passed_time);
-      }
-      const counter = meta.counters.get(blockId);
-      if (counter) {
-        setIfMissing("on", counter.on_threshold !== undefined && counter.on_threshold !== null ? counter.on_threshold : counter.count);
-        setIfMissing("off", counter.off_threshold);
-        setIfMissing("start", counter.start_value);
-        setIfMissing("min", counter.min_value);
-        setIfMissing("max", counter.max_value);
-        setIfMissing("mode", counter.mode);
-      }
-      const pid = meta.pids.get(blockId);
-      if (pid) {
-        setIfMissing("sp", pid.setpoint);
-        setIfMissing("kc", pid.loop_gain);
-        setIfMissing("ti", pid.integral_timer);
-        setIfMissing("direction", pid.direction);
-      }
-      const message = meta.messages.get(blockId);
-      if (message) {
-        for (const key of ["text_id", "textId", "char_set", "show_dest", "showDest", "show_on_web_server", "ticker_type", "priority", "prio", "ack", "message_line_rtf", "lines", "plain_text"]) {
-          if (message[key] !== undefined && message[key] !== null) setIfMissing(key, message[key]);
-        }
-        if (!Object.prototype.hasOwnProperty.call(params, "lines") && typeof message.plain_text === "string") {
-          params.lines = rtfToLines(message.plain_text);
-        }
-      }
+      return Boolean(parsed && this._isValidIoAddress(parsed));
     }
 
     _buildScanOrder() {
@@ -692,20 +604,20 @@
       const entryBlocks = [];
       const add = (addr) => {
         const parsed = parseAddress(addr);
-        if (!isValidIoAddress(parsed)) return;
-        if (parsed.prefix === "I" || parsed.prefix === "C" || parsed.prefix === "F") {
+        if (!this._isValidIoAddress(parsed)) return;
+        if (parsed.prefix === "I" || this._digitalInputPrefixes.has(parsed.prefix)) {
           digitalInputs.add(parsed.text);
           inputs.add(parsed.text);
-        } else if (parsed.prefix === "Q") {
+        } else if (parsed.prefix === "Q" || this._digitalOutputPrefixes.has(parsed.prefix)) {
           digitalOutputs.add(parsed.text);
           outputs.add(parsed.text);
-        } else if (parsed.prefix === "AI") {
+        } else if (parsed.prefix === "AI" || this._analogInputPrefixes.has(parsed.prefix)) {
           analogInputs.add(parsed.text);
           analogs.add(parsed.text);
-        } else if (parsed.prefix === "AQ") {
+        } else if (parsed.prefix === "AQ" || this._analogOutputPrefixes.has(parsed.prefix)) {
           analogOutputs.add(parsed.text);
           analogs.add(parsed.text);
-        } else if (parsed.prefix === "AM") {
+        } else if (parsed.prefix === "AM" || this._analogMarkerPrefixes.has(parsed.prefix)) {
           analogs.add(parsed.text);
         }
       };
@@ -713,19 +625,18 @@
         const op = block.opcode;
         const addr = this._addressOfBlock(block);
         if (addr) {
-          if (op === "I" || op === "AI" || op === "Q" || op === "AQ" || op === "M" || op === "AM" || op === "C" || op === "F" ||
+          if (op === "I" || op === "AI" || op === "Q" || op === "AQ" || op === "M" || op === "AM" ||
               op === "CONTACT" || op === "NC_CONTACT" || op === "ANALOG_CONTACT" || op === "COIL" || op === "ANALOG_COIL" ||
-              op === "KEY" || op === "TD_KEY" || op === "CKEY" ||
               parseAddress(op) || block.id.toUpperCase().match(ADDRESS_RE)) {
             add(addr.text);
           }
           const incoming = this.incomingByKey.get(block.key) || [];
-          if (addr.prefix === "M" && incoming.length === 0 && (op === "M" || parseAddress(op))) {
+          if ((addr.prefix === "M" || this._digitalMarkerPrefixes.has(addr.prefix)) && incoming.length === 0 && (op === "M" || parseAddress(op))) {
             unwiredMarkers.add(addr.text);
           }
         }
         const opAddr = parseAddress(op);
-        if (isValidIoAddress(opAddr) && (opAddr.prefix === "Q" || opAddr.prefix === "AQ")) {
+        if (this._isValidIoAddress(opAddr) && (opAddr.prefix === "Q" || opAddr.prefix === "AQ" || this._digitalOutputPrefixes.has(opAddr.prefix) || this._analogOutputPrefixes.has(opAddr.prefix))) {
           add(opAddr.text);
         }
         const incoming = this.incomingByKey.get(block.key) || [];
@@ -737,6 +648,16 @@
       for (const edge of this.program.connections || []) {
         add(edge.source_block);
         add(edge.target_block);
+      }
+      if (this.irIo) {
+        for (const addr of Array.isArray(this.irIo.digitalInputs) ? this.irIo.digitalInputs : []) add(addr);
+        for (const addr of Array.isArray(this.irIo.digitalOutputs) ? this.irIo.digitalOutputs : []) add(addr);
+        for (const addr of Array.isArray(this.irIo.analogInputs) ? this.irIo.analogInputs : []) add(addr);
+        for (const addr of Array.isArray(this.irIo.analogOutputs) ? this.irIo.analogOutputs : []) add(addr);
+        for (const addr of Array.isArray(this.irIo.markers) ? this.irIo.markers : []) {
+          const parsed = parseAddress(addr);
+          if (this._isValidIoAddress(parsed)) unwiredMarkers.add(parsed.text);
+        }
       }
       const sortAddr = (a, b) => {
         const pa = parseAddress(a);
@@ -768,21 +689,23 @@
     setInput(addr, value) {
       const parsed = parseAddress(addr);
       if (!parsed) throw new TypeError("Unknown input address: " + addr);
-      if (parsed.prefix in DIGITAL_RANGES) {
-        const max = DIGITAL_RANGES[parsed.prefix];
+      if (this._isDigitalPrefix(parsed.prefix)) {
+        const max = this._digitalRanges[parsed.prefix];
         if (parsed.number < 1 || parsed.number > max) throw new RangeError("Digital address out of range: " + parsed.text);
         this.digital[parsed.text] = asBool(value);
-      } else {
-        const max = ANALOG_RANGES[parsed.prefix];
+      } else if (this._isAnalogPrefix(parsed.prefix)) {
+        const max = this._analogRanges[parsed.prefix];
         if (parsed.number < 1 || parsed.number > max) throw new RangeError("Analog address out of range: " + parsed.text);
         const num = asNumber(value, 0);
         this.analog[parsed.text] = Number.isFinite(num) ? num : 0;
+      } else {
+        throw new RangeError("Unknown input address: " + parsed.text);
       }
       const block = this.blocks.find((b) => {
         const a = this._addressOfBlock(b);
         return a && a.text === parsed.text && (this._isAddressInput(b.opcode) || b.id.toUpperCase() === parsed.text);
       });
-      if (block) this.blockOutputs[block.id] = parsed.prefix in DIGITAL_RANGES ? this.digital[parsed.text] : this.analog[parsed.text];
+      if (block) this.blockOutputs[block.id] = this._isDigitalPrefix(parsed.prefix) ? this.digital[parsed.text] : this.analog[parsed.text];
       return this;
     }
 
@@ -841,17 +764,12 @@
       const defaults = PIN_DEFAULTS[op] || [];
       const byPin = {};
       const ordered = [];
-      const lmaCounterPins = ["R", "CU", "CD"];
       resolved.forEach((item, idx) => {
         const rawPin = normKey(item.edge.target_pin);
         let pin;
         if (/^\d+$/.test(rawPin)) {
           const pi = Number(rawPin);
-          if ((op === "CTUD" || op === "CTU") && pi < lmaCounterPins.length) {
-            pin = lmaCounterPins[pi];
-          } else {
-            pin = defaults[pi] || ("IN" + (pi + 1));
-          }
+          pin = defaults[pi] || ("IN" + (pi + 1));
         } else if (rawPin) {
           pin = aliases[rawPin] || rawPin;
         } else {
@@ -984,11 +902,11 @@
       if (op === "MSG") return this._evalMessage(block);
       if (op === "HI" || op === "POWER_RAIL") return true;
       if (op === "LO") return false;
-      if (op === "UDF_IN" || op === "UDF_OUT" || op === "X" || op === "CONTACT" || op === "NC_CONTACT" ||
-          op === "COIL" || op === "ANALOG_COIL" || op === "ANALOG_CONTACT" || op === "KEY" || op === "TD_KEY" || op === "CKEY") {
+      if (op === "CONTACT" || op === "NC_CONTACT" ||
+          op === "COIL" || op === "ANALOG_COIL" || op === "ANALOG_CONTACT") {
         return this._evalGenericIO(block, op);
       }
-      if (op === "I" || op === "Q" || op === "M" || op === "C" || op === "F" || op === "AI" || op === "AQ" || op === "AM" ||
+      if (op === "I" || op === "Q" || op === "M" || op === "AI" || op === "AQ" || op === "AM" ||
           parseAddress(op)) {
         return this._evalAddressBlock(block, op);
       }
@@ -1463,7 +1381,7 @@
         const refBlock = this._findBlock(token);
         if (refBlock) return "(" + String(this._resolveNumericOrRef(token, 0)) + ")";
         const parsed = parseAddress(token);
-        if (isValidIoAddress(parsed)) return "(" + String(this._resolveNumericOrRef(token, 0)) + ")";
+        if (this._isValidIoAddress(parsed)) return "(" + String(this._resolveNumericOrRef(token, 0)) + ")";
         return match;
       });
       if (formula === "+" || formula === "-" || formula === "*" || formula === "/") {
@@ -1502,11 +1420,12 @@
       const addr = this._addressOfBlock(block);
       const resolved = this._resolveEdges(block);
       const prefix = addr ? addr.prefix : "";
-      const isAnalog = prefix in ANALOG_RANGES;
+      const isAnalog = this._isAnalogPrefix(prefix);
       const addressText = addr ? addr.text : "";
       const opAddr = parseAddress(op);
-      const isInput = op === "I" || op === "AI" || op === "C" || op === "F" ||
-        (opAddr && (opAddr.prefix === "I" || opAddr.prefix === "AI" || opAddr.prefix === "C" || opAddr.prefix === "F"));
+      const isInput = op === "I" || op === "AI" ||
+        (opAddr && opAddr.prefix && (opAddr.prefix === "I" || opAddr.prefix === "AI" ||
+          this._digitalInputPrefixes.has(opAddr.prefix) || this._analogInputPrefixes.has(opAddr.prefix)));
       if (isInput && resolved.length === 0) {
         if (isAnalog) return asNumber(this.analog[addressText], 0);
         return asBool(this.digital[addressText]);
@@ -1529,7 +1448,7 @@
         const text = String(candidate).trim();
         if (!text) continue;
         const parsed = parseAddress(text);
-        if (isValidIoAddress(parsed)) return { kind: "address", parsed };
+        if (this._isValidIoAddress(parsed)) return { kind: "address", parsed };
         const refBlock = this._findBlock(text);
         if (refBlock && refBlock.key !== block.key) return { kind: "block", block: refBlock };
       }
@@ -1538,18 +1457,11 @@
 
     _evalGenericIO(block, op) {
       const resolved = this._resolveEdges(block);
-      if (op === "KEY" || op === "TD_KEY" || op === "CKEY") {
-        const addr = this._addressOfBlock(block);
-        if (addr && Object.prototype.hasOwnProperty.call(this.digital, addr.text)) {
-          return asBool(this.digital[addr.text]);
-        }
-        return resolved.length > 0 ? asBool(resolved[0].value) : false;
-      }
       if (op === "ANALOG_CONTACT") {
         const operand = this._resolveContactOperand(block);
         if (operand) {
           if (operand.kind === "address") {
-            return operand.parsed.prefix in ANALOG_RANGES
+            return this._isAnalogPrefix(operand.parsed.prefix)
               ? asNumber(this.analog[operand.parsed.text], 0)
               : (asBool(this.digital[operand.parsed.text]) ? 1 : 0);
           }
@@ -1562,7 +1474,7 @@
         if (operand) {
           let operandBool = false;
           if (operand.kind === "address") {
-            operandBool = operand.parsed.prefix in ANALOG_RANGES
+            operandBool = this._isAnalogPrefix(operand.parsed.prefix)
               ? asNumber(this.analog[operand.parsed.text], 0) !== 0
               : asBool(this.digital[operand.parsed.text]);
           } else {
@@ -1584,7 +1496,7 @@
       if (resolved.length === 0) {
         const addr = this._addressOfBlock(block);
         if (addr) {
-          return addr.prefix in ANALOG_RANGES ? asNumber(this.analog[addr.text], 0) : asBool(this.digital[addr.text]);
+          return this._isAnalogPrefix(addr.prefix) ? asNumber(this.analog[addr.text], 0) : asBool(this.digital[addr.text]);
         }
         return false;
       }
@@ -1595,25 +1507,27 @@
       if (block.unsupported) return;
       const op = block.opcode;
       if (op === "CONTACT" || op === "NC_CONTACT" || op === "ANALOG_CONTACT" ||
-          op === "KEY" || op === "TD_KEY" || op === "CKEY" ||
-          op === "I" || op === "AI" || op === "C" || op === "F") {
+          op === "I" || op === "AI") {
         return;
       }
       const opAddr = parseAddress(op);
-      if (opAddr && (opAddr.prefix === "I" || opAddr.prefix === "AI" || opAddr.prefix === "C" || opAddr.prefix === "F")) {
+      if (opAddr && (opAddr.prefix === "I" || opAddr.prefix === "AI" ||
+          this._digitalInputPrefixes.has(opAddr.prefix) || this._analogInputPrefixes.has(opAddr.prefix))) {
         return;
       }
       const addr = this._addressOfBlock(block);
       let targetAddr = null;
-      if (isValidIoAddress(opAddr) && (opAddr.prefix === "Q" || opAddr.prefix === "AQ" || opAddr.prefix === "M" || opAddr.prefix === "AM")) {
+      if (this._isValidIoAddress(opAddr) && (opAddr.prefix === "Q" || opAddr.prefix === "AQ" || opAddr.prefix === "M" || opAddr.prefix === "AM" ||
+          this._digitalOutputPrefixes.has(opAddr.prefix) || this._analogOutputPrefixes.has(opAddr.prefix))) {
         targetAddr = opAddr;
-      } else if (addr && addr.prefix !== "I" && addr.prefix !== "AI" && addr.prefix !== "C" && addr.prefix !== "F") {
+      } else if (addr && !this._digitalInputPrefixes.has(addr.prefix) && !this._analogInputPrefixes.has(addr.prefix) &&
+          addr.prefix !== "I" && addr.prefix !== "AI") {
         targetAddr = addr;
       }
       if (!targetAddr) return;
-      if (targetAddr.prefix in ANALOG_RANGES) {
+      if (this._isAnalogPrefix(targetAddr.prefix)) {
         this.analog[targetAddr.text] = asNumber(output, 0);
-      } else if (targetAddr.prefix in DIGITAL_RANGES) {
+      } else if (this._isDigitalPrefix(targetAddr.prefix)) {
         const boolVal = asBool(output);
         if (this._writtenDigitalInScan && this._writtenDigitalInScan.has(targetAddr.text)) {
           this.digital[targetAddr.text] = Boolean(this.digital[targetAddr.text]) || boolVal;
@@ -1624,109 +1538,7 @@
       }
     }
 
-    _messageRawLines(block) {
-      let lines = getParam(block, ["lines"], null);
-      if (Array.isArray(lines)) {
-        const cleaned = lines.map((line) => String(line === null || line === undefined ? "" : line)).filter((line) => line !== "");
-        if (cleaned.length > 0) return cleaned;
-      }
-      const plain = getParam(block, ["plain_text", "plainText", "text"], "");
-      if (typeof plain === "string" && plain.trim() !== "") return rtfToLines(plain);
-      const rtf = getParam(block, ["message_line_rtf", "messageLineRtf"], "");
-      if (typeof rtf === "string" && rtf.trim() !== "") return rtfToLines(rtf);
-      return [];
-    }
-
-    _interpolateLine(line) {
-      return String(line).replace(/\[([A-Za-z][A-Za-z0-9_]*)(?:\.([A-Za-z0-9_]+))?\]/g, (match, token, field) => {
-        const block = this._findBlock(token);
-        if (block) {
-          if (field) {
-            const fieldUpper = normKey(field);
-            const state = this.blockStates[block.id] || {};
-            if (fieldUpper === "CNT" || fieldUpper === "COUNT") {
-              if (state.count !== undefined) return formatValue(state.count);
-            }
-            if (fieldUpper === "ET" || fieldUpper === "ETMS" || fieldUpper === "TH" || fieldUpper === "TA") {
-              if (state.etMs !== undefined) return formatValue(state.etMs);
-            }
-          }
-          return formatValue(this.blockOutputs[block.id]);
-        }
-        const parsed = parseAddress(token);
-        if (parsed) {
-          if (Object.prototype.hasOwnProperty.call(this.digital, parsed.text)) return formatValue(this.digital[parsed.text]);
-          if (Object.prototype.hasOwnProperty.call(this.analog, parsed.text)) return formatValue(this.analog[parsed.text]);
-        }
-        return match;
-      });
-    }
-
-    _buildLcd() {
-      const configured = [];
-      this.blocks.forEach((block, index) => {
-        if (block.opcode !== "MSG") return;
-        const rawLines = this._messageRawLines(block);
-        const lines = rawLines.map((line) => this._interpolateLine(line));
-        const priority = getNumberParam(block, ["priority", "prio"], 0);
-        const ackRaw = getParam(block, ["ack", "receipt"], false);
-        const showDest = getParam(block, ["show_dest", "showDest", "destination", "dest"], "");
-        const textId = getParam(block, ["text_id", "textId", "msg", "messageId"], null);
-        configured.push({
-          blockId: block.id,
-          index,
-          active: asBool(this.blockOutputs[block.id]),
-          lines,
-          text: lines.join("\n"),
-          priority,
-          ack: typeof ackRaw === "boolean" ? ackRaw : asBool(ackRaw),
-          showDest: showDest === null || showDest === undefined ? "" : String(showDest),
-          show_dest: showDest === null || showDest === undefined ? "" : String(showDest),
-          textId
-        });
-      });
-      const activeMessages = configured.filter((m) => m.active);
-      activeMessages.sort((a, b) => (b.priority - a.priority) || (a.index - b.index));
-      const chosen = activeMessages.length > 0 ? activeMessages[0] : null;
-      const backlightFlags = {};
-      for (const id of BACKLIGHT_IDS) {
-        let value = asBool(this.digital[id]);
-        if (!value) {
-          const block = this._findBlock(id);
-          if (block) value = asBool(this.blockOutputs[block.id]);
-        }
-        backlightFlags[id] = value;
-      }
-      let backlight = "default";
-      if (backlightFlags.M29 || backlightFlags.M31) backlight = "red";
-      else if (backlightFlags.M28 || backlightFlags.M30) backlight = "amber";
-      else if (backlightFlags.M25 || backlightFlags.M26) {
-        const v9 = /9\.[01]|0ba3/i.test(this.hardware || "");
-        backlight = v9 ? "dark-green" : "white";
-      } else if (backlightFlags.M27 || backlightFlags.M8) backlight = "amber";
-      const result = {
-        active: Boolean(chosen),
-        blockId: chosen ? chosen.blockId : null,
-        text: chosen ? chosen.text : "",
-        activeText: chosen ? chosen.text : "",
-        lines: chosen ? chosen.lines.slice() : [],
-        priority: chosen ? chosen.priority : null,
-        ack: chosen ? chosen.ack : null,
-        showDest: chosen ? chosen.showDest : "",
-        show_dest: chosen ? chosen.show_dest : "",
-        textId: chosen ? chosen.textId : null,
-        backlight,
-        backlightColor: backlight,
-        backlightFlags: cloneValue(backlightFlags),
-        flags: cloneValue(backlightFlags),
-        messages: configured.map((m) => cloneValue(m))
-      };
-      for (const id of BACKLIGHT_IDS) result[id] = backlightFlags[id];
-      return result;
-    }
-
     getSnapshot() {
-      const lcd = this._buildLcd();
       const blocks = {};
       const blockStates = {};
       for (const block of this.blocks) {
@@ -1744,7 +1556,6 @@
       }
       const digital = cloneValue(this.digital);
       const analog = cloneValue(this.analog);
-      const flags = cloneValue(lcd.backlightFlags);
       const wireStates = (this.program.connections || []).map((edge) => {
         const rawValue = this._resolveSource(edge.source_block, edge.source_pin);
         let pinValue = rawValue;
@@ -1764,7 +1575,7 @@
           energized
         };
       });
-      return {
+      const snapshot = {
         scanCount: this.scanCount,
         simTimeMs: this.simTimeMs,
         digital,
@@ -1790,15 +1601,15 @@
         analogInputs: this.analogInputs.slice(),
         analogOutputs: this.analogOutputs.slice(),
         unwiredMarkers: this.unwiredMarkers.slice(),
-        entryBlocks: this.entryBlocks.slice(),
-        lcd,
-        lcdText: lcd.text,
-        backlightFlags: flags,
-        backlight: cloneValue(flags),
-        M25: flags.M25,
-        M28: flags.M28,
-        M29: flags.M29
+        entryBlocks: this.entryBlocks.slice()
       };
+      if (typeof this.postScanHook === "function") {
+        const patch = this.postScanHook(snapshot, this);
+        if (patch && typeof patch === "object") {
+          for (const key of Object.keys(patch)) snapshot[key] = patch[key];
+        }
+      }
+      return snapshot;
     }
   }
 
@@ -1881,17 +1692,27 @@
     return result;
   }
 
-  function loadLogoProgram(parsedProject) {
+  function loadIR(ir) {
     const engine = new PlcSimEngine();
-    engine.loadProgram(parsedProject);
+    engine.loadIR(ir);
     return engine;
   }
 
   return {
     PlcSimEngine,
-    loadLogoProgram,
+    loadIR,
     parseDurationMs,
-    OPCODE_ALIASES,
-    evaluateMathFormula
+    evaluateMathFormula,
+    SUPPORTED_OPCODES,
+    normKey,
+    normalizeAddress,
+    normalizeOpcode,
+    parseAddress,
+    asBool,
+    asNumber,
+    cloneValue,
+    getParam,
+    getNumberParam,
+    getTimeParam
   };
 });

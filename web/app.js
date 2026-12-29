@@ -2,7 +2,6 @@
   "use strict";
 
   const PYODIDE_URL = "https://cdn.jsdelivr.net/pyodide/v0.27.5/full/pyodide.js";
-  const SCAN_INTERVAL_MS = 50;
 
   const LCD_TINTS = {
     default: "#dff4ce",
@@ -12,9 +11,6 @@
     red: "#fca5a5",
   };
 
-  const ANALOG_UNSUPPORTED_OPS = new Set([
-    "PI", "ARAMP", "AFILT", "AVG", "MAX/MIN", "NAI", "NAQ", "F2I", "I2F",
-  ]);
 
   const root = document.documentElement;
   const demoSel = document.getElementById("demo-select");
@@ -29,17 +25,6 @@
   const btnEn = document.getElementById("btn-lang-en");
   const btnEs = document.getElementById("btn-lang-es");
 
-  const btnSimToggle = document.getElementById("btn-sim-toggle");
-  const simPanel = document.getElementById("sim-panel");
-  const simStateBadge = document.getElementById("sim-state-badge");
-  const btnSimRun = document.getElementById("btn-sim-run");
-  const btnSimStep = document.getElementById("btn-sim-step");
-  const btnSimReset = document.getElementById("btn-sim-reset");
-  const lblSimScans = document.getElementById("lbl-sim-scans");
-  const lblSimTime = document.getElementById("lbl-sim-time");
-  const simScanCountEl = document.getElementById("sim-scan-count");
-  const simTimeMsEl = document.getElementById("sim-time-ms");
-  const simBodyEl = document.getElementById("sim-body");
 
   let demos = [];
   let pkgHash = "dev";
@@ -49,10 +34,7 @@
   let currentProgramData = null;
   let loadGeneration = 0;
 
-  let simActive = false;
-  let simRunning = false;
-  let simIntervalId = null;
-  let simEngine = null;
+  let simPanelController = null;
 
   function readPref(key, fallback) {
     try {
@@ -92,23 +74,6 @@
       errFetchPkg: "Could not load demos/open_zba.zip.",
       errLocalParse: "Local parse failed",
       footer: "open-loguito / open-zba · Clean-room MIT offline inspector · Not affiliated with Siemens AG · Credentials redacted.",
-      simToggle: "Simulate",
-      simRun: "Run",
-      simPause: "Pause",
-      simStep: "Step",
-      simReset: "Reset",
-      simPaused: "PAUSED",
-      simRunning: "RUNNING",
-      simScans: "Scans",
-      simTime: "Time",
-      simInputs: "Digital Inputs",
-      simMarkers: "Markers / Backlight",
-      simAnalogs: "Analog Inputs",
-      simOutputs: "Outputs",
-      simOverrides: "Manual Overrides",
-      simLcd: "LOGO! LCD Preview",
-      simEmpty: "No executable logic blocks in this archive.",
-      simIdleLcd: "RUN · NO ACTIVE MSG",
     },
     es: {
       privacy: "Solo local · Sin envíos",
@@ -126,23 +91,6 @@
       errFetchPkg: "No se pudo cargar demos/open_zba.zip.",
       errLocalParse: "Error de análisis local",
       footer: "open-loguito / open-zba · Inspector offline clean-room MIT · Sin afiliación con Siemens AG · Credenciales redactadas.",
-      simToggle: "Simular",
-      simRun: "Ejecutar",
-      simPause: "Pausar",
-      simStep: "Paso",
-      simReset: "Reiniciar",
-      simPaused: "PAUSADO",
-      simRunning: "EN MARCHA",
-      simScans: "Ciclos",
-      simTime: "Tiempo",
-      simInputs: "Entradas Digitales",
-      simMarkers: "Marcas / Luz LCD",
-      simAnalogs: "Entradas Analógicas",
-      simOutputs: "Salidas",
-      simOverrides: "Forzado Manual",
-      simLcd: "Vista LCD LOGO!",
-      simEmpty: "Sin bloques lógicos ejecutables en este archivo.",
-      simIdleLcd: "RUN · SIN MENSAJE",
     },
   };
 
@@ -158,40 +106,6 @@
     statusBanner.classList.toggle("error", Boolean(isError));
   }
 
-  function stopSimTimer() {
-    if (simIntervalId !== null) {
-      clearInterval(simIntervalId);
-      simIntervalId = null;
-    }
-    simRunning = false;
-    syncSimTransportUi();
-  }
-
-  window.addEventListener("pagehide", stopSimTimer);
-
-  function syncSimTransportUi() {
-    const t = I18N[root.lang] || I18N.en;
-    if (btnSimToggle) {
-      btnSimToggle.textContent = t.simToggle;
-      btnSimToggle.classList.toggle("active", simActive);
-      btnSimToggle.setAttribute("aria-pressed", simActive ? "true" : "false");
-    }
-    if (simStateBadge) {
-      simStateBadge.textContent = simRunning ? t.simRunning : t.simPaused;
-      simStateBadge.classList.toggle("running", simRunning);
-    }
-    if (btnSimRun) {
-      btnSimRun.textContent = simRunning ? t.simPause : t.simRun;
-      const hasBlocks = Boolean(simEngine && simEngine.blocks && simEngine.blocks.length > 0);
-      btnSimRun.disabled = !hasBlocks;
-      if (btnSimStep) btnSimStep.disabled = !hasBlocks;
-      if (btnSimReset) btnSimReset.disabled = !hasBlocks;
-    }
-    if (btnSimStep) btnSimStep.textContent = t.simStep;
-    if (btnSimReset) btnSimReset.textContent = t.simReset;
-    if (lblSimScans) lblSimScans.textContent = t.simScans;
-    if (lblSimTime) lblSimTime.textContent = t.simTime;
-  }
 
   const SIM_IFRAME_CSS = `
     g.blk-node.sim-blk-on > rect:first-of-type,
@@ -629,9 +543,17 @@
     return out.join("");
   }
 
+  function getSimStrings() {
+    if (simPanelController && typeof simPanelController.getStrings === "function") {
+      return simPanelController.getStrings(root.lang);
+    }
+    const defaults = (window.SimPanel && window.SimPanel.DEFAULT_I18N) || {};
+    return defaults[root.lang] || defaults.en || { simIdleLcd: "RUN · NO ACTIVE MSG", simLcd: "LOGO! LCD Preview" };
+  }
+
   function syncIframeLcd(doc, snap) {
     if (!doc || !snap || !snap.lcd) return;
-    const t = I18N[root.lang] || I18N.en;
+    const t = getSimStrings();
     const lcd = snap.lcd;
     const tint = LCD_TINTS[lcd.backlight] || LCD_TINTS.default;
     const displayLines = lcd.active && lcd.lines.length > 0 ? lcd.lines : [t.simIdleLcd];
@@ -678,7 +600,7 @@
   }
 
   function applySimSnapshotToIframe(snap) {
-    if (!simActive || !snap) return;
+    if (!snap) return;
     const doc = ensureIframeSimBindings();
     if (!doc || !doc.body) return;
 
@@ -747,8 +669,6 @@
       const on = Boolean(targetInputEnergized[id]) || isOutputEnergized(outputs[id]);
       el.classList.toggle("sim-lad-on", on);
     }
-
-    syncIframeLcd(doc, snap);
   }
 
   function hasConfiguredBacklights(engine) {
@@ -757,448 +677,103 @@
     return engine.blocks.some((b) => blSet.has(String(b.id || "").toUpperCase()));
   }
 
-  function buildSimPanelControls() {
-    if (!simBodyEl) return;
-    simBodyEl.innerHTML = "";
-    const t = I18N[root.lang] || I18N.en;
+  function ensureCustomLcdGroup(host, t) {
+    let grp = host.querySelector("#sim-group-lcd");
+    if (grp) return grp;
+    grp = document.createElement("div");
+    grp.className = "sim-group sim-lcd-group";
+    grp.id = "sim-group-lcd";
+    const head = document.createElement("div");
+    head.className = "sim-lcd-head";
+    const title = document.createElement("span");
+    title.className = "sim-group-title";
+    title.setAttribute("data-sim-i18n", "simLcd");
+    title.textContent = t.simLcd || "LOGO! LCD Preview";
+    const blBadge = document.createElement("span");
+    blBadge.className = "sim-lcd-bl";
+    blBadge.id = "sim-lcd-backlight";
+    blBadge.textContent = "DEFAULT";
+    head.appendChild(title);
+    head.appendChild(blBadge);
+    const screen = document.createElement("div");
+    screen.className = "sim-lcd-screen";
+    screen.id = "sim-lcd-screen";
+    grp.appendChild(head);
+    grp.appendChild(screen);
+    host.appendChild(grp);
+    return grp;
+  }
 
-    if (!simEngine || !Array.isArray(simEngine.blocks) || simEngine.blocks.length === 0) {
-      const empty = document.createElement("div");
-      empty.className = "sim-empty";
-      empty.id = "sim-empty-msg";
-      empty.textContent = t.simEmpty;
-      simBodyEl.appendChild(empty);
+  function handleHighlightDiagram(snapshot) {
+    if (!snapshot || !simPanelController || !simPanelController.isActive()) {
+      clearIframeSimVisuals();
       return;
     }
-
-    const snap = simEngine.getSnapshot();
-    const blockById = new Map(simEngine.blocks.map((b) => [b.id, b]));
-
-    const makeGroup = (titleKey, id) => {
-      const grp = document.createElement("div");
-      grp.className = "sim-group";
-      if (id) grp.id = id;
-      const hdr = document.createElement("div");
-      hdr.className = "sim-group-title";
-      hdr.setAttribute("data-sim-i18n", titleKey);
-      hdr.textContent = t[titleKey] || titleKey;
-      const items = document.createElement("div");
-      items.className = "sim-items";
-      grp.appendChild(hdr);
-      grp.appendChild(items);
-      simBodyEl.appendChild(grp);
-      return items;
-    };
-
-    // 1. Digital Inputs (I*, C*, F*)
-    if (snap.digitalInputs.length > 0) {
-      const items = makeGroup("simInputs", "sim-group-inputs");
-      for (const addr of snap.digitalInputs) {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "sim-in-btn";
-        btn.setAttribute("data-sim-input", addr);
-        btn.setAttribute("aria-pressed", "false");
-        const blk = simEngine.blocks.find((b) => b.id.toUpperCase() === addr || b.name.toUpperCase() === addr);
-        if (blk && blk.name && blk.name.toUpperCase() !== addr) {
-          btn.title = `${addr} · ${blk.name}`;
-        }
-        btn.textContent = `${addr}: 0`;
-        btn.addEventListener("click", () => {
-          if (!simEngine) return;
-          const next = !Boolean(simEngine.digital[addr]);
-          simEngine.setInput(addr, next);
-          refreshSimView();
-        });
-        items.appendChild(btn);
-      }
-    }
-
-    // 2. Unwired Markers / Backlight Flags (M25, M28, M29, M1, etc.)
-    if (snap.unwiredMarkers.length > 0) {
-      const items = makeGroup("simMarkers", "sim-group-markers");
-      for (const addr of snap.unwiredMarkers) {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "sim-in-btn";
-        btn.setAttribute("data-sim-input", addr);
-        btn.setAttribute("aria-pressed", "false");
-        const blk = blockById.get(addr);
-        if (blk && blk.name) btn.title = `${addr} · ${blk.name}`;
-        btn.textContent = `${addr}: 0`;
-        btn.addEventListener("click", () => {
-          if (!simEngine) return;
-          const next = !Boolean(simEngine.digital[addr]);
-          simEngine.setInput(addr, next);
-          refreshSimView();
-        });
-        items.appendChild(btn);
-      }
-    }
-
-    // 3. Analog Inputs (AI*)
-    if (snap.analogInputs.length > 0) {
-      const items = makeGroup("simAnalogs", "sim-group-analogs");
-      for (const addr of snap.analogInputs) {
-        const wrap = document.createElement("label");
-        wrap.className = "sim-ai-item mono";
-        const lbl = document.createElement("span");
-        lbl.textContent = addr;
-        const slider = document.createElement("input");
-        slider.type = "range";
-        slider.min = "0";
-        slider.max = "1000";
-        slider.step = "1";
-        slider.value = String(snap.analog[addr] || 0);
-        slider.className = "sim-ai-slider";
-        slider.setAttribute("data-sim-ai", addr);
-        const valSpan = document.createElement("span");
-        valSpan.className = "sim-ai-val mono num";
-        valSpan.setAttribute("data-sim-ai-val", addr);
-        valSpan.textContent = String(snap.analog[addr] || 0);
-        slider.addEventListener("input", () => {
-          if (!simEngine) return;
-          const v = Number(slider.value) || 0;
-          valSpan.textContent = String(v);
-          simEngine.setInput(addr, v);
-          refreshSimView();
-        });
-        wrap.appendChild(lbl);
-        wrap.appendChild(slider);
-        wrap.appendChild(valSpan);
-        items.appendChild(wrap);
-      }
-    }
-
-    // 4. Outputs (Q*, AQ*, or key logic block outputs when no terminal Q*/AQ* exist)
-    const hasTerminalOutputs = snap.digitalOutputs.length > 0 || snap.analogOutputs.length > 0;
-    const stageMonitorBlocks = !hasTerminalOutputs
-      ? simEngine.blocks
-          .filter((b) => !b.unsupported && b.opcode !== "M" && b.opcode !== "POWER_RAIL" && b.opcode !== "HI" && b.opcode !== "LO")
-          .slice(0, 6)
-      : [];
-    if (hasTerminalOutputs || stageMonitorBlocks.length > 0) {
-      const items = makeGroup("simOutputs", "sim-group-outputs");
-      for (const addr of snap.digitalOutputs) {
-        const pill = document.createElement("span");
-        pill.className = "sim-out-pill";
-        pill.setAttribute("data-sim-output", addr);
-        pill.textContent = `${addr}: 0`;
-        items.appendChild(pill);
-      }
-      for (const addr of snap.analogOutputs) {
-        const pill = document.createElement("span");
-        pill.className = "sim-out-pill";
-        pill.setAttribute("data-sim-analog-output", addr);
-        pill.textContent = `${addr}: 0`;
-        items.appendChild(pill);
-      }
-      for (const blk of stageMonitorBlocks) {
-        const pill = document.createElement("span");
-        pill.className = "sim-out-pill";
-        pill.setAttribute("data-sim-block-output", blk.id);
-        if (blk.name) pill.title = `${blk.id} (${blk.opcode}) · ${blk.name}`;
-        pill.textContent = `${blk.id}: 0`;
-        items.appendChild(pill);
-      }
-    }
-
-    // 5. Manual Overrides (unsupportedBlocks + unwired entry/msg-driver blocks when 0 digitalInputs)
-    const overrideTargets = [];
-    const seenOvr = new Set();
-    for (const id of snap.unsupportedBlocks) {
-      const blk = blockById.get(id);
-      if (blk && !seenOvr.has(id)) {
-        seenOvr.add(id);
-        overrideTargets.push(blk);
-      }
-    }
-    if (snap.digitalInputs.length === 0) {
-      for (const id of snap.entryBlocks) {
-        const blk = blockById.get(id);
-        if (blk && !seenOvr.has(id)) {
-          seenOvr.add(id);
-          overrideTargets.push(blk);
-        }
-      }
-      for (const edge of simEngine.program.connections || []) {
-        const dst = blockById.get(edge.target_block);
-        const src = blockById.get(edge.source_block);
-        if (dst && dst.opcode === "MSG" && src && !seenOvr.has(src.id)) {
-          seenOvr.add(src.id);
-          overrideTargets.push(src);
-        }
-      }
-    }
-
-    if (overrideTargets.length > 0) {
-      const items = makeGroup("simOverrides", "sim-group-overrides");
-      for (const blk of overrideTargets) {
-        const isAnalogOvr = ANALOG_UNSUPPORTED_OPS.has(blk.opcode);
-        if (isAnalogOvr) {
-          const box = document.createElement("div");
-          box.className = "sim-ovr-analog mono";
-          box.setAttribute("data-sim-override-box", blk.id);
-          const toggleBtn = document.createElement("button");
-          toggleBtn.type = "button";
-          toggleBtn.className = "sim-ovr-btn";
-          toggleBtn.style.height = "19px";
-          toggleBtn.style.padding = "0 6px";
-          toggleBtn.style.border = "0";
-          toggleBtn.setAttribute("data-sim-override", blk.id);
-          toggleBtn.textContent = `${blk.id}·${blk.opcode}`;
-          if (blk.name) toggleBtn.title = `${blk.id} (${blk.opcode}) · ${blk.name}`;
-
-          const defaultNum = blk.params && typeof blk.params.sp === "number" ? blk.params.sp : 0;
-          const numInput = document.createElement("input");
-          numInput.type = "number";
-          numInput.step = "1";
-          numInput.value = String(defaultNum);
-          numInput.className = "sim-ovr-num mono num";
-          numInput.setAttribute("data-sim-override-num", blk.id);
-          numInput.setAttribute("aria-label", `${blk.id} manual value`);
-
-          toggleBtn.addEventListener("click", () => {
-            if (!simEngine) return;
-            if (Object.prototype.hasOwnProperty.call(simEngine.manualOverrides, blk.id)) {
-              simEngine.clearManualOverride(blk.id);
-            } else {
-              simEngine.setManualOverride(blk.id, Number(numInput.value) || 0);
-            }
-            refreshSimView();
-          });
-          numInput.addEventListener("input", () => {
-            if (!simEngine) return;
-            simEngine.setManualOverride(blk.id, Number(numInput.value) || 0);
-            refreshSimView();
-          });
-
-          box.appendChild(toggleBtn);
-          box.appendChild(numInput);
-          items.appendChild(box);
-        } else {
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "sim-ovr-btn";
-          btn.setAttribute("data-sim-override", blk.id);
-          btn.setAttribute("aria-pressed", "false");
-          if (blk.name) btn.title = `${blk.id} (${blk.opcode}) · ${blk.name}`;
-          btn.textContent = `${blk.id}·${blk.opcode}: 0`;
-          btn.addEventListener("click", () => {
-            if (!simEngine) return;
-            const cur = Object.prototype.hasOwnProperty.call(simEngine.manualOverrides, blk.id)
-              ? Boolean(simEngine.manualOverrides[blk.id])
-              : false;
-            if (cur) simEngine.clearManualOverride(blk.id);
-            else simEngine.setManualOverride(blk.id, true);
-            refreshSimView();
-          });
-          items.appendChild(btn);
-        }
-      }
-    }
-
-    // 6. Live LOGO! LCD Mini-Preview (when program has MSG blocks or backlight markers)
-    if (snap.lcd.messages.length > 0 || hasConfiguredBacklights(simEngine)) {
-      const grp = document.createElement("div");
-      grp.className = "sim-group sim-lcd-group";
-      grp.id = "sim-group-lcd";
-      const head = document.createElement("div");
-      head.className = "sim-lcd-head";
-      const title = document.createElement("span");
-      title.className = "sim-group-title";
-      title.setAttribute("data-sim-i18n", "simLcd");
-      title.textContent = t.simLcd;
-      const blBadge = document.createElement("span");
-      blBadge.className = "sim-lcd-bl";
-      blBadge.id = "sim-lcd-backlight";
-      blBadge.textContent = "DEFAULT";
-      head.appendChild(title);
-      head.appendChild(blBadge);
-
-      const screen = document.createElement("div");
-      screen.className = "sim-lcd-screen";
-      screen.id = "sim-lcd-screen";
-      grp.appendChild(head);
-      grp.appendChild(screen);
-      simBodyEl.appendChild(grp);
-    }
+    applySimSnapshotToIframe(snapshot);
   }
 
-  function refreshSimView(snapshotArg) {
-    syncSimTransportUi();
-    if (!simEngine) {
-      if (simScanCountEl) simScanCountEl.textContent = "0";
-      if (simTimeMsEl) simTimeMsEl.textContent = "0 ms";
+  function handleCustomView(snapshot) {
+    const host = document.getElementById("sim-custom-view");
+    if (!snapshot) {
+      if (host) host.innerHTML = "";
       return;
     }
-    const snap = snapshotArg || simEngine.getSnapshot();
-    const t = I18N[root.lang] || I18N.en;
-
-    if (simScanCountEl) simScanCountEl.textContent = String(snap.scanCount);
-    if (simTimeMsEl) simTimeMsEl.textContent = `${snap.simTimeMs} ms`;
-
-    if (simBodyEl) {
-      const emptyMsg = document.getElementById("sim-empty-msg");
-      if (emptyMsg) emptyMsg.textContent = t.simEmpty;
-
-      for (const el of Array.from(simBodyEl.querySelectorAll("[data-sim-i18n]"))) {
-        const key = el.getAttribute("data-sim-i18n");
-        if (t[key]) el.textContent = t[key];
-      }
-
-      for (const btn of Array.from(simBodyEl.querySelectorAll("[data-sim-input]"))) {
-        const addr = btn.getAttribute("data-sim-input");
-        const on = Boolean(snap.digital && snap.digital[addr]);
-        btn.classList.toggle("on", on);
-        btn.setAttribute("aria-pressed", on ? "true" : "false");
-        btn.textContent = `${addr}: ${on ? "1" : "0"}`;
-      }
-
-      for (const slider of Array.from(simBodyEl.querySelectorAll("[data-sim-ai]"))) {
-        const addr = slider.getAttribute("data-sim-ai");
-        const val = snap.analog && snap.analog[addr] !== undefined ? snap.analog[addr] : 0;
-        if (document.activeElement !== slider) slider.value = String(val);
-        const readout = simBodyEl.querySelector(`[data-sim-ai-val="${addr}"]`);
-        if (readout) readout.textContent = String(val);
-      }
-
-      for (const pill of Array.from(simBodyEl.querySelectorAll("[data-sim-output]"))) {
-        const addr = pill.getAttribute("data-sim-output");
-        const on = Boolean(snap.digital && snap.digital[addr]);
-        pill.classList.toggle("on", on);
-        pill.textContent = `${addr}: ${on ? "1" : "0"}`;
-      }
-
-      for (const pill of Array.from(simBodyEl.querySelectorAll("[data-sim-analog-output]"))) {
-        const addr = pill.getAttribute("data-sim-analog-output");
-        const val = snap.analog && snap.analog[addr] !== undefined ? snap.analog[addr] : 0;
-        pill.classList.toggle("on", val !== 0);
-        pill.textContent = `${addr}: ${val}`;
-      }
-
-      for (const pill of Array.from(simBodyEl.querySelectorAll("[data-sim-block-output]"))) {
-        const id = pill.getAttribute("data-sim-block-output");
-        const raw = snap.blockOutputs ? snap.blockOutputs[id] : false;
-        const on = isOutputEnergized(raw);
-        const st = snap.blockStates && snap.blockStates[id];
-        let labelVal = typeof raw === "number" ? String(raw) : (on ? "1" : "0");
-        if (st && typeof st.count === "number") {
-          labelVal = `${on ? "1" : "0"} (cnt=${st.count})`;
-        } else if (st && typeof st.etMs === "number" && st.etMs > 0) {
-          labelVal = `${on ? "1" : "0"} (${(st.etMs / 1000).toFixed(1)}s)`;
+    const engine = simPanelController ? simPanelController.getEngine() : null;
+    const t = getSimStrings();
+    const lcd = snapshot.lcd;
+    if (host) {
+      const showLcd = Boolean(lcd && (
+        (Array.isArray(lcd.messages) && lcd.messages.length > 0) ||
+        hasConfiguredBacklights(engine)
+      ));
+      if (!showLcd) {
+        host.innerHTML = "";
+      } else {
+        const grp = ensureCustomLcdGroup(host, t);
+        const title = grp.querySelector(".sim-group-title");
+        if (title) title.textContent = t.simLcd || "LOGO! LCD Preview";
+        const lcdScreen = document.getElementById("sim-lcd-screen");
+        const lcdBl = document.getElementById("sim-lcd-backlight");
+        if (lcdScreen) {
+          const tint = LCD_TINTS[lcd.backlight] || LCD_TINTS.default;
+          lcdScreen.style.setProperty("--sim-lcd-tint", tint);
+          if (lcdBl) lcdBl.textContent = String(lcd.backlight || "default").toUpperCase();
+          const rawLines = lcd.active && lcd.lines.length > 0 ? lcd.lines : [t.simIdleLcd];
+          const formatted = [];
+          for (let r = 0; r < 4; r++) {
+            formatted.push(String(rawLines[r] || "").slice(0, 20).padEnd(20, " "));
+          }
+          lcdScreen.textContent = formatted.join("\n");
         }
-        pill.classList.toggle("on", on);
-        pill.textContent = `${id}: ${labelVal}`;
-      }
-
-      for (const btn of Array.from(simBodyEl.querySelectorAll("button[data-sim-override]"))) {
-        const id = btn.getAttribute("data-sim-override");
-        const box = btn.closest("[data-sim-override-box]");
-        const hasOvr = Object.prototype.hasOwnProperty.call(snap.manualOverrides || {}, id);
-        if (box) {
-          box.classList.toggle("on", hasOvr);
-          btn.classList.toggle("on", hasOvr);
-        } else {
-          const on = hasOvr && Boolean(snap.manualOverrides[id]);
-          const blk = simEngine.blocks.find((b) => b.id === id);
-          const op = blk ? blk.opcode : "OVR";
-          btn.classList.toggle("on", on);
-          btn.setAttribute("aria-pressed", on ? "true" : "false");
-          btn.textContent = `${id}·${op}: ${on ? "1" : "0"}`;
-        }
-      }
-
-      const lcdScreen = document.getElementById("sim-lcd-screen");
-      const lcdBl = document.getElementById("sim-lcd-backlight");
-      if (lcdScreen && snap.lcd) {
-        const tint = LCD_TINTS[snap.lcd.backlight] || LCD_TINTS.default;
-        lcdScreen.style.setProperty("--sim-lcd-tint", tint);
-        if (lcdBl) lcdBl.textContent = String(snap.lcd.backlight || "default").toUpperCase();
-        const rawLines = snap.lcd.active && snap.lcd.lines.length > 0 ? snap.lcd.lines : [t.simIdleLcd];
-        const formatted = [];
-        for (let r = 0; r < 4; r++) {
-          formatted.push(String(rawLines[r] || "").slice(0, 20).padEnd(20, " "));
-        }
-        lcdScreen.textContent = formatted.join("\n");
       }
     }
-
-    applySimSnapshotToIframe(snap);
+    let doc = null;
+    try {
+      doc = viewer && viewer.contentDocument;
+    } catch (_) {}
+    if (doc && doc.body) syncIframeLcd(doc, snapshot);
   }
 
-  function initSimEngineFromCurrentProgram() {
-    stopSimTimer();
-    if (!window.OpenLoguitoSim || typeof window.OpenLoguitoSim.loadLogoProgram !== "function") {
-      simEngine = null;
-      return;
-    }
-    simEngine = window.OpenLoguitoSim.loadLogoProgram(currentProgramData || { diagrams: [] });
-  }
-
-  function activateSimulation() {
-    simActive = true;
-    if (simPanel) simPanel.hidden = false;
-    initSimEngineFromCurrentProgram();
-    buildSimPanelControls();
-    refreshSimView();
-  }
-
-  function deactivateSimulation() {
-    stopSimTimer();
-    simActive = false;
-    if (simEngine) simEngine.reset();
-    simEngine = null;
-    if (simPanel) simPanel.hidden = true;
-    if (simBodyEl) simBodyEl.innerHTML = "";
-    if (simScanCountEl) simScanCountEl.textContent = "0";
-    if (simTimeMsEl) simTimeMsEl.textContent = "0 ms";
-    clearIframeSimVisuals();
-    syncSimTransportUi();
-  }
-
-  if (btnSimToggle) {
-    btnSimToggle.addEventListener("click", () => {
-      if (simActive) deactivateSimulation();
-      else activateSimulation();
-    });
-  }
-
-  if (btnSimRun) {
-    btnSimRun.addEventListener("click", () => {
-      if (!simActive || !simEngine || simEngine.blocks.length === 0) return;
-      if (simRunning) {
-        stopSimTimer();
-        return;
-      }
-      simRunning = true;
-      syncSimTransportUi();
-      simIntervalId = setInterval(() => {
-        if (!simActive || !simEngine) {
-          stopSimTimer();
-          return;
+  if (window.SimPanel && typeof window.SimPanel.createSimPanel === "function") {
+    simPanelController = window.SimPanel.createSimPanel({
+      document: document,
+      window: window,
+      lang: root.lang,
+      i18n: {
+        en: { simLcd: "LOGO! LCD Preview" },
+        es: { simLcd: "Vista LCD LOGO!" },
+      },
+      analogUnsupportedOps: new Set([
+        "PI", "ARAMP", "AFILT", "AVG", "MAX/MIN", "NAI", "NAQ", "F2I", "I2F",
+      ]),
+      createEngine: () => {
+        if (!window.OpenLoguitoSim || typeof window.OpenLoguitoSim.loadLogoProgram !== "function") {
+          return null;
         }
-        const snap = simEngine.step(SCAN_INTERVAL_MS);
-        refreshSimView(snap);
-      }, SCAN_INTERVAL_MS);
-    });
-  }
-
-  if (btnSimStep) {
-    btnSimStep.addEventListener("click", () => {
-      if (!simActive || !simEngine || simEngine.blocks.length === 0) return;
-      stopSimTimer();
-      const snap = simEngine.step(SCAN_INTERVAL_MS);
-      refreshSimView(snap);
-    });
-  }
-
-  if (btnSimReset) {
-    btnSimReset.addEventListener("click", () => {
-      if (!simActive || !simEngine) return;
-      stopSimTimer();
-      simEngine.reset();
-      refreshSimView();
+        return window.OpenLoguitoSim.loadLogoProgram(currentProgramData || { diagrams: [] });
+      },
+      onHighlightDiagram: handleHighlightDiagram,
+      onCustomView: handleCustomView,
     });
   }
 
@@ -1222,8 +797,8 @@
       const langBtn = doc.querySelector(`[data-set-lang="${lang}"]`);
       if (langBtn) langBtn.click();
       viewer.style.visibility = "visible";
-      if (simActive && simEngine) {
-        refreshSimView();
+      if (simPanelController && simPanelController.isActive() && simPanelController.getEngine()) {
+        simPanelController.refresh();
       }
     } catch (_) {
       viewer.style.visibility = "visible";
@@ -1260,8 +835,7 @@
     if (exportSel.options.length > 0) exportSel.options[0].textContent = t.exportPlaceholder;
     const exportStOpt = document.getElementById("export-option-st");
     if (exportStOpt) exportStOpt.textContent = t.exportSt;
-    syncSimTransportUi();
-    if (simActive) refreshSimView();
+    if (simPanelController) simPanelController.setLang(lang);
     syncIframeState();
   }
 
@@ -1302,7 +876,7 @@
   function loadDemo(demo) {
     if (!demo) return;
     const gen = ++loadGeneration;
-    deactivateSimulation();
+    if (simPanelController) simPanelController.deactivate();
     currentProgramData = null;
     setStatus("");
     currentExports = {
@@ -1399,7 +973,7 @@ if "/pkg" not in sys.path:
   async function handleFile(file) {
     if (!file) return;
     const gen = ++loadGeneration;
-    deactivateSimulation();
+    if (simPanelController) simPanelController.deactivate();
     currentProgramData = null;
     const t = I18N[root.lang] || I18N.en;
     let py = null;

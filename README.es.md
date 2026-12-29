@@ -27,8 +27,9 @@ Inspector offline en Python puro y visualizador ISA-101.01 para Siemens LOGO!Sof
   - **Modo Redes FBD Divididas (`FBD | Redes | LAD`):** Divide automáticamente hojas FBD grandes (`>= 40` bloques) en tarjetas numeradas compactas ordenadas por profundidad topológica.
   - **Traductor Clean-Room FBD -> IEC 61131-3 LAD** y reducción nativa **KOP (`.lld`) -> IEC LAD**.
   - **Structured Text (`ST`) IEC 61131-3:** Reducción determinista de FBD/LAD/UDF con vista `ST` por diagrama (`Copiar ST` / `Descargar .st`) y exportación `.st` del proyecto (`--st-out` en CLI, `Exportar ST IEC (.st)` en la app web).
-- **Dossier HTML Interactivo ISA-101.01:** Barra de 6 pestañas (`Bloques y Diagramas`, `Tabla de Símbolos`, `Referencias Cruzadas`, `Lint`, `Hardware`, `Exportar`), Explorador de Bloques, tema Claro/Oscuro, selector `EN | ES`, densidad `Clásico | Compacto` con persistencia en `localStorage`, selector por diagrama `FBD | Redes | LAD | ST`, zoom `Ajustar | 100%` y exportación PNG HiDPI `2x` (`Guardar PNG` / `Copiar PNG`).
-- **Seguridad y Protección:** Límites acotados para zip/zlib/JavaSer (`limits.py`), rechazo de XML con `DOCTYPE`/XXE (`xml_io.py`) y redacción obligatoria de credenciales (`<set>` / `<none>` únicamente).
+- **Simulador PLC Interactivo en el Navegador:** Motor JS modular de 3 capas sin dependencias (`web/sim_core.js`, `web/sim_adapter_logo.js`, `web/sim_panel.js`) ejecutado 100% en el navegador con `Ejecutar`/`Pausar`/`Paso`/`Reiniciar`, controles autogenerados `I`/`C`/`F`/`AI`/`Q`/`AQ`/`M`, resaltado en vivo de flujo de energía FBD/LAD, vista previa LCD de Textos de Mensaje + retroiluminación `M25`/`M28`/`M29` con glifos `↑↓←→`, simulación `IN`/`OUT` de UDF `.lma` independientes y alcance al diagrama activo para archivos multidiagrama `.zip`/`.lnp`.
+- **Dossier HTML Interactivo ISA-101.01:** Barra de 7 pestañas (`Bloques y Diagramas`, `Textos de Mensaje (LCD / TDE)`, `Tabla de Símbolos`, `Referencias Cruzadas`, `Lint`, `Hardware`, `Exportar`), Explorador de Bloques, tema Claro/Oscuro, selector `EN | ES`, densidad `Clásico | Compacto` con persistencia en `localStorage`, selector por diagrama `FBD | Redes | LAD | ST | IL` (+ `SFC (Inferido)` condicional), zoom `Ajustar | 100%` y exportación PNG HiDPI `2x` (`Guardar PNG` / `Copiar PNG`).
+- **Seguridad y Protección:** Límites acotados para zip/zlib/JavaSer con presupuesto acumulativo compartido de descompresión ZIP (`limits.py`), defensa contra DTD/entidades XML UTF-16/UTF-32 y rechazo XXE (`xml_io.py`), redacción recursiva de secretos (`<set>` / `<none>` únicamente), neutralización de inyección de fórmulas CSV y aislamiento mediante iframe sandboxed + CSP.
 
 ---
 
@@ -36,12 +37,12 @@ Inspector offline en Python puro y visualizador ISA-101.01 para Siemens LOGO!Sof
 
 | Formato | Extensión | Descripción | Estado `v0.10.0` |
 | :--- | :--- | :--- | :--- |
-| **LOGO! FBD** | `.lsc` | Texto claro `0x77 0x10` (destino LOGO! 8.2 o anterior) | FBD, Redes, IEC LAD y ST completos |
-| **LOGO! KOP / LAD** | `.lld` | Texto claro `0x77 0x10` Escalera nativa | KOP nativo, IEC LAD y ST completos |
+| **LOGO! FBD** | `.lsc` | Texto claro `0x77 0x10` (destino LOGO! 8.2 o anterior) | FBD, Redes, IEC LAD, ST, IL y simulación en vivo |
+| **LOGO! KOP / LAD** | `.lld` | Texto claro `0x77 0x10` Escalera nativa | KOP nativo, IEC LAD, ST, IL y simulación en vivo |
 | **`.lsc` / `.lld` Protegido** | `.lsc`, `.lld` | `0x77 0x71` (destino LOGO! 8.3 / 8.4 / 9.0+) | Solo metadatos (`OA004`) |
-| **Macro UDF** | `.lma` | Bloque de función definida por el usuario en XML | SVG UDF, E/S, pines y ST completos |
-| **Proyecto de Red** | `.lnp`, `.mnp` | Contenedor ZIP (XML `<Project>` + diagramas) | Topología, diagramas y ST completos |
-| **Archivo Contenedor** | `.zip` | Archivo comprimido con proyectos LOGO! | Recursivo (`MAX_ZIP_DEPTH = 3`) |
+| **Macro UDF** | `.lma` | Bloque de función definida por el usuario en XML | SVG UDF, E/S, pines, ST, IL y simulación `IN`/`OUT` |
+| **Proyecto de Red** | `.lnp`, `.mnp` | Contenedor ZIP (XML `<Project>` + diagramas) | Topología, diagramas, ST, IL y simulación por diagrama activo |
+| **Archivo Contenedor** | `.zip` | Archivo comprimido con proyectos LOGO! | Recursivo (`MAX_ZIP_DEPTH = 3`) y simulación por diagrama activo |
 
 > [!NOTE]
 > **Corte LOGO! 8.2 vs 8.3/8.4/9.0+ (`OA004`):** LOGO!Soft Comfort v8.3/v8.4/v9.0 escribe contenedores protegidos `0x77 0x71` cuando el hardware destino es **LOGO! 8.3+**. `open-loguito` extrae únicamente la cabecera en texto claro `(major, minor, zoom_percent, figure_count)` y emite `OA004` — **nunca** intenta descifrar ni eludir la protección del fabricante.
@@ -86,13 +87,15 @@ open-zba report ruta/al/proyecto.lsc -o dossier.html --st-out programa.st
 ```bash
 .venv/bin/ruff check .
 .venv/bin/pytest -q
+node --test tests/test_sim_core.mjs
 .venv/bin/python3 scripts/visual_verify.py
 .venv/bin/python3 scripts/smoke_test.py
 ```
 
-- Pruebas paralelas de corpus local: `python scripts/test_samples.py` (con `-j`/`--workers`; `Samples/` es solo local y está en `.gitignore`).
+- Pruebas paralelas de corpus local: `python scripts/test_samples.py` (admite `-j`/`--workers` y `--sim` opcional para pruebas de humo de simulación Node de 5×50 ms; `Samples/` es solo local y está en `.gitignore`).
 
 - [docs/architecture.md](docs/architecture.md) — arquitectura del pipeline, decodificadores y renderizado multivista.
+- [docs/SIM_ARCHITECTURE.md](docs/SIM_ARCHITECTURE.md) — arquitectura modular del simulador en 3 capas (`SimProgramIR`, `PlcSimEngine`, adaptadores por fabricante y panel UI reutilizable).
 - [docs/LOGO_FORMAT.md](docs/LOGO_FORMAT.md) — especificación *clean-room* de contenedores, JavaSer v5, `0x77 0x71` (`OA004`) y formatos `.lsc`/`.lld`/`.lma`/`.lnp`/`.mnp`.
 - [docs/LOGO_PROGRAMMING_GUIDE.md](docs/LOGO_PROGRAMMING_GUIDE.md) — códigos de operación LOGO!, decodificación de parámetros, levas `CLOCK`, UDFs y mapeo de vistas `FBD`/`LAD`/`ST`/`IL`/`SFC`.
 

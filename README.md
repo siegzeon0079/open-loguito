@@ -27,8 +27,9 @@ English | [Español](README.es.md)
   - **Split FBD Networks Mode (`FBD | Networks | LAD`):** Automatically partitions large (`>= 40`-block) FBD sheets into compact, numbered network cards packed by topological depth.
   - **Clean-Room FBD -> IEC 61131-3 LAD Translator** and **Native KOP (`.lld`) -> IEC LAD** lowering.
   - **IEC 61131-3 Structured Text (`ST`):** Deterministic FBD/LAD/UDF lowering with a per-diagram `ST` view (`Copy ST` / `Download .st`) and project `.st` export (`--st-out` in CLI, `Export IEC ST (.st)` in the web shell).
-- **Interactive ISA-101.01 HTML Dossier:** 6-tab layout (`Blocks & Diagrams`, `Symbol Table`, `Cross-Reference`, `Lint`, `Hardware`, `Export`), Block Explorer, Light/Dark theme, `EN | ES` language toggle, `Classic | Compact` density with `localStorage` persistence, `FBD | Networks | LAD | ST` per-diagram toggle, `Fit | 100%` zoom, and `2x` HiDPI PNG export (`Save PNG` / `Copy PNG`).
-- **Security & Safety:** Bounded zip/zlib/JavaSer resource limits (`limits.py`), XXE/DOCTYPE XML rejection (`xml_io.py`), and mandatory credential redaction (`<set>` / `<none>` only).
+- **Interactive Client-Side PLC Simulator:** Zero-dependency 3-layer modular JS engine (`web/sim_core.js`, `web/sim_adapter_logo.js`, `web/sim_panel.js`) running 100% in the browser with `Run`/`Pause`/`Step`/`Reset`, auto-generated `I`/`C`/`F`/`AI`/`Q`/`AQ`/`M` controls, live FBD/LAD power-flow highlights, live LCD Message Text + `M25`/`M28`/`M29` backlight preview with `↑↓←→` glyphs, standalone `.lma` UDF `IN`/`OUT` simulation, and active-diagram scoping for multi-diagram `.zip`/`.lnp` archives.
+- **Interactive ISA-101.01 HTML Dossier:** 7-tab layout (`Blocks & Diagrams`, `Message Texts (LCD / TDE)`, `Symbol Table`, `Cross-Reference`, `Lint`, `Hardware`, `Export`), Block Explorer, Light/Dark theme, `EN | ES` language toggle, `Classic | Compact` density with `localStorage` persistence, `FBD | Networks | LAD | ST | IL` (+ conditional `SFC (Inferred)`) per-diagram toggle, `Fit | 100%` zoom, and `2x` HiDPI PNG export (`Save PNG` / `Copy PNG`).
+- **Security & Safety:** Bounded zip/zlib/JavaSer resource limits with a shared cumulative ZIP decompression budget (`limits.py`), UTF-16/UTF-32 XML DTD/entity defense and XXE rejection (`xml_io.py`), recursive secret-token redaction (`<set>` / `<none>` only), CSV formula neutralization, and sandboxed iframe + CSP hardening.
 
 ---
 
@@ -36,12 +37,12 @@ English | [Español](README.es.md)
 
 | Format | Extension | Description | `v0.10.0` Status |
 | :--- | :--- | :--- | :--- |
-| **LOGO! FBD** | `.lsc` | Cleartext `0x77 0x10` (LOGO! 8.2 or earlier target) | Full FBD, Networks, IEC LAD & ST |
-| **LOGO! KOP / LAD** | `.lld` | Cleartext `0x77 0x10` native Ladder | Full native KOP, IEC LAD & ST |
+| **LOGO! FBD** | `.lsc` | Cleartext `0x77 0x10` (LOGO! 8.2 or earlier target) | Full FBD, Networks, IEC LAD, ST, IL & live simulation |
+| **LOGO! KOP / LAD** | `.lld` | Cleartext `0x77 0x10` native Ladder | Full native KOP, IEC LAD, ST, IL & live simulation |
 | **Protected `.lsc` / `.lld`** | `.lsc`, `.lld` | `0x77 0x71` (LOGO! 8.3 / 8.4 / 9.0+ target) | Metadata-only (`OA004`) |
-| **UDF Macro** | `.lma` | XML User-Defined Function block | Full UDF SVG, I/O, pins & ST |
-| **Network Project** | `.lnp`, `.mnp` | ZIP container (`<Project>` XML + embedded diagrams) | Full topology, diagrams & ST |
-| **Bundle Archive** | `.zip` | Wrapper archive containing LOGO! files | Recursive (`MAX_ZIP_DEPTH = 3`) |
+| **UDF Macro** | `.lma` | XML User-Defined Function block | Full UDF SVG, I/O, pins, ST, IL & live `IN`/`OUT` simulation |
+| **Network Project** | `.lnp`, `.mnp` | ZIP container (`<Project>` XML + embedded diagrams) | Full topology, diagrams, ST, IL & active-diagram simulation |
+| **Bundle Archive** | `.zip` | Wrapper archive containing LOGO! files | Recursive (`MAX_ZIP_DEPTH = 3`) & active-diagram simulation |
 
 > [!NOTE]
 > **LOGO! 8.2 vs 8.3/8.4/9.0+ Cutoff (`OA004`):** LOGO!Soft Comfort v8.3/v8.4/v9.0 writes `0x77 0x71` protected containers when targeting **LOGO! 8.3+** hardware. `open-loguito` extracts only the cleartext `(major, minor, zoom_percent, figure_count)` header and emits `OA004` — it **never** attempts to decrypt or bypass vendor protection.
@@ -86,13 +87,15 @@ open-zba report path/to/project.lsc -o dossier.html --st-out program.st
 ```bash
 .venv/bin/ruff check .
 .venv/bin/pytest -q
+node --test tests/test_sim_core.mjs
 .venv/bin/python3 scripts/visual_verify.py
 .venv/bin/python3 scripts/smoke_test.py
 ```
 
-- Parallel local sample corpus testing: `python scripts/test_samples.py` (with `-j`/`--workers`; `Samples/` is local-only and gitignored).
+- Parallel local sample corpus testing: `python scripts/test_samples.py` (supports `-j`/`--workers` and optional `--sim` for 5×50 ms Node simulation smoke checks; `Samples/` is local-only and gitignored).
 
 - [docs/architecture.md](docs/architecture.md) — pipeline architecture, decoders, and multi-view rendering overview.
+- [docs/SIM_ARCHITECTURE.md](docs/SIM_ARCHITECTURE.md) — 3-layer modular simulator architecture (`SimProgramIR`, `PlcSimEngine`, vendor adapters, and reusable UI panel).
 - [docs/LOGO_FORMAT.md](docs/LOGO_FORMAT.md) — clean-room container, JavaSer v5, `0x77 0x71` (`OA004`), and `.lsc`/`.lld`/`.lma`/`.lnp`/`.mnp` format specification.
 - [docs/LOGO_PROGRAMMING_GUIDE.md](docs/LOGO_PROGRAMMING_GUIDE.md) — LOGO! block opcodes, parameter decoding, `CLOCK` cams, UDFs, and `FBD`/`LAD`/`ST`/`IL`/`SFC` view mappings.
 

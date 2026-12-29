@@ -551,14 +551,24 @@
       };
       this.hardware = result.program.hardware;
       const rawNodes = Array.isArray(program.nodes) ? program.nodes : [];
-      const idMap = new Map();
+      const exactIdMap = new Map();
+      const sourceIdMap = new Map();
       for (let index = 0; index < rawNodes.length; index++) {
         const raw = rawNodes[index];
         if (!raw || typeof raw !== "object") continue;
         const rawId = raw.id !== undefined && raw.id !== null && raw.id !== "" ? String(raw.id) : "N" + String(index + 1).padStart(3, "0");
         const id = rawId;
-        idMap.set(rawId.toLowerCase(), id);
-        if (raw.sourceId !== undefined && raw.sourceId !== null) idMap.set(String(raw.sourceId).toLowerCase(), id);
+        exactIdMap.set(rawId.toLowerCase(), id);
+        if (raw.sourceId !== undefined && raw.sourceId !== null) {
+          const sourceKey = String(raw.sourceId).toLowerCase();
+          // A sourceId shared by multiple lowered nodes is ambiguous; mark it
+          // null so it can never hijack edges belonging to an exact node id.
+          if (sourceIdMap.has(sourceKey) && sourceIdMap.get(sourceKey) !== id) {
+            sourceIdMap.set(sourceKey, null);
+          } else if (!sourceIdMap.has(sourceKey)) {
+            sourceIdMap.set(sourceKey, id);
+          }
+        }
         const op = normalizeOpcode(raw.op !== undefined ? raw.op : (raw.opcode !== undefined ? raw.opcode : raw.kind));
         const params = raw.params && typeof raw.params === "object" ? cloneValue(raw.params) : {};
         result.blocks.push({
@@ -580,7 +590,11 @@
         if (value === undefined || value === null) return "";
         const raw = String(value).trim();
         if (!raw) return "";
-        return idMap.get(raw.toLowerCase()) || raw;
+        const key = raw.toLowerCase();
+        const exact = exactIdMap.get(key);
+        if (exact) return exact;
+        const bySource = sourceIdMap.get(key);
+        return bySource || raw;
       };
       const rawEdges = Array.isArray(program.edges) ? program.edges : [];
       for (let index = 0; index < rawEdges.length; index++) {

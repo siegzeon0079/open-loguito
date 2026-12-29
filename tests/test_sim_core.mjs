@@ -1891,3 +1891,55 @@ test("message interpolation formats seconds, counters and bargraphs", () => {
   snap = stepN(engine, 29);
   assert.equal(snap.lcd.lines[0], "T=1.5s C=1 BAR=##------ MISS=[BAR:C9]");
 });
+
+test("duplicate sourceIds never hijack multi-diagram edges", () => {
+  const makeDiagram = () => ({
+    kind: "fbd",
+    blocks: [
+      { id: "B001", opcode: "XOR" },
+      { id: "B002", opcode: "OR" },
+      { id: "B003", opcode: "CLOCK" },
+      { id: "B004", opcode: "TON", params: { time: "2.0s" } },
+      { id: "Q1", opcode: "Q" },
+    ],
+    connections: [
+      { source_block: "B003", target_block: "B002" },
+      { source_block: "B002", target_block: "B001" },
+      { source_block: "B001", target_block: "Q1" },
+      { source_block: "B002", target_block: "B004" },
+      { source_block: "B004", target_block: "B001" },
+    ],
+  });
+  const engine = loadLogoProgram({ diagrams: [makeDiagram(), makeDiagram()] });
+  for (const id of ["B001", "B002", "B004"]) {
+    assert.ok(!engine.entryBlocks.includes(id), `${id} must not be an unwired entry block`);
+    assert.ok(!engine.unsupportedBlocks.includes(id), `${id} must not be unsupported`);
+  }
+  // Diagram 2's edges stay wired to its own suffixed nodes too.
+  for (const id of ["B001_2", "B002_2", "B004_2"]) {
+    assert.ok(!engine.entryBlocks.includes(id), `${id} must not be an unwired entry block`);
+    assert.ok(!engine.unsupportedBlocks.includes(id), `${id} must not be unsupported`);
+  }
+  const wireTargets = new Set(engine.connections.map((c) => c.target_block));
+  for (const id of ["B001", "B002", "B004", "Q1", "B001_2", "B002_2", "B004_2", "Q1_2"]) {
+    assert.ok(wireTargets.has(id), `${id} must have an incoming edge`);
+  }
+
+  engine.setManualOverride("B003", true);
+  let snap = engine.step(50);
+  assert.equal(snap.blockOutputs.B002, true);
+  assert.equal(snap.blockOutputs.B001, true);
+  assert.equal(snap.digital.Q1, true);
+  assert.equal(snap.blockOutputs.B004, false);
+  assert.equal(snap.blockOutputs.B002_2, false);
+  assert.equal(snap.blockOutputs.B001_2, false);
+  assert.equal(snap.blockOutputs.Q1_2, false);
+
+  snap = engine.step(2100);
+  assert.equal(snap.blockOutputs.B004, true);
+  assert.equal(snap.blockOutputs.B001, false);
+  assert.equal(snap.digital.Q1, false);
+  assert.equal(snap.blockOutputs.B002_2, false);
+  assert.equal(snap.blockOutputs.B001_2, false);
+  assert.equal(snap.blockOutputs.Q1_2, false);
+});

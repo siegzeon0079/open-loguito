@@ -759,6 +759,13 @@
       document: document,
       window: window,
       lang: root.lang,
+      i18n: {
+        en: { simLcd: "LOGO! LCD Preview" },
+        es: { simLcd: "Vista LCD LOGO!" },
+      },
+      analogUnsupportedOps: new Set([
+        "PI", "ARAMP", "AFILT", "AVG", "MAX/MIN", "NAI", "NAQ", "F2I", "I2F",
+      ]),
       createEngine: () => {
         if (!window.OpenLoguitoSim || typeof window.OpenLoguitoSim.loadLogoProgram !== "function") {
           return null;

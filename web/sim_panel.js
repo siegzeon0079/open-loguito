@@ -21,9 +21,7 @@
 
   const SCAN_INTERVAL_MS = 50;
 
-  const ANALOG_UNSUPPORTED_OPS = new Set([
-    "PI", "ARAMP", "AFILT", "AVG", "MAX/MIN", "NAI", "NAQ", "F2I", "I2F"
-  ]);
+  const ANALOG_UNSUPPORTED_OPS = new Set();
 
   const DEFAULT_I18N = {
     en: {
@@ -41,7 +39,7 @@
       simAnalogs: "Analog Inputs",
       simOutputs: "Outputs",
       simOverrides: "Manual Overrides",
-      simLcd: "LOGO! LCD Preview",
+      simLcd: "LCD Preview",
       simEmpty: "No executable logic blocks in this archive.",
       simIdleLcd: "RUN · NO ACTIVE MSG"
     },
@@ -60,7 +58,7 @@
       simAnalogs: "Entradas Analógicas",
       simOutputs: "Salidas",
       simOverrides: "Forzado Manual",
-      simLcd: "Vista LCD LOGO!",
+      simLcd: "Vista LCD",
       simEmpty: "Sin bloques lógicos ejecutables en este archivo.",
       simIdleLcd: "RUN · SIN MENSAJE"
     }

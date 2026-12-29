@@ -896,4 +896,9 @@ test("sim_adapter_logo.js and sim_panel.js expose reusable layered APIs", () => 
   assert.equal(DEFAULT_I18N.es.simToggle, "Simular");
   assert.equal(DEFAULT_I18N.en.simPaused, "PAUSED");
   assert.match(DEFAULT_I18N.es.simRunning, /EN MARCHA/);
+
+  const panelSource = fs.readFileSync(path.resolve(__dirname, "../web/sim_panel.js"), "utf8");
+  for (const forbidden of ["LOGO!", "Siemens", ".lsc", ".lld", ".lma", "M25", "M28", "M29", "ARAMP", "AFILT"]) {
+    assert.ok(!panelSource.includes(forbidden), `sim_panel.js must not contain ${forbidden}`);
+  }
 });

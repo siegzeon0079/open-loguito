@@ -35,7 +35,7 @@
       simScans: "Scans",
       simTime: "Time",
       simInputs: "Digital Inputs",
-      simMarkers: "Markers / Backlight",
+      simMarkers: "Markers / Flags",
       simAnalogs: "Analog Inputs",
       simOutputs: "Outputs",
       simOverrides: "Manual Overrides",
@@ -54,7 +54,7 @@
       simScans: "Ciclos",
       simTime: "Tiempo",
       simInputs: "Entradas Digitales",
-      simMarkers: "Marcas / Luz LCD",
+      simMarkers: "Marcas / Banderas",
       simAnalogs: "Entradas Analógicas",
       simOutputs: "Salidas",
       simOverrides: "Forzado Manual",
@@ -67,6 +67,11 @@
   function isOutputEnergized(val) {
     if (typeof val === "number") return Number.isFinite(val) && val !== 0;
     return Boolean(val);
+  }
+
+  function asPanelNumber(val, fallback) {
+    const n = Number(val);
+    return Number.isFinite(n) ? n : fallback;
   }
 
   class SimPanel {
@@ -82,6 +87,9 @@
       this.analogUnsupportedOps = this.options.analogUnsupportedOps instanceof Set
         ? this.options.analogUnsupportedOps
         : ANALOG_UNSUPPORTED_OPS;
+      const scanInterval = Number(this.options.scanIntervalMs);
+      this.scanIntervalMs = Number.isFinite(scanInterval) && scanInterval > 0 ? scanInterval : SCAN_INTERVAL_MS;
+      this._analogReadouts = new Map();
 
       const doc = this.doc;
       this.elements = {
@@ -147,16 +155,16 @@
               this.stopTimer();
               return;
             }
-            const snap = this.engine.step(SCAN_INTERVAL_MS);
+            const snap = this.engine.step(this.scanIntervalMs);
             this.refresh(snap);
-          }, SCAN_INTERVAL_MS);
+          }, this.scanIntervalMs);
         });
       }
       if (el.btnSimStep) {
         el.btnSimStep.addEventListener("click", () => {
           if (!this.active || !this.engine || !Array.isArray(this.engine.blocks) || this.engine.blocks.length === 0) return;
           this.stopTimer();
-          const snap = this.engine.step(SCAN_INTERVAL_MS);
+          const snap = this.engine.step(this.scanIntervalMs);
           this.refresh(snap);
         });
       }
@@ -267,6 +275,7 @@
 
       const snap = simEngine.getSnapshot();
       const blockById = new Map(simEngine.blocks.map((b) => [b.id, b]));
+      this._analogReadouts = new Map();
 
       const makeGroup = (titleKey, id) => {
         const grp = doc.createElement("div");
@@ -333,23 +342,34 @@
       // 3. Analog inputs
       if (snap.analogInputs.length > 0) {
         const items = makeGroup("simAnalogs", "sim-group-analogs");
-        for (const addr of snap.analogInputs) {
+        const analogMeta = (snap.io && snap.io.analogMeta && typeof snap.io.analogMeta === "object")
+          ? snap.io.analogMeta
+          : {};
+        for (const rawAddr of snap.analogInputs) {
+          const addr = String(rawAddr);
+          const meta = analogMeta[addr] && typeof analogMeta[addr] === "object" ? analogMeta[addr] : {};
+          const min = Number.isFinite(Number(meta.min)) ? Number(meta.min) : 0;
+          const max = Number.isFinite(Number(meta.max)) ? Number(meta.max) : 1000;
+          const step = Number.isFinite(Number(meta.step)) && Number(meta.step) > 0 ? Number(meta.step) : 1;
+          const rawValue = snap.analog[addr] !== undefined ? snap.analog[addr] : 0;
+          const clamped = Math.min(max, Math.max(min, asPanelNumber(rawValue, min)));
           const wrap = doc.createElement("label");
           wrap.className = "sim-ai-item mono";
           const lbl = doc.createElement("span");
           lbl.textContent = addr;
           const slider = doc.createElement("input");
           slider.type = "range";
-          slider.min = "0";
-          slider.max = "1000";
-          slider.step = "1";
-          slider.value = String(snap.analog[addr] || 0);
+          slider.min = String(min);
+          slider.max = String(max);
+          slider.step = String(step);
+          slider.value = String(clamped);
           slider.className = "sim-ai-slider";
           slider.setAttribute("data-sim-ai", addr);
           const valSpan = doc.createElement("span");
           valSpan.className = "sim-ai-val mono num";
           valSpan.setAttribute("data-sim-ai-val", addr);
-          valSpan.textContent = String(snap.analog[addr] || 0);
+          valSpan.textContent = String(snap.analog[addr] !== undefined ? snap.analog[addr] : 0);
+          this._analogReadouts.set(addr, valSpan);
           slider.addEventListener("input", () => {
             if (!this.engine) return;
             const v = Number(slider.value) || 0;
@@ -537,7 +557,7 @@
           const addr = slider.getAttribute("data-sim-ai");
           const val = snap.analog && snap.analog[addr] !== undefined ? snap.analog[addr] : 0;
           if (this.doc.activeElement !== slider) slider.value = String(val);
-          const readout = simBodyEl.querySelector(`[data-sim-ai-val="${addr}"]`);
+          const readout = this._analogReadouts.get(addr);
           if (readout) readout.textContent = String(val);
         }
 

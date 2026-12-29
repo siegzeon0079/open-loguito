@@ -98,6 +98,7 @@ All tasks use the `L*` roadmap prefix.
 - [x] `L10.1c` Pure modular refactor splitting `web/sim_core.js` and Simulate UI into `web/sim_core.js`, `web/sim_adapter_logo.js`, and `web/sim_panel.js` per `docs/SIM_ARCHITECTURE.md` before sibling rollout
 - [x] `L10.4` Generic retriggerable off-delay/pre-warning timer primitive (`OFF_DELAY_PREWARN`) in vendor-agnostic `web/sim_core.js`, LOGO! `STAIR` adapter mapping + real `StairsSwitchParameter` warning timer decoding (`time`, `warn_at`, `warn_time`), and `MSG` SVG badge newline flattening/wrapping fix preserving `[BAR:...]` tokens
 - [x] `L10.5` Security, redaction, UTF-8/SVG hardening & bundle sync: UTF-16/UTF-32 DTD/entity XML defense, recursive secret-token redaction, surrogate/non-character filtering, CSV formula neutralization, shared cumulative ZIP decompression budget, StairsSwitch 0ms/nested sub-timer and SVG edge-case fixes, sandboxed iframe + dossier CSP + LCD restore, and rebuilt `open_zba.zip` parity tests
+- [x] `L10.6` Deterministic PLC core & cross-vendor `SimProgramIR` contract: last-write-wins coils + `SET_COIL`/`RESET_COIL`, implicit dependency scan order with memory-boundary cycle breaking, structured `sourcePin` outputs, symbolic/0-based/dot/colon tag registry, IEC dual-clock `CTUD`, pulse/timer/analog math fixes, retentive `MOVE`, cached `postScanHook`, configurable panel scan interval/analog metadata, and 36/36 Node regression tests
 
 ## Known Limitations / Backlog
 - Protected `0x77 0x71` (LOGO! 8.3/8.4/9.0+) archives remain metadata-only (`OA004`) by clean-room policy.

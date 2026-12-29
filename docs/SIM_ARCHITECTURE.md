@@ -62,24 +62,35 @@ This document defines the 3-layer modular simulator architecture designed for by
     analogInputs:   [...],
     analogOutputs:  [...],
     markers:        [...],
-    unsupported:    [...]
+    unsupported:    [...],
+    analogMeta: { [addr]: { min, max, step } } // optional UI slider hints
   },
+  divZeroValue: 0, // optional analog divide-by-zero result (vendor adapters may override)
   postScanHook(snapshot, state) // optional vendor callback
 }
 ```
 
 - `nodes`: Canonical execution nodes with explicit `id`, `kind`, `op`, normalized `params`, `inputs`, and optional `initialState`.
-- `edges`: Directed signal/power-flow connections (`from` -> `to` on `pin`, with `inverted` negation flag and optional `visualCut` marker for sheet-break rendering stubs).
-- `io`: Discovered I/O and diagnostic sets (`digitalInputs`, `digitalOutputs`, `analogInputs`, `analogOutputs`, `markers`, `unsupported`).
-- `postScanHook(snapshot, state)`: Optional hook invoked at the end of each scan cycle to compute vendor-specific derived state (for example, HMI message interpolation or 3D motion frame emission).
+- `edges`: Directed signal/power-flow connections (`from` -> `to` on `pin`, with optional `sourcePin` for structured FB outputs, `inverted` negation flag, and optional `visualCut` marker for sheet-break rendering stubs).
+- `io`: Discovered I/O and diagnostic sets. Every declared tag is accepted verbatim (symbolic, 0-based, dot, or colon forms); undeclared simple prefix-range addresses fall back to the built-in ranges. `analogMeta` optionally supplies slider `min` / `max` / `step` per analog address.
+- `divZeroValue`: Configurable analog divide-by-zero/non-finite fallback. The vendor-agnostic default is `0`; a vendor adapter may pass its own value.
+- `postScanHook(snapshot, state)`: Optional hook executed once per `loadIR()` / `reset()` / `step()` / `setInput()` state change. Its result is cached so read-only `getSnapshot()` UI calls never re-run vendor logic.
+
+#### Deterministic Scan Semantics
+
+- The scan order is a Kahn topological sort over explicit wires plus implicit dependencies from block-reference parameters (`on`, `off`, `v1`..`v4`, and `[Block]` tokens) and prior-rung coil writers feeding later contacts.
+- Cycles are broken preferentially at state/memory boundaries (latches, timers, counters, coils, and `Q`/`M` feedback), so combinational readers consume the previous scan state. This preserves one-scan marker edge pulses and seal-in latch behavior.
+- Standard `COIL`, `Q`, and `M` digital assignments use PLC last-write-wins semantics. `SET_COIL` and `RESET_COIL` are retentive and only write their address while their rung is energized.
+- Structured FB outputs are resolved through `edge.sourcePin`: `ET`/`ACC` return elapsed milliseconds, `TT` returns timer-running state, `CV` returns the counter value, and `QD` returns count-down-done; `Q`, `DN`, and `QU` return the block output.
+- `CTUD` supports both cross-vendor modes: distinct IEC `CU` and `CD` clock inputs with independent edge tracking, or a single-clock count input plus `DIR` pin / `dir` parameter for vendor counter behavior.
 
 #### Canonical IEC 61131-3 Primitives (`PlcSimEngine`)
 
-- **Logic & Ladder:** `POWER_RAIL`, `CONTACT`, `NC_CONTACT`, `COIL`, `AND`, `NAND`, `OR`, `NOR`, `XOR`, `NOT`, `R_TRIG`, `F_TRIG`
+- **Logic & Ladder:** `POWER_RAIL`, `CONTACT`, `NC_CONTACT`, `COIL`, `SET_COIL`, `RESET_COIL`, `AND`, `NAND`, `OR`, `NOR`, `XOR`, `NOT`, `R_TRIG`, `F_TRIG`
 - **Latches & Relays:** `RS`, `SR`, `TOGGLE`, `WIPING`
-- **Deterministic `dtMs` Timers:** `TON`, `TOF`, `TON_TOF`, `TONR`, `TP`, `ASYNC_PULSE`, `OFF_DELAY_PREWARN` (retriggerable off-delay with optional pre-warning blink window)
-- **Counters:** `CTU`, `CTD`, `CTUD`
-- **Analog & Math:** `ACMP`, `ATHR`, `AAMP`, `AMUX`, `AMATH`
+- **Deterministic `dtMs` Timers:** `TON`, `TOF`, `TON_TOF`, `TONR`, `TP`, `APULSE`, `SPULSE`, `PULSEGEN`, `OFF_DELAY_PREWARN` (retriggerable off-delay with optional pre-warning blink window)
+- **Counters:** `CTU`, `CTD`, `CTUD` (IEC dual-clock or vendor single-clock `DIR`)
+- **Analog & Math:** `ACMP`, `ATHR`, `AAMP`, `AMUX` (four fixed slots), `AMATH` (wired-slot substitution and scientific notation), `MOVE` (retentive enable)
 - **Fallback:** `UNSUPPORTED` nodes with manual-override support so downstream logic remains testable
 
 #### Public API
@@ -99,7 +110,7 @@ This document defines the 3-layer modular simulator architecture designed for by
 Each inspector ships a small vendor adapter that translates its parsed dossier JSON into `SimProgramIR` and optionally provides a `postScanHook`:
 
 - **`web/sim_adapter_logo.js` (`open-loguito`):**
-  - Translates `.lsc` / `.lld` / `.lma` diagrams into `SimProgramIR`, handling native KOP `POWER_RAIL` / `CONTACT` / `COIL` bindings, `is_cut` visual stubs, `C*` / `F*` cursor and TDE keys, `.lma` numeric `CTUD` pins (`"0"`, `"1"`, `"2"`), dynamic block-reference analog parameters, and `STAIR` mapping onto the generic `OFF_DELAY_PREWARN` timer (`time`, `warn_at`, `warn_time`).
+  - Translates `.lsc` / `.lld` / `.lma` diagrams into `SimProgramIR`, handling native KOP `POWER_RAIL` / `CONTACT` / `COIL` bindings, `is_cut` visual stubs, `C*` / `F*` cursor and TDE keys, `.lma` numeric `CTUD` pins (`"0"` → `R`, `"1"` → `CU`, `"2"` → `DIR`), dynamic block-reference analog parameters, the vendor `divZeroValue`, and `STAIR` mapping onto the generic `OFF_DELAY_PREWARN` timer (`time`, `warn_at`, `warn_time`).
   - Provides `postScanHook` for LOGO! Message Text (`[B002.Ta]` / block-reference) interpolation and `M25` / `M28` / `M29` LCD backlight state.
 - **Future Sibling Adapters:**
   - `web/sim_adapter_smc2.js` (`open-smc2`, with optional `postMessage` `sim_frame` hook to `smc2-3d-viewer`)
@@ -113,8 +124,8 @@ Each inspector ships a small vendor adapter that translates its parsed dossier J
 
 `web/sim_panel.js` encapsulates the reusable ISA-101.01 Simulate UI and timer lifecycle so `web/app.js` stays minimal:
 
-- Owns the collapsible Simulate bar (`Run` / `Pause`, `Step`, `Reset`, `scanCount`, `simTimeMs`).
-- Auto-generates digital input toggles, analog input sliders with numeric readouts, output LEDs, and Manual Override controls from `snapshot`.
+- Owns the collapsible Simulate bar (`Run` / `Pause`, `Step`, `Reset`, `scanCount`, `simTimeMs`) with a configurable `options.scanIntervalMs` (default `50`).
+- Auto-generates digital input toggles, analog input sliders with numeric readouts (`io.analogMeta` `min` / `max` / `step`, default `0..1000` step `1`), output LEDs, and Manual Override controls from `snapshot`.
 - Manages the `setInterval` scan loop and deterministic teardown on demo switch, archive load, or toggle-off.
 - Delegates diagram and custom-panel updates through two clean callbacks:
   - `onHighlightDiagram(snapshot)` — Energize/de-energize blocks, contacts, coils, and wires in the active FBD/LAD SVG.

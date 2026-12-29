@@ -234,6 +234,7 @@
         opcode === "TP" || opcode === "WIPE" || opcode === "APULSE" || opcode === "SPULSE" ||
         opcode === "PULSEGEN" || opcode === "OFF_DELAY_PREWARN") return "timer";
     if (opcode === "CTU" || opcode === "CTD" || opcode === "CTUD") return "counter";
+    if (opcode === "MOVE") return "move";
     if (opcode === "AMPLIFIER" || opcode === "ACMP" || opcode === "ATHR" || opcode === "AMUX" || opcode === "AMATH") return "analog";
     if (opcode === "AND" || opcode === "NAND" || opcode === "OR" || opcode === "NOR" || opcode === "XOR" ||
         opcode === "NOT" || opcode === "AND_EDGE" || opcode === "NAND_EDGE" || opcode === "RS" || opcode === "SR" ||
@@ -343,8 +344,13 @@
 
   function mapLmaPin(targetNode, rawPin) {
     const raw = normKey(rawPin);
-    if (/^\d+$/.test(raw) && targetNode && (targetNode.op === "CTUD" || targetNode.op === "CTU")) {
-      const pins = ["R", "CU", "CD"];
+    if (/^\d+$/.test(raw) && targetNode && targetNode.op === "CTUD") {
+      const pins = ["R", "CU", "DIR"];
+      const idx = Number(raw);
+      if (idx < pins.length) return pins[idx];
+    }
+    if (/^\d+$/.test(raw) && targetNode && targetNode.op === "CTU") {
+      const pins = ["R", "CU"];
       const idx = Number(raw);
       if (idx < pins.length) return pins[idx];
     }
@@ -508,6 +514,7 @@
       name: "",
       kind: "program",
       hardware: "",
+      divZeroValue: 9999,
       postScanHook: logoPostScanHook
     };
     if (!parsedProject || typeof parsedProject !== "object") return result;
@@ -557,6 +564,12 @@
         const params = raw.params && typeof raw.params === "object" ? cloneValue(raw.params) : {};
         mergeMetaParams(params, meta, rawId.toUpperCase());
         let opcode = normalizeOpcode(raw.opcode !== undefined ? raw.opcode : raw.type);
+        if (opcode === "CTUD") {
+          const mode = getParam({ params }, ["mode"], null);
+          if (mode !== null && mode !== undefined && (params.dir === undefined || params.dir === null)) {
+            params.dir = mode;
+          }
+        }
         if (opcode === "OFF_DELAY_PREWARN") {
           const setAlias = (canonical, names) => {
             const value = getParam({ params }, names, undefined);

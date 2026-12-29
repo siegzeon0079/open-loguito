@@ -105,12 +105,14 @@ test("logic gates support inverted pins and unconnected input defaults", () => {
     { id: "A", opcode: "AND" },
     { id: "N", opcode: "NAND" },
     { id: "O", opcode: "OR" },
+    { id: "NOR_DEF", opcode: "NOR" },
     { id: "X", opcode: "XOR" },
     { id: "NAND_NEG", opcode: "NAND" },
   ], [
     wire("I1", "A", "0"),
     wire("I1", "N", "0"),
     wire("I1", "O", "0"),
+    wire("I2", "NOR_DEF", "0"),
     wire("I1", "X", "0"),
     wire("I1", "NAND_NEG", "0", { negate: true }),
   ]);
@@ -119,6 +121,7 @@ test("logic gates support inverted pins and unconnected input defaults", () => {
   assert.equal(snap.blockOutputs.A, true);
   assert.equal(snap.blockOutputs.N, false);
   assert.equal(snap.blockOutputs.O, true);
+  assert.equal(snap.blockOutputs.NOR_DEF, true);
   assert.equal(snap.blockOutputs.X, true);
   assert.equal(snap.blockOutputs.NAND_NEG, true);
 });
@@ -519,11 +522,16 @@ test("loadLogoProgram loads built-in demos cleanly and deterministically", () =>
 
   const kop = loadLogoProgram(JSON.parse(fs.readFileSync(path.join(demoDir, "motor_starter_kop.json"), "utf8")));
   assert.deepEqual(kop.inputs, ["I1", "I2", "I3"]);
+  assert.deepEqual(kop.outputs, ["Q1", "Q2", "Q3"]);
   assert.ok(kop.scanOrder.includes("M1"));
   const kop1 = kop.step(50);
+  assert.equal(kop1.digital.Q1, false);
+  kop.setInput("I1", true);
   const kop2 = kop.step(50);
   assert.equal(kop2.scanCount, 2);
   assert.equal(typeof kop1.blockOutputs.I1, "boolean");
+  assert.equal(kop2.blockOutputs.I1, true);
+  assert.equal(kop2.digital.Q1, true);
 
   const network = loadLogoProgram(JSON.parse(fs.readFileSync(path.join(demoDir, "plant_network_project.json"), "utf8")));
   assert.deepEqual(network.unsupportedBlocks.sort(), ["B001", "B003"]);
@@ -563,4 +571,134 @@ test("analog and digital I/O discovery works from explicit blocks", () => {
   const snap = engine.step();
   assert.equal(snap.digital.Q1, true);
   assert.equal(snap.analog.AQ1, 321);
+});
+
+test("visual cut connectors (is_cut: true) preserve logical signal flow and wireStates", () => {
+  const engine = makeEngine([
+    { id: "I1", opcode: "I" },
+    { id: "B001", opcode: "AND" },
+    { id: "Q1", opcode: "Q" },
+  ], [
+    wire("I1", "B001", "1", { is_cut: true }),
+    wire("B001", "Q1", "1", { is_cut: false }),
+  ]);
+  engine.setInput("I1", true);
+  const snap = engine.step(50);
+  assert.equal(snap.blockOutputs.B001, true);
+  assert.equal(snap.digital.Q1, true);
+  assert.equal(snap.wireStates.length, 2);
+  assert.equal(snap.wireStates[0].is_cut, true);
+  assert.equal(snap.wireStates[0].sourceEnergized, true);
+  assert.equal(snap.wireStates[0].energized, true);
+});
+
+test("native KOP (.lld) POWER_RAIL, CONTACT, NC_CONTACT, COIL and self-holding latch", () => {
+  const engine = makeEngine([
+    { id: "B000", opcode: "POWER_RAIL", name: "L+" },
+    { id: "B001", opcode: "CONTACT", name: "I1" },
+    { id: "B002", opcode: "CONTACT", name: "Q1" },
+    { id: "B003", opcode: "NC_CONTACT", name: "I2" },
+    { id: "Q1", opcode: "COIL", name: "Q1" },
+  ], [
+    wire("B000", "B001"),
+    wire("B000", "B002"),
+    wire("B001", "B003"),
+    wire("B002", "B003"),
+    wire("B003", "Q1"),
+  ]);
+  assert.deepEqual(engine.digitalInputs, ["I1", "I2"]);
+  assert.deepEqual(engine.digitalOutputs, ["Q1"]);
+
+  // Idle: I1=0, I2=0 -> Q1=0
+  let snap = engine.step(50);
+  assert.equal(snap.blockOutputs.B000, true);
+  assert.equal(snap.digital.Q1, false);
+
+  // Momentary start I1=1 -> latches Q1=1
+  engine.setInput("I1", true);
+  snap = engine.step(50);
+  assert.equal(snap.digital.Q1, true);
+
+  // Release I1=0 -> Q1 holds via B002 contact
+  engine.setInput("I1", false);
+  snap = engine.step(50);
+  assert.equal(snap.blockOutputs.B002, true);
+  assert.equal(snap.digital.Q1, true);
+
+  // Stop I2=1 -> NC contact B003 opens and drops Q1=0
+  engine.setInput("I2", true);
+  snap = engine.step(50);
+  assert.equal(snap.blockOutputs.B003, false);
+  assert.equal(snap.digital.Q1, false);
+});
+
+test("cursor keys (C*) and TDE function keys (F*) discover as digital inputs and drive logic", () => {
+  const engine = makeEngine([
+    { id: "B001", opcode: "CKEY", name: "C1" },
+    { id: "B002", opcode: "TD_KEY", name: "F2" },
+    { id: "B003", opcode: "OR" },
+    { id: "Q1", opcode: "Q" },
+  ], [
+    wire("B001", "B003", "1"),
+    wire("B002", "B003", "2"),
+    wire("B003", "Q1", "1"),
+  ]);
+  assert.deepEqual(engine.digitalInputs, ["C1", "F2"]);
+  assert.equal(engine.step(50).digital.Q1, false);
+
+  engine.setInput("C1", true);
+  assert.equal(engine.step(50).digital.Q1, true);
+  engine.setInput("C1", false);
+  assert.equal(engine.step(50).digital.Q1, false);
+
+  engine.setInput("F2", true);
+  assert.equal(engine.step(50).digital.Q1, true);
+});
+
+test("CTUD equal on===off threshold, on<off window mode, LMA numeric pins, and bare block-ref AMATH", () => {
+  // Equal on===off (e.g. on: 2, off: 2) must stay true across scans while count >= 2
+  // LMA numeric pins on CTUD: 0 -> R, 1 -> CU, 2 -> CD
+  const engine = makeEngine([
+    { id: "CT_EQ", opcode: "CTUD", params: { on: 2, off: 2, start: 0 } },
+    { id: "CT_WIN", opcode: "CTUD", params: { on: 0, off: 2, start: 0 } },
+    { id: "AMP1", opcode: "AMPLIFIER", params: { gain: 2, offset: 5 } },
+    { id: "M_REF", opcode: "AMATH", params: { v1: "AMP1", v2: 10, v3: 0, v4: 0, formula: "AMP1+10+0+0" } },
+    { id: "M_WIRE", opcode: "AMATH", params: { v1: 0, v2: 0, v3: 0, v4: 0, formula: "0-0+0+0" } },
+  ], [
+    wire("I2", "CT_EQ", "0"), // R
+    wire("I1", "CT_EQ", "1"), // CU
+    wire("I1", "CT_WIN", "Cnt"),
+    wire("AI1", "AMP1", "Ax"),
+    wire("AMP1", "M_REF", ""),
+    wire("AI1", "M_WIRE", ""),
+    wire("AI2", "M_WIRE", ""),
+  ]);
+
+  engine.setInput("AI1", 20);
+  engine.setInput("AI2", 7);
+  let snap = engine.step(50);
+  assert.equal(snap.blockOutputs.AMP1, 45);
+  assert.equal(snap.blockOutputs.M_REF, 55);
+  assert.equal(snap.blockOutputs.M_WIRE, 13);
+  assert.equal(snap.blockOutputs.CT_WIN, true); // count=0 in [0, 2)
+
+  // Pulse I1 twice -> count=2
+  for (let i = 0; i < 2; i++) {
+    engine.setInput("I1", true);
+    engine.step(50);
+    engine.setInput("I1", false);
+    snap = engine.step(50);
+  }
+  assert.equal(snap.blockStates.CT_EQ.count, 2);
+  assert.equal(snap.blockOutputs.CT_EQ, true);
+  // Step again without changing inputs: CT_EQ must remain true (not self-clear!)
+  snap = engine.step(50);
+  assert.equal(snap.blockOutputs.CT_EQ, true);
+  assert.equal(snap.blockOutputs.CT_WIN, false); // count=2 >= off(2)
+
+  // LMA pin 0 resets CT_EQ
+  engine.setInput("I2", true);
+  snap = engine.step(50);
+  assert.equal(snap.blockStates.CT_EQ.count, 0);
+  assert.equal(snap.blockOutputs.CT_EQ, false);
 });

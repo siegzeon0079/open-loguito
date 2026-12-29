@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-29
+
 ### Documentation
 - **Doc & Screenshot Parity (`L9.9`):** Added `1280×800` ISA-101 Web UI demo screenshots (`docs/assets/isa101_web_ui.png`, `isa101_lcd_preview.png`, `isa101_hardware_dark.png`) and synced bilingual README embeds and `docs/architecture.md` links.
 

@@ -1816,20 +1816,37 @@ test("open connectors and unnamed keys never fake physical outputs", () => {
     }],
   });
   const xNode = ir.nodes.find((n) => n.id === "X1");
-  assert.equal(xNode.op, "X");
-  assert.equal(xNode.kind, "unsupported");
+  assert.equal(xNode.op, "SINK");
+  assert.equal(xNode.kind, "sink");
   assert.deepEqual(ir.io.digitalOutputs, ["Q1"]);
-  assert.ok(ir.io.unsupported.includes("X1"));
+  assert.ok(!ir.io.unsupported.includes("X1"));
   assert.ok(ir.io.unsupported.includes("B007"));
 
   const engine = loadLogoProgram({ diagrams: [{ blocks: ir.nodes.map((n) => ({ id: n.id, opcode: n.op, params: n.params, name: n.name })), connections: ir.edges.map((e) => ({ source_block: e.from, target_block: e.to, target_pin: e.pin })) }] });
   assert.deepEqual(engine.outputs, ["Q1"]);
-  assert.ok(engine.unsupportedBlocks.includes("X1"));
+  assert.ok(!engine.unsupportedBlocks.includes("X1"));
+  assert.ok(!engine.entryBlocks.includes("X1"));
   assert.ok(engine.unsupportedBlocks.includes("B007"));
   engine.setInput("I1", true);
   assert.equal(engine.step(50).digital.Q1, true);
   engine.setManualOverride("B007", true);
   assert.equal(engine.step(50).blockOutputs.B007, true);
+
+  // A sink named Q1 terminates the wire without ever writing physical Q1.
+  const sinkEngine = makeEngine(
+    [
+      { id: "I1", opcode: "I" },
+      { id: "X1", opcode: "X", name: "Q1" },
+    ],
+    [wire("I1", "X1")],
+  );
+  assert.deepEqual(sinkEngine.outputs, []);
+  assert.ok(!sinkEngine.unsupportedBlocks.includes("X1"));
+  assert.ok(!sinkEngine.entryBlocks.includes("X1"));
+  sinkEngine.setInput("I1", true);
+  const sinkSnap = sinkEngine.step(50);
+  assert.equal(sinkSnap.blockOutputs.X1, true);
+  assert.equal(sinkSnap.digital.Q1, false);
 });
 
 test("embedded udf definition sub-diagrams are skipped in multi-diagram projects", () => {
@@ -1868,6 +1885,20 @@ test("rtfToLines preserves escapes, blank lines and alignment spaces", () => {
   assert.deepEqual(rtfToLines("{\\rtf1 A\\par\\tab B\\par}"), ["A", "\tB"]);
   assert.deepEqual(rtfToLines("PLAIN\n\n  indented\n"), ["PLAIN", "", "  indented"]);
   assert.deepEqual(rtfToLines(""), []);
+});
+
+test("rtfToLines and message fallback decode LCD arrow glyph bytes", () => {
+  assert.deepEqual(rtfToLines("F1:Shutters\u0080"), ["F1:Shutters\u2191"]);
+  assert.deepEqual(
+    rtfToLines("{\\rtf1 A\\'80 B\\'81 C\\'82 D\\'83}"),
+    ["A\u2191 B\u2193 C\u2190 D\u2192"],
+  );
+  const engine = makeEngine(
+    [{ id: "B1", opcode: "MSG", params: { plain_text: "F1:Shutters\u0080 F2:\u0081 F3:\u0082 F4:\u0083" } }],
+    [],
+  );
+  const snap = engine.step(50);
+  assert.deepEqual(snap.lcd.messages[0].lines, ["F1:Shutters\u2191 F2:\u2193 F3:\u2190 F4:\u2192"]);
 });
 
 test("message interpolation formats seconds, counters and bargraphs", () => {

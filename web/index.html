@@ -61,6 +61,10 @@
         <button type="button" id="btn-sim-run" class="btn-sim btn-sim-primary">Run</button>
         <button type="button" id="btn-sim-step" class="btn-sim" title="Step 1 scan (50 ms)">Step</button>
         <button type="button" id="btn-sim-reset" class="btn-sim">Reset</button>
+        <label id="sim-diagram-picker" class="sim-diagram-picker" hidden>
+          <span id="lbl-sim-diagram">Diagram</span>
+          <select id="sim-diagram-select" class="sim-diagram-select" aria-label="Diagram"></select>
+        </label>
       </div>
       <div class="sim-telemetry">
         <span class="sim-metric"><span id="lbl-sim-scans">Scans</span> <strong id="sim-scan-count" class="mono num">0</strong></span>

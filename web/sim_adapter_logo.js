@@ -121,7 +121,8 @@
     "TRUE": "HI",
     "FALSE": "LO",
     "UDF_IN": "I",
-    "UDF_OUT": "Q"
+    "UDF_OUT": "Q",
+    "X": "SINK"
   };
 
   function normalizeOpcode(raw) {
@@ -145,6 +146,17 @@
     if (typeof value === "boolean") return value ? "1" : "0";
     if (value === null || value === undefined) return "0";
     return String(value);
+  }
+
+  const LCD_ARROW_GLYPHS = {
+    "\u0080": "\u2191",
+    "\u0081": "\u2193",
+    "\u0082": "\u2190",
+    "\u0083": "\u2192"
+  };
+
+  function decodeLcdGlyphs(text) {
+    return String(text).replace(/[\u0080-\u0083]/g, (ch) => LCD_ARROW_GLYPHS[ch] || ch);
   }
 
   // Private-use placeholders keep escaped \, { and } safe while RTF control
@@ -178,7 +190,7 @@
     // per line and a trailing empty line artifact are removed.
     const lines = text.replace(/\r/g, "").split("\n").map((s) => s.replace(/\s+$/, ""));
     while (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
-    return lines;
+    return lines.map((line) => decodeLcdGlyphs(line));
   }
 
   function isValidLogoAddress(parsed) {
@@ -252,6 +264,7 @@
         opcode === "PULSEGEN" || opcode === "OFF_DELAY_PREWARN") return "timer";
     if (opcode === "CTU" || opcode === "CTD" || opcode === "CTUD") return "counter";
     if (opcode === "MOVE") return "move";
+    if (opcode === "SINK") return "sink";
     if (opcode === "AMPLIFIER" || opcode === "ACMP" || opcode === "ATHR" || opcode === "AMUX" || opcode === "AMATH") return "analog";
     if (opcode === "AND" || opcode === "NAND" || opcode === "OR" || opcode === "NOR" || opcode === "XOR" ||
         opcode === "NOT" || opcode === "AND_EDGE" || opcode === "NAND_EDGE" || opcode === "RS" || opcode === "SR" ||
@@ -426,7 +439,9 @@
   function messageRawLines(block) {
     const lines = getParam(block, ["lines"], null);
     if (Array.isArray(lines)) {
-      const cleaned = lines.map((line) => String(line === null || line === undefined ? "" : line)).filter((line) => line !== "");
+      const cleaned = lines
+        .map((line) => decodeLcdGlyphs(line === null || line === undefined ? "" : String(line)))
+        .filter((line) => line !== "");
       if (cleaned.length > 0) return cleaned;
     }
     const plain = getParam(block, ["plain_text", "plainText", "text"], "");

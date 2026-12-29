@@ -597,6 +597,62 @@ _SIM_CHECK_SCRIPT = """
     }
   }
 
+  async function checkExports(label) {
+    const expSel = document.getElementById("export-select");
+    if (!expSel) {
+      errors.push(`${label}: missing #export-select`);
+      return;
+    }
+    const opts = Array.from(expSel.options).map((o) => o.value);
+    for (const kind of ["html", "json", "csv", "st"]) {
+      if (!opts.includes(kind)) errors.push(`${label}: export-select missing option ${kind}`);
+    }
+    if (expSel.disabled) errors.push(`${label}: export-select unexpectedly disabled`);
+    const proto = window.HTMLAnchorElement && window.HTMLAnchorElement.prototype;
+    const origClick = proto && proto.click;
+    if (!proto || typeof origClick !== "function") {
+      errors.push(`${label}: cannot intercept anchor downloads`);
+      return;
+    }
+    const captured = [];
+    proto.click = function () {
+      captured.push({ href: this.href || "", download: this.download || "" });
+    };
+    try {
+      for (const kind of ["html", "csv"]) {
+        const before = captured.length;
+        expSel.value = kind;
+        expSel.dispatchEvent(new Event("change", { bubbles: true }));
+        await wait(30);
+        const added = captured.slice(before);
+        if (added.length === 0) {
+          errors.push(`${label}: export ${kind} did not trigger a download`);
+          continue;
+        }
+        const item = added[added.length - 1];
+        if (!item.href || !item.download) {
+          errors.push(`${label}: export ${kind} missing href/download`);
+          continue;
+        }
+        try {
+          const resp = await fetch(item.href, { cache: "no-store" });
+          const text = await resp.text();
+          if (!resp.ok || !text.trim()) {
+            errors.push(`${label}: export ${kind} produced empty/invalid content`);
+          } else if (kind === "html" && !text.toLowerCase().includes("<!doctype html>")) {
+            errors.push(`${label}: export html missing doctype`);
+          } else if (kind === "csv" && !text.includes(",")) {
+            errors.push(`${label}: export csv missing delimiter`);
+          }
+        } catch (e) {
+          errors.push(`${label}: export ${kind} fetch failed: ${e}`);
+        }
+      }
+    } finally {
+      proto.click = origClick;
+    }
+  }
+
   // Ensure Light + EN + Classic baseline
   if (document.documentElement.getAttribute("data-theme") !== "light") {
     document.getElementById("btn-theme").click();
@@ -658,6 +714,10 @@ _SIM_CHECK_SCRIPT = """
   btnSim.click();
   await wait(60);
   if (simPanel.hidden) errors.push("motor_starter_kop: sim-panel did not open");
+  const motorPicker = document.getElementById("sim-diagram-picker");
+  if (!motorPicker || motorPicker.hidden !== true) {
+    errors.push("motor_starter_kop: single-diagram #sim-diagram-picker must stay hidden");
+  }
   checkOverflow("motor_starter_kop sim open");
 
   const i1Btn = document.querySelector('[data-sim-input="I1"]');
@@ -695,6 +755,37 @@ _SIM_CHECK_SCRIPT = """
     if (!q1Blk || !q1Blk.classList.contains("sim-blk-on")) {
       errors.push("motor_starter_kop: expected Q1 FBD block highlighted (.sim-blk-on) while latched");
     }
+
+    // Live mode toggles during Simulate must preserve latched state and continue running
+    btnRun.click();
+    await wait(80);
+    const liveToggles = [
+      ["btn-layout-compact", "Compact"],
+      ["btn-layout-classic", "Classic"],
+      ["btn-theme", "Dark"],
+      ["btn-theme", "Light"],
+      ["btn-lang-es", "ES"],
+      ["btn-lang-en", "EN"],
+    ];
+    for (const [btnId, label] of liveToggles) {
+      const toggleBtn = document.getElementById(btnId);
+      if (!toggleBtn) {
+        errors.push(`motor_starter_kop: missing ${btnId} for live ${label} toggle`);
+        continue;
+      }
+      toggleBtn.click();
+      await wait(80);
+      if (simPanel.hidden || btnSim.getAttribute("aria-pressed") !== "true") {
+        errors.push(`motor_starter_kop: Simulate closed during live ${label} toggle`);
+      }
+      if (!q1Pill.classList.contains("on") || !(q1Pill.textContent || "").includes("Q1: 1")) {
+        errors.push(`motor_starter_kop: Q1 state lost during live ${label} toggle (${q1Pill.textContent})`);
+      }
+      checkOverflow(`motor_starter_kop live ${label}`);
+    }
+    btnRun.click();
+    await wait(30);
+
     // Stop (I2 ON) -> Step: Q1 & Q2 drop OFF
     i2Btn.click();
     btnStep.click();
@@ -742,10 +833,22 @@ _SIM_CHECK_SCRIPT = """
   if (scanEl.textContent !== "0") {
     errors.push(`pump_control_fbd: leaked timer after demo switch (scan=${scanEl.textContent})`);
   }
+  await checkExports("pump_control_fbd");
+
+  const pumpHmiScreen = idoc.querySelector(".hmi-screen");
+  const pumpHmiScreenBeforeValue = pumpHmiScreen ? pumpHmiScreen.value : null;
+  const pumpHmiScreenBeforeText = pumpHmiScreen ? (pumpHmiScreen.textContent || "") : null;
+  if (!pumpHmiScreen) {
+    errors.push("pump_control_fbd: missing .hmi-screen before activating Simulate");
+  }
 
   // Toggle Simulate ON on pump_control_fbd
   btnSim.click();
   await wait(60);
+  const pumpPicker = document.getElementById("sim-diagram-picker");
+  if (!pumpPicker || pumpPicker.hidden !== true) {
+    errors.push("pump_control_fbd: single-diagram #sim-diagram-picker must stay hidden");
+  }
   checkOverflow("pump_control_fbd sim Light");
 
   const b001Ovr = document.querySelector('button[data-sim-override="B001"]');
@@ -851,6 +954,12 @@ _SIM_CHECK_SCRIPT = """
     await wait(40);
     if (!simPanel.hidden || idoc.querySelector(".sim-blk-on") || idoc.querySelector(".sim-wire-on")) {
       errors.push("pump_control_fbd: turning Simulate OFF did not strip SVG highlights");
+    }
+    const pumpHmiScreenAfter = idoc.querySelector(".hmi-screen");
+    if (!pumpHmiScreenAfter ||
+        pumpHmiScreenAfter.value !== pumpHmiScreenBeforeValue ||
+        (pumpHmiScreenAfter.textContent || "") !== pumpHmiScreenBeforeText) {
+      errors.push("pump_control_fbd: .hmi-screen did not restore pre-sim content after Simulate teardown");
     }
   }
 

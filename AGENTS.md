@@ -15,6 +15,12 @@ Guidance for coding agents working on `open-loguito`.
 - Never commit real corpus files, `Samples/`, or sample filenames in code, tests, docs, or commit messages.
 - Use English-only ASCII identifiers in synthetic demos and tests.
 - Never modify `docs/design_guidelines.md`; it is locked byte-for-byte to sibling `open-awl`.
+- Never commit hardcoded local filesystem paths or AI model names in code, docs, changelogs, or commit messages.
+
+## Simulator & Bundle Rules
+
+- `web/sim_core.js` and `web/sim_panel.js` are shared byte-for-byte with sibling inspectors per `docs/SIM_ARCHITECTURE.md`: NEVER add vendor-specific logic (`LOGO!`, `Siemens`, `9999`) to `sim_core.js` or `sim_panel.js`, and NEVER add DOM/`window` references to `sim_core.js`. Keep all LOGO!-specific logic in `web/sim_adapter_logo.js`.
+- Whenever any file under `src/open_zba/` changes, run `.venv/bin/python3 scripts/build_demos.py` so `web/demos/open_zba.zip` stays byte-for-byte identical (enforced by `tests/test_pyodide_pkg.py`).
 
 ## Git Workflow
 
@@ -28,9 +34,12 @@ Run these exact commands before finishing changes:
 ```bash
 .venv/bin/ruff check .
 .venv/bin/pytest -q
+node --test tests/test_sim_core.mjs
 .venv/bin/python3 scripts/visual_verify.py
 .venv/bin/python3 scripts/smoke_test.py
 ```
+
+- Local sample-corpus verification also supports `.venv/bin/python3 scripts/test_samples.py --sim`.
 
 ## Docs & Versioning
 
@@ -40,4 +49,6 @@ Run these exact commands before finishing changes:
   - `README.es.md`
   - `CHANGELOG.md`
   - `docs/architecture.md`
+  - `docs/SIM_ARCHITECTURE.md`
   - `docs/TODO.md`
+  - `web/index.html` (`?v=<version>` cache-busters)

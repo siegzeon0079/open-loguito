@@ -81,6 +81,14 @@ def main(argv: list[str] | None = None) -> int:
             f"missing ?v={__version__}",
         )
 
+        if not args.live:
+            st_sim, sim_body = _fetch_status(f"{base_url}/sim_core.js")
+            check(
+                "GET sim_core.js",
+                st_sim == 200 and b"PlcSimEngine" in sim_body and b"loadLogoProgram" in sim_body,
+                f"status={st_sim}",
+            )
+
         st, body = _fetch_status(f"{base_url}/demos/manifest.json")
         check("GET demos/manifest.json", st == 200, f"status={st}")
         manifest = json.loads(body.decode("utf-8"))

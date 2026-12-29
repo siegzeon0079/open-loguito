@@ -332,6 +332,234 @@ _CHECK_SCRIPT = """
 })()
 """
 
+_SIM_CHECK_SCRIPT = """
+(async () => {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const errors = [];
+
+  async function selectDemo(demoId) {
+    const demoSel = document.getElementById("demo-select");
+    demoSel.value = demoId;
+    demoSel.dispatchEvent(new Event("change", { bubbles: true }));
+    const iframe = document.getElementById("viewer");
+    await wait(120);
+    for (let i = 0; i < 40; i++) {
+      try {
+        if (iframe && iframe.contentDocument && iframe.contentDocument.readyState === "complete" &&
+            iframe.contentDocument.body && iframe.contentDocument.body.children.length > 0) {
+          break;
+        }
+      } catch (_) {}
+      await wait(50);
+    }
+    await wait(80);
+    return iframe.contentDocument;
+  }
+
+  function checkOverflow(label) {
+    const docEl = document.documentElement;
+    if (docEl.scrollWidth > docEl.clientWidth + 1) {
+      errors.push(`${label} outer overflow: ${docEl.scrollWidth} > ${docEl.clientWidth}`);
+    }
+    const idoc = document.getElementById("viewer")?.contentDocument;
+    if (idoc && idoc.documentElement && idoc.documentElement.scrollWidth > idoc.documentElement.clientWidth + 1) {
+      errors.push(`${label} inner overflow: ${idoc.documentElement.scrollWidth} > ${idoc.documentElement.clientWidth}`);
+    }
+  }
+
+  // Ensure Light + EN + Classic baseline
+  if (document.documentElement.getAttribute("data-theme") !== "light") {
+    document.getElementById("btn-theme").click();
+  }
+  if (document.documentElement.lang !== "en") {
+    document.getElementById("btn-lang-en").click();
+  }
+  if (document.documentElement.getAttribute("data-layout") !== "classic") {
+    document.getElementById("btn-layout-classic").click();
+  }
+  await wait(80);
+
+  const btnSim = document.getElementById("btn-sim-toggle");
+  const simPanel = document.getElementById("sim-panel");
+  const btnRun = document.getElementById("btn-sim-run");
+  const btnStep = document.getElementById("btn-sim-step");
+  const btnReset = document.getElementById("btn-sim-reset");
+  const scanEl = document.getElementById("sim-scan-count");
+  const timeEl = document.getElementById("sim-time-ms");
+
+  if (!btnSim || !simPanel || !btnRun || !btnStep || !btnReset) {
+    return { ok: false, errors: ["Simulate controls missing from index.html"] };
+  }
+
+  // 1. motor_starter_kop: toggle Simulate ON, toggle I1, step/run, verify Q1 & diagram highlight
+  let idoc = await selectDemo("motor_starter_kop");
+  btnSim.click();
+  await wait(60);
+  if (simPanel.hidden) errors.push("motor_starter_kop: sim-panel did not open");
+  checkOverflow("motor_starter_kop sim open");
+
+  const i1Btn = document.querySelector('[data-sim-input="I1"]');
+  const q1Pill = document.querySelector('[data-sim-output="Q1"]');
+  if (!i1Btn || !q1Pill) {
+    errors.push("motor_starter_kop: missing auto-generated I1 input or Q1 output");
+  } else {
+    if (!q1Pill.textContent.includes("Q1: 0")) {
+      errors.push(`motor_starter_kop: expected initial Q1: 0, got '${q1Pill.textContent}'`);
+    }
+    i1Btn.click();
+    btnStep.click();
+    await wait(40);
+    if (scanEl.textContent !== "1" || timeEl.textContent !== "50 ms") {
+      errors.push(`motor_starter_kop: step expected 1 / 50 ms, got ${scanEl.textContent} / ${timeEl.textContent}`);
+    }
+    if (!q1Pill.classList.contains("on") || !q1Pill.textContent.includes("Q1: 1")) {
+      errors.push(`motor_starter_kop: expected Q1: 1 on after I1+Step, got '${q1Pill.textContent}'`);
+    }
+    const altBtn = idoc.querySelector('[data-toggle-view="alt"]');
+    if (altBtn) altBtn.click();
+    const i1Blk = idoc.querySelector('[data-sim-block="I1"]');
+    if (!i1Blk || !i1Blk.classList.contains("sim-blk-on")) {
+      errors.push("motor_starter_kop: expected I1 FBD block highlighted (.sim-blk-on)");
+    }
+
+    // Run continuous 50 ms scans, then pause
+    btnRun.click();
+    await wait(180);
+    btnRun.click();
+    const scansAfterRun = Number(scanEl.textContent);
+    if (!(scansAfterRun >= 3)) {
+      errors.push(`motor_starter_kop: expected >=3 scans after Run, got ${scansAfterRun}`);
+    }
+
+    // Reset clears scanCount, I1, Q1, and SVG highlight
+    btnReset.click();
+    await wait(30);
+    if (scanEl.textContent !== "0" || q1Pill.classList.contains("on") || i1Blk.classList.contains("sim-blk-on")) {
+      errors.push("motor_starter_kop: Reset failed to clear scanCount/Q1/highlight");
+    }
+
+    // Leave running and switch demos to verify zero leaked timers
+    btnRun.click();
+    await wait(70);
+  }
+
+  // 2. pump_control_fbd: switching demo must cleanly stop & close previous simulation
+  idoc = await selectDemo("pump_control_fbd");
+  if (!simPanel.hidden || btnSim.getAttribute("aria-pressed") !== "false") {
+    errors.push("pump_control_fbd: switching demo did not close/reset Simulate panel");
+  }
+  await wait(120);
+  if (scanEl.textContent !== "0") {
+    errors.push(`pump_control_fbd: leaked timer after demo switch (scan=${scanEl.textContent})`);
+  }
+
+  // Toggle Simulate ON on pump_control_fbd
+  btnSim.click();
+  await wait(60);
+  checkOverflow("pump_control_fbd sim Light");
+
+  const b001Ovr = document.querySelector('button[data-sim-override="B001"]');
+  const b003Ovr = document.querySelector('button[data-sim-override="B003"]');
+  const b004Num = document.querySelector('input[data-sim-override-num="B004"]');
+  const m25Btn = document.querySelector('[data-sim-input="M25"]');
+  const m28Btn = document.querySelector('[data-sim-input="M28"]');
+  const simLcd = document.getElementById("sim-lcd-screen");
+  const simBl = document.getElementById("sim-lcd-backlight");
+
+  if (!b001Ovr || !b003Ovr || !b004Num || !m25Btn || !m28Btn || !simLcd || !simBl) {
+    errors.push("pump_control_fbd: missing expected override/marker/LCD controls");
+  } else {
+    b001Ovr.click();
+    b003Ovr.click();
+    b004Num.value = "42";
+    b004Num.dispatchEvent(new Event("input", { bubbles: true }));
+    m28Btn.click();
+    btnStep.click();
+    await wait(40);
+
+    const fbdB001 = idoc.querySelector('svg.fbd-svg [data-sim-block="B001"]');
+    const fbdB005 = idoc.querySelector('svg.fbd-svg [data-sim-block="B005"]');
+    const wireB001 = idoc.querySelector('svg.fbd-svg [data-sim-wire-src="B001"]');
+    const ladNoB001 = idoc.querySelector('svg.lad-svg [data-sim-lad-contact="B001"][data-sim-lad-neg="0"]');
+    if (!fbdB001?.classList.contains("sim-blk-on") || !fbdB005?.classList.contains("sim-blk-on")) {
+      errors.push("pump_control_fbd: expected B001 and B005 FBD blocks highlighted");
+    }
+    if (!wireB001?.classList.contains("sim-wire-on")) {
+      errors.push("pump_control_fbd: expected B001 outgoing FBD wire highlighted");
+    }
+    if (!ladNoB001?.classList.contains("sim-lad-on")) {
+      errors.push("pump_control_fbd: expected B001 LAD contact highlighted");
+    }
+    if (!(simLcd.textContent || "").includes("PUMP STATION 01") || !(simLcd.textContent || "").includes("FLOW: 42 L/m")) {
+      errors.push(`pump_control_fbd: mini LCD missing interpolated text: '${simLcd.textContent}'`);
+    }
+    if (simBl.textContent !== "AMBER") {
+      errors.push(`pump_control_fbd: expected AMBER backlight, got '${simBl.textContent}'`);
+    }
+
+    // Verify inner dossier LOGO! LCD Preview (.hmi-bezel-card) updated live as well
+    const innerBm = idoc.querySelector(".hmi-bezel-card [data-hmi-bm]");
+    const innerWrap = idoc.querySelector(".hmi-bezel-card .hmi-lcd-wrap");
+    if (!innerBm || !(innerBm.textContent || "").includes("FLOW: 42 L/m")) {
+      errors.push("pump_control_fbd: inner dossier .hmi-bezel-card LCD text did not update live");
+    }
+    if (!innerWrap || innerWrap.style.getPropertyValue("--hmi-tint").trim() !== "#fde68a") {
+      errors.push(`pump_control_fbd: inner dossier LCD tint expected #fde68a, got '${innerWrap?.style.getPropertyValue("--hmi-tint")}'`);
+    }
+
+    // Switch M28 OFF and M25 ON -> WHITE (#f1f5f9)
+    m28Btn.click();
+    m25Btn.click();
+    btnStep.click();
+    await wait(30);
+    if (simBl.textContent !== "WHITE" || innerWrap.style.getPropertyValue("--hmi-tint").trim() !== "#f1f5f9") {
+      errors.push("pump_control_fbd: M25 white backlight transition failed");
+    }
+
+    // Check Dark + ES + Compact overflow while Simulate panel is active
+    document.getElementById("btn-theme").click();
+    document.getElementById("btn-lang-es").click();
+    document.getElementById("btn-layout-compact").click();
+    await wait(80);
+    checkOverflow("pump_control_fbd sim Dark+ES+Compact");
+    document.getElementById("btn-theme").click();
+    document.getElementById("btn-lang-en").click();
+    document.getElementById("btn-layout-classic").click();
+    await wait(80);
+
+    // Turning Simulate OFF clears highlights and hides panel
+    btnSim.click();
+    await wait(40);
+    if (!simPanel.hidden || idoc.querySelector(".sim-blk-on") || idoc.querySelector(".sim-wire-on")) {
+      errors.push("pump_control_fbd: turning Simulate OFF did not strip SVG highlights");
+    }
+  }
+
+  // 3. plant_network_project: unsupported NI/NQ manual override drives downstream AND
+  idoc = await selectDemo("plant_network_project");
+  btnSim.click();
+  await wait(60);
+  checkOverflow("plant_network_project sim open");
+  const niOvr = document.querySelector('button[data-sim-override="B001"]');
+  if (!niOvr) {
+    errors.push("plant_network_project: missing B001 (NI) manual override");
+  } else {
+    niOvr.click();
+    btnStep.click();
+    await wait(40);
+    const b2 = idoc.querySelector('svg.fbd-svg [data-sim-block="B002"]');
+    const w1 = idoc.querySelector('svg.fbd-svg [data-sim-wire-src="B001"]');
+    if (!b2?.classList.contains("sim-blk-on") || !w1?.classList.contains("sim-wire-on")) {
+      errors.push("plant_network_project: B001 override failed to highlight B002 and wire");
+    }
+  }
+  btnSim.click();
+  await wait(40);
+
+  return { ok: errors.length === 0, errors };
+})()
+"""
+
 
 class _QuietHandler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, format: str, *args: object) -> None:
@@ -486,6 +714,7 @@ def main() -> int:
         cdp = _CdpClient(page["webSocketDebuggerUrl"])
         try:
             cdp.call("Runtime.enable")
+            cdp.call("Log.enable")
             cdp.call("Page.enable")
             cdp.call(
                 "Emulation.setDeviceMetricsOverride",
@@ -521,6 +750,22 @@ def main() -> int:
                     else:
                         failed += 1
                         print(f"{demo_id:24s} {mode['name']:8s} FAIL   {'; '.join(errs)}")
+
+            # Interactive Simulate mode verification across built-in demos
+            sim_res = cdp.call(
+                "Runtime.evaluate",
+                {"expression": _SIM_CHECK_SCRIPT, "awaitPromise": True, "returnByValue": True},
+            )
+            sim_val = sim_res.get("result", {}).get("value", {})
+            if sim_val.get("ok"):
+                passed += 1
+                print(f"{'simulate_interactive':24s} {'3-demos':8s} PASS   -")
+            else:
+                failed += 1
+                print(
+                    f"{'simulate_interactive':24s} {'3-demos':8s} FAIL   "
+                    f"{'; '.join(sim_val.get('errors', ['unknown']))}"
+                )
 
             # Verify localStorage persistence across reload (Dark + ES + Compact)
             cdp.call(
@@ -558,9 +803,24 @@ def main() -> int:
             js_errs = [
                 e for e in cdp.events if e.get("method") == "Runtime.exceptionThrown"
             ]
+            console_errs = [
+                e
+                for e in cdp.events
+                if (
+                    e.get("method") == "Runtime.consoleAPICalled"
+                    and e.get("params", {}).get("type") == "error"
+                )
+                or (
+                    e.get("method") == "Log.entryAdded"
+                    and e.get("params", {}).get("entry", {}).get("level") == "error"
+                )
+            ]
             if js_errs:
                 print(f"JS exceptions: {len(js_errs)}")
                 failed += len(js_errs)
+            if console_errs:
+                print(f"Console/Log errors: {len(console_errs)} -> {console_errs[:2]}")
+                failed += len(console_errs)
 
             print(f"\nvisual_verify: {passed}/{passed + failed} passed")
             return 0 if failed == 0 else 1

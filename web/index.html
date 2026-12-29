@@ -4,6 +4,7 @@
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <title>open-loguito — Offline Siemens LOGO!Soft Comfort Inspector</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%232563EB'/%3E%3C/svg%3E"/>
   <link rel="stylesheet" href="styles.css?v=0.9.1"/>
 </head>
 <body>
@@ -40,6 +41,7 @@
     </label>
 
     <div class="toolbar-right">
+      <button type="button" id="btn-sim-toggle" class="btn-outline btn-sim-toggle" aria-pressed="false" aria-controls="sim-panel">Simulate</button>
       <select id="export-select" class="shell-select shell-select-export" aria-label="Export" disabled>
         <option value="" selected disabled>Export…</option>
         <option value="html">dossier.html</option>
@@ -52,6 +54,23 @@
 
   <div id="status-banner" class="status-banner" role="status" aria-live="polite"></div>
 
+  <section id="sim-panel" class="sim-panel" aria-label="PLC Scan-Cycle Simulator" hidden>
+    <div class="sim-bar">
+      <div class="sim-transport">
+        <span id="sim-state-badge" class="sim-badge">PAUSED</span>
+        <button type="button" id="btn-sim-run" class="btn-sim btn-sim-primary">Run</button>
+        <button type="button" id="btn-sim-step" class="btn-sim" title="Step 1 scan (50 ms)">Step</button>
+        <button type="button" id="btn-sim-reset" class="btn-sim">Reset</button>
+      </div>
+      <div class="sim-telemetry">
+        <span class="sim-metric"><span id="lbl-sim-scans">Scans</span> <strong id="sim-scan-count" class="mono num">0</strong></span>
+        <span class="sim-metric"><span id="lbl-sim-time">Time</span> <strong id="sim-time-ms" class="mono num">0 ms</strong></span>
+        <span class="sim-metric sim-metric-muted mono num">50 ms/scan</span>
+      </div>
+    </div>
+    <div id="sim-body" class="sim-body"></div>
+  </section>
+
   <iframe id="viewer" title="Dossier Viewer"></iframe>
 
   <footer class="shell-footer">
@@ -59,6 +78,7 @@
     <span class="footer-links">open-ab · open-awl · open-zap · open-smc2</span>
   </footer>
 
+  <script src="sim_core.js?v=0.9.1"></script>
   <script src="app.js?v=0.9.1"></script>
 </body>
 </html>

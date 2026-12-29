@@ -9,13 +9,13 @@
     "revision": "",
     "build_time": "",
     "zoom_percent": 100,
-    "figure_count": 4
+    "figure_count": 10
   },
   "hardware": "LOGO!8.2",
   "counts": {
     "diagrams": 1,
-    "blocks": 4,
-    "connections": 0,
+    "blocks": 10,
+    "connections": 10,
     "comments": 1,
     "vm_mappings": 0,
     "udfs": 0,
@@ -30,39 +30,208 @@
       "name": "MotorStarterLadder",
       "blocks": [
         {
-          "id": "I1",
-          "opcode": "Q1",
-          "name": "StartBtn",
-          "comment": "",
-          "position": null,
+          "id": "L+",
+          "opcode": "POWER_RAIL",
+          "name": "L+",
+          "comment": "Left Power Rail",
+          "position": {
+            "x": 24,
+            "y": 40
+          },
           "params": {}
         },
         {
-          "id": "I2",
-          "opcode": "Q1",
-          "name": "StopInterlock",
-          "comment": "",
-          "position": null,
+          "id": "I1_1",
+          "opcode": "CONTACT",
+          "name": "I1",
+          "comment": "StartBtn",
+          "position": {
+            "x": 140,
+            "y": 40
+          },
           "params": {}
         },
         {
-          "id": "I3",
-          "opcode": "Q2",
-          "name": "OverloadReset",
-          "comment": "",
-          "position": null,
+          "id": "Q1_1",
+          "opcode": "CONTACT",
+          "name": "Q1",
+          "comment": "RunLatch",
+          "position": {
+            "x": 140,
+            "y": 120
+          },
           "params": {}
         },
         {
-          "id": "M1",
-          "opcode": "Q3",
-          "name": "RunLatch",
-          "comment": "",
-          "position": null,
+          "id": "I2_1",
+          "opcode": "NC_CONTACT",
+          "name": "I2",
+          "comment": "StopInterlock",
+          "position": {
+            "x": 260,
+            "y": 40
+          },
+          "params": {}
+        },
+        {
+          "id": "I3_1",
+          "opcode": "NC_CONTACT",
+          "name": "I3",
+          "comment": "OverloadTrip",
+          "position": {
+            "x": 380,
+            "y": 40
+          },
+          "params": {}
+        },
+        {
+          "id": "Q1",
+          "opcode": "COIL",
+          "name": "Q1",
+          "comment": "MotorCoil",
+          "position": {
+            "x": 500,
+            "y": 40
+          },
+          "params": {}
+        },
+        {
+          "id": "Q1_2",
+          "opcode": "CONTACT",
+          "name": "Q1",
+          "comment": "RunAux",
+          "position": {
+            "x": 140,
+            "y": 220
+          },
+          "params": {}
+        },
+        {
+          "id": "Q2",
+          "opcode": "COIL",
+          "name": "Q2",
+          "comment": "RunLamp",
+          "position": {
+            "x": 500,
+            "y": 220
+          },
+          "params": {}
+        },
+        {
+          "id": "I3_2",
+          "opcode": "CONTACT",
+          "name": "I3",
+          "comment": "OverloadFault",
+          "position": {
+            "x": 140,
+            "y": 320
+          },
+          "params": {}
+        },
+        {
+          "id": "Q3",
+          "opcode": "COIL",
+          "name": "Q3",
+          "comment": "FaultLamp",
+          "position": {
+            "x": 500,
+            "y": 320
+          },
           "params": {}
         }
       ],
-      "connections": [],
+      "connections": [
+        {
+          "source_block": "L+",
+          "source_pin": "",
+          "target_block": "I1_1",
+          "target_pin": "",
+          "negate": false,
+          "kind": "wire",
+          "is_cut": false
+        },
+        {
+          "source_block": "L+",
+          "source_pin": "",
+          "target_block": "Q1_1",
+          "target_pin": "",
+          "negate": false,
+          "kind": "wire",
+          "is_cut": false
+        },
+        {
+          "source_block": "I1_1",
+          "source_pin": "",
+          "target_block": "I2_1",
+          "target_pin": "",
+          "negate": false,
+          "kind": "wire",
+          "is_cut": false
+        },
+        {
+          "source_block": "Q1_1",
+          "source_pin": "",
+          "target_block": "I2_1",
+          "target_pin": "",
+          "negate": false,
+          "kind": "wire",
+          "is_cut": false
+        },
+        {
+          "source_block": "I2_1",
+          "source_pin": "",
+          "target_block": "I3_1",
+          "target_pin": "",
+          "negate": false,
+          "kind": "wire",
+          "is_cut": false
+        },
+        {
+          "source_block": "I3_1",
+          "source_pin": "",
+          "target_block": "Q1",
+          "target_pin": "",
+          "negate": false,
+          "kind": "wire",
+          "is_cut": false
+        },
+        {
+          "source_block": "L+",
+          "source_pin": "",
+          "target_block": "Q1_2",
+          "target_pin": "",
+          "negate": false,
+          "kind": "wire",
+          "is_cut": false
+        },
+        {
+          "source_block": "Q1_2",
+          "source_pin": "",
+          "target_block": "Q2",
+          "target_pin": "",
+          "negate": false,
+          "kind": "wire",
+          "is_cut": false
+        },
+        {
+          "source_block": "L+",
+          "source_pin": "",
+          "target_block": "I3_2",
+          "target_pin": "",
+          "negate": false,
+          "kind": "wire",
+          "is_cut": false
+        },
+        {
+          "source_block": "I3_2",
+          "source_pin": "",
+          "target_block": "Q3",
+          "target_pin": "",
+          "negate": false,
+          "kind": "wire",
+          "is_cut": false
+        }
+      ],
       "comments": [
         {
           "text": "Synthetic KOP/Ladder interlocking motor starter.",

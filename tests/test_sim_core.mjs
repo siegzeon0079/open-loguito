@@ -520,18 +520,60 @@ test("loadLogoProgram loads built-in demos cleanly and deterministically", () =>
   assert.deepEqual(pump.getSnapshot().blockOutputs, beforeReset.blockOutputs);
   assert.deepEqual(pump.getSnapshot().lcd.lines, beforeReset.lcd.lines);
 
-  const kop = loadLogoProgram(JSON.parse(fs.readFileSync(path.join(demoDir, "motor_starter_kop.json"), "utf8")));
+  const kopJson = JSON.parse(fs.readFileSync(path.join(demoDir, "motor_starter_kop.json"), "utf8"));
+  assert.ok(kopJson.diagrams[0].connections.length > 0, "motor_starter_kop must have real wired connections");
+  assert.equal(kopJson.diagrams[0].connections.length, 10);
+  const kopOpcodes = new Set(kopJson.diagrams[0].blocks.map((b) => b.opcode));
+  for (const opcode of ["POWER_RAIL", "CONTACT", "NC_CONTACT", "COIL"]) {
+    assert.ok(kopOpcodes.has(opcode), `motor_starter_kop must use real KOP opcode ${opcode}`);
+  }
+  for (const badOpcode of ["Q1", "Q2", "Q3"]) {
+    assert.ok(!kopOpcodes.has(badOpcode), `motor_starter_kop must not place target coil ${badOpcode} in block.opcode`);
+  }
+  const kopSt = fs.readFileSync(path.join(demoDir, "motor_starter_kop.st"), "utf8");
+  assert.ok(!kopSt.includes("I1 : Q1"), "motor_starter_kop ST must not contain invalid 'I1 : Q1' declarations");
+  assert.ok(!/\bI1\s*\(\s*\)\s*;/.test(kopSt), "motor_starter_kop ST must not contain invalid bare calls");
+  assert.ok(kopSt.includes("Q1 := ((I1 OR Q1) AND NOT (I2)) AND NOT (I3);"));
+  assert.ok(kopSt.includes("Q2 := Q1;"));
+  assert.ok(kopSt.includes("Q3 := I3;"));
+  const kop = loadLogoProgram(kopJson);
   assert.deepEqual(kop.inputs, ["I1", "I2", "I3"]);
   assert.deepEqual(kop.outputs, ["Q1", "Q2", "Q3"]);
-  assert.ok(kop.scanOrder.includes("M1"));
   const kop1 = kop.step(50);
   assert.equal(kop1.digital.Q1, false);
+  assert.equal(kop1.digital.Q2, false);
+  assert.equal(kop1.digital.Q3, false);
+  // Press Start (I1): latches Q1 MotorCoil and Q2 RunLamp ON
   kop.setInput("I1", true);
   const kop2 = kop.step(50);
   assert.equal(kop2.scanCount, 2);
-  assert.equal(typeof kop1.blockOutputs.I1, "boolean");
-  assert.equal(kop2.blockOutputs.I1, true);
   assert.equal(kop2.digital.Q1, true);
+  assert.equal(kop2.digital.Q2, true);
+  assert.equal(kop2.digital.Q3, false);
+  // Release Start (I1): Q1 and Q2 stay latched ON via seal-in contact Q1_1
+  kop.setInput("I1", false);
+  const kop3 = kop.step(50);
+  assert.equal(kop3.digital.Q1, true);
+  assert.equal(kop3.digital.Q2, true);
+  assert.equal(kop3.digital.Q3, false);
+  // Press Stop (I2 NC opens): Q1 and Q2 drop OFF
+  kop.setInput("I2", true);
+  const kop4 = kop.step(50);
+  assert.equal(kop4.digital.Q1, false);
+  assert.equal(kop4.digital.Q2, false);
+  assert.equal(kop4.digital.Q3, false);
+  // Release Stop, restart, then trip Overload (I3): Q1/Q2 drop OFF and Q3 FaultLamp turns ON
+  kop.setInput("I2", false);
+  kop.setInput("I1", true);
+  const kop5 = kop.step(50);
+  assert.equal(kop5.digital.Q1, true);
+  assert.equal(kop5.digital.Q2, true);
+  kop.setInput("I1", false);
+  kop.setInput("I3", true);
+  const kop6 = kop.step(50);
+  assert.equal(kop6.digital.Q1, false);
+  assert.equal(kop6.digital.Q2, false);
+  assert.equal(kop6.digital.Q3, true);
 
   const network = loadLogoProgram(JSON.parse(fs.readFileSync(path.join(demoDir, "plant_network_project.json"), "utf8")));
   assert.deepEqual(network.unsupportedBlocks.sort(), ["B001", "B003"]);

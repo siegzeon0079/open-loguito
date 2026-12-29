@@ -7,15 +7,18 @@
 (* ============================================================ *)
 PROGRAM MotorStarterLadder
 
-VAR
-    I1 : Q1; (* StartBtn *)
-    I2 : Q1; (* StopInterlock *)
-    I3 : Q2; (* OverloadReset *)
-    M1 : Q3; (* RunLatch *)
+VAR_INPUT
+    I1 : BOOL; (* StartBtn *)
+    I2 : BOOL; (* StopInterlock *)
+    I3 : BOOL; (* OverloadTrip; OverloadFault *)
+END_VAR
+VAR_OUTPUT
+    Q1 : BOOL; (* MotorCoil; RunLatch; RunAux *)
+    Q2 : BOOL; (* RunLamp *)
+    Q3 : BOOL; (* FaultLamp *)
 END_VAR
 
-    I1();
-    I2();
-    I3();
-    M1();
+    Q1 := ((I1 OR Q1) AND NOT (I2)) AND NOT (I3);
+    Q2 := Q1;
+    Q3 := I3;
 END_PROGRAM

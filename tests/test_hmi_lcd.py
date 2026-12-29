@@ -148,6 +148,19 @@ def test_logo5_geometry():
     assert "4×12" in panel
 
 
+def test_bezel_pill_css_forces_light_text_and_border_contrast():
+    message = MessageText(block_id="MSG", lines=["TEST"], priority=1)
+    dossier = _dossier(
+        "0BA8",
+        [message],
+        [BlockNode(id="MSG"), BlockNode(id="M25"), BlockNode(id="M28")],
+    )
+    doc = render_html_dossier(dossier)
+    assert ".hmi-pill { border:1px solid #7c8ba1; border-radius:999px; padding:2px 7px; font:11px var(--font-mono); background:#252b33; color:#eef2f7; }" in doc
+    assert ".hmi-light-btn { cursor:pointer; color:#eef2f7; }" in doc
+    assert ".hmi-light-btn.hmi-active { outline:2px solid #60a5fa; background:#1d4ed8; border-color:#93c5fd; color:#ffffff; }" in doc
+
+
 def test_backlight_trace_and_clickable_tints():
     red = _dossier("0BA8", blocks=[BlockNode(id="MSG"), BlockNode(id="M29")])
     red.diagrams[0].connections = [ConnectionEdge(source_block="MSG", target_block="M29")]

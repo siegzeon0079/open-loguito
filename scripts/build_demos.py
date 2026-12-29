@@ -99,10 +99,34 @@ def _demo_motor_starter_kop() -> tuple[str, str, ProjectDossier]:
         kind="kop",
         name="MotorStarterLadder",
         blocks=[
-            BlockNode(id="I1", opcode="Q1", name="StartBtn"),
-            BlockNode(id="I2", opcode="Q1", name="StopInterlock"),
-            BlockNode(id="I3", opcode="Q2", name="OverloadReset"),
-            BlockNode(id="M1", opcode="Q3", name="RunLatch"),
+            BlockNode(id="L+", opcode="POWER_RAIL", name="L+", comment="Left Power Rail", position=Position(24, 40)),
+            # Rung 1: Seal-in Motor Starter
+            BlockNode(id="I1_1", opcode="CONTACT", name="I1", comment="StartBtn", position=Position(140, 40)),
+            BlockNode(id="Q1_1", opcode="CONTACT", name="Q1", comment="RunLatch", position=Position(140, 120)),
+            BlockNode(id="I2_1", opcode="NC_CONTACT", name="I2", comment="StopInterlock", position=Position(260, 40)),
+            BlockNode(id="I3_1", opcode="NC_CONTACT", name="I3", comment="OverloadTrip", position=Position(380, 40)),
+            BlockNode(id="Q1", opcode="COIL", name="Q1", comment="MotorCoil", position=Position(500, 40)),
+            # Rung 2: Run Indicator / Aux
+            BlockNode(id="Q1_2", opcode="CONTACT", name="Q1", comment="RunAux", position=Position(140, 220)),
+            BlockNode(id="Q2", opcode="COIL", name="Q2", comment="RunLamp", position=Position(500, 220)),
+            # Rung 3: Fault Indicator
+            BlockNode(id="I3_2", opcode="CONTACT", name="I3", comment="OverloadFault", position=Position(140, 320)),
+            BlockNode(id="Q3", opcode="COIL", name="Q3", comment="FaultLamp", position=Position(500, 320)),
+        ],
+        connections=[
+            # Rung 1
+            ConnectionEdge(source_block="L+", target_block="I1_1"),
+            ConnectionEdge(source_block="L+", target_block="Q1_1"),
+            ConnectionEdge(source_block="I1_1", target_block="I2_1"),
+            ConnectionEdge(source_block="Q1_1", target_block="I2_1"),
+            ConnectionEdge(source_block="I2_1", target_block="I3_1"),
+            ConnectionEdge(source_block="I3_1", target_block="Q1"),
+            # Rung 2
+            ConnectionEdge(source_block="L+", target_block="Q1_2"),
+            ConnectionEdge(source_block="Q1_2", target_block="Q2"),
+            # Rung 3
+            ConnectionEdge(source_block="L+", target_block="I3_2"),
+            ConnectionEdge(source_block="I3_2", target_block="Q3"),
         ],
         power_rails=[{"kind": "LeftPowerRailFigure", "position": {"x": 24, "y": 40}}],
         comments=[CommentNote(text="Synthetic KOP/Ladder interlocking motor starter.")],
@@ -110,7 +134,7 @@ def _demo_motor_starter_kop() -> tuple[str, str, ProjectDossier]:
     dossier = ProjectDossier(
         path="motor_starter_kop.lld",
         format_id="lld",
-        version=VersionInfo(major=8, minor=2, zoom_percent=100, figure_count=4),
+        version=VersionInfo(major=8, minor=2, zoom_percent=100, figure_count=10),
         hardware="LOGO!8.2",
         diagrams=[diag],
         settings={"DrawingProperties.fPassword": ""},

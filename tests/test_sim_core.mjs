@@ -13,6 +13,7 @@ import {
 import {
   adaptLogoProgram,
   loadLogoProgram,
+  rtfToLines,
   OPCODE_ALIASES,
 } from "../web/sim_adapter_logo.js";
 import {
@@ -1685,4 +1686,260 @@ test("clearManualOverride clears stale outputs immediately while paused", () => 
   const paused = engine.getSnapshot();
   assert.equal(paused.blockOutputs.B001, false);
   assert.equal(paused.manualOverrides.B001, undefined);
+});
+
+test("param refs canonicalize per diagram and message lines stay literal", () => {
+  const ir = adaptLogoProgram({
+    diagrams: [
+      {
+        kind: "fbd",
+        blocks: [
+          { id: "B001", opcode: "CTU", params: { on: 5, off: 5 } },
+          { id: "B002", opcode: "CTU", params: { on: "B001", off: 3 } },
+          { id: "B003", opcode: "MSG", params: { lines: ["B001", "TEXT B001 DONE"] } },
+        ],
+        connections: [],
+      },
+      {
+        kind: "fbd",
+        blocks: [
+          { id: "B001", opcode: "CTU", params: { on: 7, off: 7 } },
+          { id: "B004", opcode: "CTU", params: { on: "B001" } },
+          { id: "B005", opcode: "AMATH", params: { v1: "[B001]" } },
+        ],
+        connections: [],
+      },
+    ],
+  });
+  const byId = new Map(ir.nodes.map((n) => [n.id, n]));
+  assert.ok(byId.has("B001"));
+  assert.ok(byId.has("B001_2"));
+  assert.equal(byId.get("B002").params.on, "B001");
+  assert.equal(byId.get("B004").params.on, "B001_2");
+  assert.equal(byId.get("B005").params.v1, "[B001_2]");
+  assert.equal(byId.get("B003").kind, "message");
+  assert.deepEqual(byId.get("B003").params.lines, ["B001", "TEXT B001 DONE"]);
+});
+
+test("lma numeric pins map to reset, latch and mux selector inputs", () => {
+  const ir = adaptLogoProgram({
+    diagrams: [{
+      blocks: [
+        { id: "I1", opcode: "I" },
+        { id: "I2", opcode: "I" },
+        { id: "T1", opcode: "TOF", params: { time: "100ms" } },
+        { id: "R1", opcode: "RS", params: {} },
+        { id: "A1", opcode: "AMUX", params: {} },
+      ],
+      connections: [
+        { source_block: "I1", target_block: "T1", target_pin: "0" },
+        { source_block: "I2", target_block: "T1", target_pin: "1" },
+        { source_block: "I1", target_block: "R1", target_pin: "0" },
+        { source_block: "I2", target_block: "R1", target_pin: "1" },
+        { source_block: "I1", target_block: "A1", target_pin: "0" },
+        { source_block: "I2", target_block: "A1", target_pin: "1" },
+        { source_block: "I2", target_block: "A1", target_pin: "2" },
+      ],
+    }],
+  });
+  const pinOf = (to, from) => ir.edges.find((e) => e.to === to && e.from === from).pin;
+  assert.equal(pinOf("T1", "I1"), "IN");
+  assert.equal(pinOf("T1", "I2"), "R");
+  assert.equal(pinOf("R1", "I1"), "S");
+  assert.equal(pinOf("R1", "I2"), "R");
+  assert.equal(pinOf("A1", "I1"), "EN");
+  assert.equal(ir.edges.find((e) => e.id === "E5").pin, "S1");
+  assert.equal(ir.edges.find((e) => e.id === "E6").pin, "S2");
+
+  const engine = makeEngine(
+    [
+      { id: "I1", opcode: "I" },
+      { id: "I2", opcode: "I" },
+      { id: "T1", opcode: "TOF", params: { time: "100ms" } },
+    ],
+    [
+      wire("I1", "T1", "0"),
+      wire("I2", "T1", "1"),
+    ],
+  );
+  engine.setInput("I1", true);
+  engine.setInput("I2", true);
+  let snap = stepN(engine, 5);
+  assert.equal(snap.blockOutputs.T1, false);
+  engine.setInput("I2", false);
+  snap = stepN(engine, 5);
+  assert.equal(snap.blockOutputs.T1, true);
+});
+
+test("standalone UDF pin blocks simulate as IN/OUT digital io", () => {
+  const standalone = (kind) => loadLogoProgram({
+    diagrams: [{
+      kind,
+      blocks: [
+        { id: "IN1", opcode: "UDF_IN" },
+        { id: "IN2", opcode: "UDF_IN" },
+        { id: "G1", opcode: "AND" },
+        { id: "OUT1", opcode: "UDF_OUT" },
+      ],
+      connections: [
+        { source_block: "IN1", target_block: "G1" },
+        { source_block: "IN2", target_block: "G1" },
+        { source_block: "G1", target_block: "OUT1" },
+      ],
+    }],
+  });
+  for (const engine of [standalone("fbd"), standalone("udf")]) {
+    assert.deepEqual(engine.inputs, ["IN1", "IN2"]);
+    assert.deepEqual(engine.outputs, ["OUT1"]);
+    engine.setInput("IN1", true);
+    engine.setInput("IN2", true);
+    assert.equal(engine.step(50).digital.OUT1, true);
+    engine.setInput("IN2", false);
+    assert.equal(engine.step(50).digital.OUT1, false);
+  }
+});
+
+test("open connectors and unnamed keys never fake physical outputs", () => {
+  const ir = adaptLogoProgram({
+    diagrams: [{
+      blocks: [
+        { id: "I1", opcode: "I" },
+        { id: "Q1", opcode: "Q" },
+        { id: "X1", opcode: "X", name: "Q1" },
+        { id: "B007", opcode: "CKEY" },
+      ],
+      connections: [
+        { source_block: "I1", target_block: "Q1" },
+        { source_block: "I1", target_block: "X1" },
+        { source_block: "I1", target_block: "B007" },
+      ],
+    }],
+  });
+  const xNode = ir.nodes.find((n) => n.id === "X1");
+  assert.equal(xNode.op, "X");
+  assert.equal(xNode.kind, "unsupported");
+  assert.deepEqual(ir.io.digitalOutputs, ["Q1"]);
+  assert.ok(ir.io.unsupported.includes("X1"));
+  assert.ok(ir.io.unsupported.includes("B007"));
+
+  const engine = loadLogoProgram({ diagrams: [{ blocks: ir.nodes.map((n) => ({ id: n.id, opcode: n.op, params: n.params, name: n.name })), connections: ir.edges.map((e) => ({ source_block: e.from, target_block: e.to, target_pin: e.pin })) }] });
+  assert.deepEqual(engine.outputs, ["Q1"]);
+  assert.ok(engine.unsupportedBlocks.includes("X1"));
+  assert.ok(engine.unsupportedBlocks.includes("B007"));
+  engine.setInput("I1", true);
+  assert.equal(engine.step(50).digital.Q1, true);
+  engine.setManualOverride("B007", true);
+  assert.equal(engine.step(50).blockOutputs.B007, true);
+});
+
+test("embedded udf definition sub-diagrams are skipped in multi-diagram projects", () => {
+  const ir = adaptLogoProgram({
+    diagrams: [
+      {
+        kind: "fbd",
+        blocks: [
+          { id: "I1", opcode: "I" },
+          { id: "Q1", opcode: "Q" },
+        ],
+        connections: [{ source_block: "I1", target_block: "Q1" }],
+      },
+      {
+        kind: "udf",
+        blocks: [
+          { id: "IN1", opcode: "UDF_IN" },
+          { id: "B001", opcode: "AND" },
+          { id: "OUT1", opcode: "UDF_OUT" },
+        ],
+        connections: [],
+      },
+    ],
+  });
+  assert.deepEqual(ir.nodes.map((n) => n.id), ["I1", "Q1"]);
+  assert.deepEqual(ir.io.digitalInputs, ["I1"]);
+  assert.ok(!ir.nodes.some((n) => n.id === "B001_2"));
+  assert.ok(!ir.io.digitalInputs.includes("IN1"));
+});
+
+test("rtfToLines preserves escapes, blank lines and alignment spaces", () => {
+  assert.deepEqual(
+    rtfToLines("{\\rtf1\\ansi\\pard KEEP\\par\\par\\pard  SPACES\\par LIT: \\\\ \\{ \\}"),
+    ["KEEP", "", " SPACES", "LIT: \\ { }"],
+  );
+  assert.deepEqual(rtfToLines("{\\rtf1 A\\par\\tab B\\par}"), ["A", "\tB"]);
+  assert.deepEqual(rtfToLines("PLAIN\n\n  indented\n"), ["PLAIN", "", "  indented"]);
+  assert.deepEqual(rtfToLines(""), []);
+});
+
+test("message interpolation formats seconds, counters and bargraphs", () => {
+  const engine = makeEngine(
+    [
+      { id: "I1", opcode: "I" },
+      { id: "T1", opcode: "TON", params: { time: "1500ms" } },
+      { id: "C1", opcode: "CTU", params: { on: 4, off: 4 } },
+      { id: "B1", opcode: "MSG", params: { lines: ["T=[T1.Ta] C=[C1] BAR=[BAR:C1] MISS=[BAR:C9]"] } },
+    ],
+    [
+      wire("I1", "T1", "Trg"),
+      wire("I1", "C1", "1"),
+      wire("I1", "B1", "Trg"),
+    ],
+  );
+  engine.setInput("I1", true);
+  let snap = engine.step(50);
+  assert.equal(snap.lcd.active, true);
+  assert.equal(snap.lcd.lines[0], "T=0.05s C=1 BAR=##------ MISS=[BAR:C9]");
+  snap = stepN(engine, 29);
+  assert.equal(snap.lcd.lines[0], "T=1.5s C=1 BAR=##------ MISS=[BAR:C9]");
+});
+
+test("duplicate sourceIds never hijack multi-diagram edges", () => {
+  const makeDiagram = () => ({
+    kind: "fbd",
+    blocks: [
+      { id: "B001", opcode: "XOR" },
+      { id: "B002", opcode: "OR" },
+      { id: "B003", opcode: "CLOCK" },
+      { id: "B004", opcode: "TON", params: { time: "2.0s" } },
+      { id: "Q1", opcode: "Q" },
+    ],
+    connections: [
+      { source_block: "B003", target_block: "B002" },
+      { source_block: "B002", target_block: "B001" },
+      { source_block: "B001", target_block: "Q1" },
+      { source_block: "B002", target_block: "B004" },
+      { source_block: "B004", target_block: "B001" },
+    ],
+  });
+  const engine = loadLogoProgram({ diagrams: [makeDiagram(), makeDiagram()] });
+  for (const id of ["B001", "B002", "B004"]) {
+    assert.ok(!engine.entryBlocks.includes(id), `${id} must not be an unwired entry block`);
+    assert.ok(!engine.unsupportedBlocks.includes(id), `${id} must not be unsupported`);
+  }
+  // Diagram 2's edges stay wired to its own suffixed nodes too.
+  for (const id of ["B001_2", "B002_2", "B004_2"]) {
+    assert.ok(!engine.entryBlocks.includes(id), `${id} must not be an unwired entry block`);
+    assert.ok(!engine.unsupportedBlocks.includes(id), `${id} must not be unsupported`);
+  }
+  const wireTargets = new Set(engine.connections.map((c) => c.target_block));
+  for (const id of ["B001", "B002", "B004", "Q1", "B001_2", "B002_2", "B004_2", "Q1_2"]) {
+    assert.ok(wireTargets.has(id), `${id} must have an incoming edge`);
+  }
+
+  engine.setManualOverride("B003", true);
+  let snap = engine.step(50);
+  assert.equal(snap.blockOutputs.B002, true);
+  assert.equal(snap.blockOutputs.B001, true);
+  assert.equal(snap.digital.Q1, true);
+  assert.equal(snap.blockOutputs.B004, false);
+  assert.equal(snap.blockOutputs.B002_2, false);
+  assert.equal(snap.blockOutputs.B001_2, false);
+  assert.equal(snap.blockOutputs.Q1_2, false);
+
+  snap = engine.step(2100);
+  assert.equal(snap.blockOutputs.B004, true);
+  assert.equal(snap.blockOutputs.B001, false);
+  assert.equal(snap.digital.Q1, false);
+  assert.equal(snap.blockOutputs.B002_2, false);
+  assert.equal(snap.blockOutputs.B001_2, false);
+  assert.equal(snap.blockOutputs.Q1_2, false);
 });

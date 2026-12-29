@@ -192,3 +192,27 @@ def test_kop_lower_preserves_primary_pin() -> None:
     by_id = {n.target_id: n for n in nets}
     assert by_id["T1"].primary_pin == "IN"
     assert by_id["CT1"].primary_pin == "CU"
+
+
+def test_network_devices_csv_rows_neutralize_formula_cells() -> None:
+    from open_zba.model import NetworkDevice
+    from open_zba.render_hardware import format_network_devices_csv_rows
+
+    rows = format_network_devices_csv_rows(
+        [
+            NetworkDevice(
+                id="1",
+                name="=HYPERLINK(\"http://x\")",
+                type="+1+2",
+                ip="-3.5",
+                subnet="secret",
+                gateway="gw",
+            ),
+            NetworkDevice(id="2", name="-", type="@cmd", ip="10.0.0.1"),
+        ]
+    )
+    assert rows[0][0].startswith("'=")
+    assert rows[0][1].startswith("'+")
+    assert rows[0][3] == "-3.5"
+    assert rows[1][0] == "-"
+    assert rows[1][1].startswith("'@")

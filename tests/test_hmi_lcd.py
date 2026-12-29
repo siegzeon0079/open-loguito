@@ -236,3 +236,41 @@ def test_backlight_trace_and_clickable_tints():
     )
     assert "data-hmi-tint=" in panel
     assert "data-hmi-meta=" in panel
+
+
+def test_fcontents_filters_surrogates_and_xml_nonchars_in_html_and_svg() -> None:
+    import xml.etree.ElementTree as ET
+
+    from open_zba.render_svg import render_fbd_svg
+
+    rtf = [
+        JSerObject(
+            class_name="DE.siemens.ad.logo.model.MessageLineRTF",
+            fields={"fLineNumber": 0, "fContents": [65, 0xFFFF, 0xD800, 66]},
+        )
+    ]
+    lines = _decode_message_lines(rtf)
+    assert lines == ["AB"]
+    diagram = Diagram(
+        blocks=[BlockNode(id="B001", opcode="MSG", name="Message")],
+        messages=[
+            MessageText(
+                block_id="B001",
+                text_id=1,
+                lines=lines,
+                message_line_rtf="\n".join(lines),
+            )
+        ],
+    )
+    dossier = ProjectDossier(
+        path="synthetic_surrogate.lsc",
+        format_id="lsc",
+        hardware="LOGO!8.3",
+        diagrams=[diagram],
+    )
+    html_doc = render_html_dossier(dossier)
+    html_doc.encode("utf-8")
+    svg = render_fbd_svg(diagram, title=diagram.name)
+    ET.fromstring(svg.encode("utf-8"))
+    assert "\ud800" not in html_doc and "\uffff" not in html_doc
+    assert "\ud800" not in svg and "\uffff" not in svg

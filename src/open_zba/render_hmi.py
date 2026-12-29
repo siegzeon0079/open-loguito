@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import html
 import json
+import re
 
 from open_zba.model import ProjectDossier, rtf_to_plain_text
+
+_CTRL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
 
 _BACKLIGHTS = {
     "M8": ("Startup", "amber"),
@@ -82,7 +85,7 @@ def detect_backlight_flags(dossier: ProjectDossier) -> list[dict[str, str]]:
 
 
 def _esc(value: object) -> str:
-    text = "" if value is None else str(value)
+    text = "" if value is None else _CTRL_CHARS_RE.sub("", str(value))
     if "JSerObject(" in text:
         return ""
     return html.escape(text, quote=True)

@@ -4,10 +4,10 @@
 `open-loguito` is a pure-stdlib Python `>=3.11` clean-room offline inspector for Siemens LOGO!Soft Comfort project archives (`.lsc`, `.lld`, `.lma`, `.lnp`, `.mnp`).
 
 ## Module Layout (`src/open_zba/`)
-- **`limits.py`**: DoS hardening bounds aligned with `open-ab`, `open-awl`, `open-zap`, and `open-smc2`, plus JavaSer v5 limits (`MAX_JSER_OBJECTS`, `MAX_JSER_ARRAY_LEN`, `MAX_JSER_DEPTH = 512`, `MAX_JSER_STRING_BYTES`).
+- **`limits.py`**: DoS hardening bounds aligned with `open-ab`, `open-awl`, `open-zap`, and `open-smc2`, including a shared cumulative `MAX_ZIP_TOTAL_BYTES` budget for wrapper/nested ZIP reads, plus JavaSer v5 limits (`MAX_JSER_OBJECTS`, `MAX_JSER_ARRAY_LEN`, `MAX_JSER_DEPTH = 512`, `MAX_JSER_STRING_BYTES`).
 - **`diagnostics.py`**: Structured `Diagnostic` records and `OA004` encrypted-archive warnings.
-- **`redact.py`**: Mandatory credential redaction (`<set>` / `<none>`) for sensitive password fields.
-- **`xml_io.py`**: Safe stdlib XML loader rejecting DTD/ENTITY declarations.
+- **`redact.py`**: Mandatory credential redaction (`<set>` / `<none>`) with case-insensitive secret-token matching (`password`, `psw`, `passwd`, `secret`, `token`, `accesskey`) applied recursively across mappings and lists.
+- **`xml_io.py`**: Safe stdlib XML loader normalizing BOM/UTF-16/UTF-32 bytes and rejecting DTD/ENTITY declarations via pre-scan plus expat `StartDoctypeDeclHandler` / `EntityDeclHandler`.
 - **`model.py`**: Unified pure-stdlib domain model (`ProjectDossier`, `Diagram`, `BlockNode`, `ConnectionEdge`, `CommentNote`, `TimerParam`, `CounterParam`, `PidParam`, `MessageText`, `VmMapping`, `UdfBlock`, `NetworkDevice`, `DrawingHistoryEntry`) with `_json_safe()` serialization.
 - **`javaser.py`**: Bounded Java Serialization v5 stream reader supporting full cleartext `.lsc`/`.lld` streams to EOF (optional `0xACED 0x0005` header, `TC_PROXYCLASSDESC`, `TC_ENUM`, `Hashtable`, `ArrayList`, `Vector`, `Date`).
 - **`detector.py`**: Magic-byte and structure classifier for cleartext `0x77 0x10` (`.lsc` / `.lld`), encrypted `0x77 0x71` (`OA004`, metadata-only), plain XML `.lma`, ZIP-based `.lnp`/`.mnp` network projects, and mixed `wrapper_zip` bundles.

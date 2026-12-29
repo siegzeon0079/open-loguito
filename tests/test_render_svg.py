@@ -640,3 +640,31 @@ def test_fbd_message_badge_flattens_newlines_and_wraps_within_box() -> None:
     for text in sub_texts:
         assert "\n" not in text
         assert len(text) <= 27
+
+
+def test_fbd_empty_message_badge_never_emits_msg_hash() -> None:
+    diag = Diagram(
+        kind="fbd",
+        name="EmptyMsg",
+        blocks=[BlockNode(id="B001", opcode="MSG", name="Announce", position=Position(x=40, y=60))],
+        messages=[MessageText(block_id="B001", text_id=None, message_line_rtf="")],
+    )
+    svg = render_fbd_svg(diag, title=diag.name)
+    _assert_valid_svg(svg)
+    assert "MSG#" not in svg
+
+
+def test_wrap_two_lines_hard_splits_unbroken_tokens() -> None:
+    from open_zba.render_svg import _wrap_two_lines
+
+    line1, line2 = _wrap_two_lines("A" * 60, 20)
+    assert len(line1) <= 20
+    assert len(line2) <= 40
+    assert line1 == "A" * 20
+    assert line2 == "A" * 40
+    assert line1 + line2 == "A" * 60
+
+    line1, line2 = _wrap_two_lines("short words " + "B" * 50, 20)
+    assert len(line1) <= 20
+    assert len(line2) > 0
+    assert line1 in ("short words", "short words")

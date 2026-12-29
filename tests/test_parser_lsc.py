@@ -392,3 +392,73 @@ def test_decode_stairs_switch_parameter_timer_and_warning_fields() -> None:
     )
     legacy_decoded, _ = _decode_block_params(legacy_blk)
     assert legacy_decoded == {"time": "1.0s", "warn_at": "0.30s", "warn_time": "0.10s"}
+
+    # Disabled warning timers (0.0s) must not shadow a populated legacy fallback.
+    disabled_param = JSerObject(
+        class_name="DE.siemens.ad.logo.model.StairsSwitchParameter",
+        fields={
+            "fTimer": timer_preset(10000),
+            "fTimerToWarning": timer_preset(0),
+            "fWarnAt": timer_preset(3000),
+            "fWarningTimer": timer_preset(0),
+            "fWarnTime": timer_preset(100),
+        },
+    )
+    disabled_blk = JSerObject(
+        class_name="DE.siemens.ad.logo.model.block.StairsSwitchBlock",
+        fields={"fInConnectors": [JSerObject(class_name="Conn", fields={"fParameter": disabled_param})]},
+    )
+    disabled_decoded, _ = _decode_block_params(disabled_blk)
+    assert disabled_decoded == {"time": "10.0s", "warn_at": "3.0s", "warn_time": "0.10s"}
+
+
+def test_mark_nested_sub_timers_seen_for_pi_apulse_wipe_and_udf_children() -> None:
+    from open_zba.javaser import JSerObject
+    from open_zba.parser_lsc import _mark_nested_timers_seen
+
+    def timer(ms: int) -> JSerObject:
+        return JSerObject(
+            class_name="DE.siemens.ad.logo.model.Timer",
+            fields={
+                "fParamTime": JSerObject(
+                    class_name="DE.siemens.ad.logo.model.TimeUnit",
+                    fields={"fTime": ms},
+                )
+            },
+        )
+
+    pi_timer = timer(1000)
+    ap_timer = timer(2000)
+    wipe_timer = timer(3000)
+    udf_child_timer = timer(4000)
+    root = JSerObject(
+        class_name="DE.siemens.ad.logo.model.block.UDFBlock",
+        fields={
+            "fParameter": JSerObject(
+                class_name="DE.siemens.ad.logo.model.PIDParameter",
+                fields={"fIntegralTimer": pi_timer, "fSampleTimer": ap_timer},
+            ),
+            "fBreakTimer": wipe_timer,
+            "children": [
+                JSerObject(
+                    class_name="DE.siemens.ad.logo.model.block.OnDelayBlock",
+                    fields={
+                        "fInConnectors": [
+                            JSerObject(
+                                class_name="Conn",
+                                fields={
+                                    "fParameter": JSerObject(
+                                        class_name="DE.siemens.ad.logo.model.OnDelayParameter",
+                                        fields={"fTimer": udf_child_timer},
+                                    )
+                                },
+                            )
+                        ]
+                    },
+                )
+            ],
+        },
+    )
+    seen: set[int] = set()
+    _mark_nested_timers_seen(root, seen)
+    assert {id(pi_timer), id(ap_timer), id(wipe_timer), id(udf_child_timer)} <= seen

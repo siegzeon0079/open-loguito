@@ -26,7 +26,7 @@ HEADER_HEIGHT = 44
 
 _MONO = 'ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace'
 _SANS = '"Segoe UI", system-ui, -apple-system, Arial, sans-serif'
-_CTRL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
+_CTRL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
 
 
 def _esc(value: object) -> str:
@@ -156,7 +156,9 @@ def _block_badge(diagram: Diagram, blk: BlockNode) -> str:
     for m in diagram.messages:
         if m.block_id and m.block_id == blk.id:
             plain = _clean_sub_label(rtf_to_plain_text(m.message_line_rtf))
-            return _short(plain or f"MSG#{_safe_scalar(m.text_id)}", 44)
+            tid = _safe_scalar(m.text_id)
+            fallback = f"MSG#{tid}" if tid else ""
+            return _short(plain or fallback, 44)
     return ""
 
 
@@ -167,31 +169,24 @@ def _clean_sub_label(value: object) -> str:
 
 
 def _wrap_two_lines(text: str, max_chars: int) -> tuple[str, str]:
-    """Wrap ``text`` into at most two lines on word boundaries (space or hyphen)."""
+    """Wrap ``text`` into at most two bounded lines on word boundaries or hard splits."""
     if len(text) <= max_chars:
         return (text, "")
+    limit = max(1, max_chars)
     split_at = -1
     for sep in (" ", "-"):
-        idx = text.rfind(sep, 0, max_chars + 1)
+        idx = text.rfind(sep, 0, limit)
         split_at = max(split_at, idx)
     if split_at > 0:
-        end = split_at + 1 if text[split_at] == "-" else split_at
+        if text[split_at] == "-":
+            end = split_at + 1 if split_at + 1 <= limit else split_at
+        else:
+            end = split_at
         line1 = text[:end].strip()
         rest = text[end:].strip()
-    else:
-        next_sp = -1
-        for sep in (" ", "-"):
-            idx = text.find(sep, max_chars)
-            if idx != -1 and (next_sp == -1 or idx < next_sp):
-                next_sp = idx
-        if next_sp != -1:
-            end = next_sp + 1 if text[next_sp] == "-" else next_sp
-            line1 = text[:end].strip()
-            rest = text[end:].strip()
-        else:
-            line1 = text
-            rest = ""
-    return (line1, rest)
+        if line1 and len(line1) <= limit:
+            return (line1, rest)
+    return (text[:limit], text[limit:].lstrip())
 
 
 def _snap_coords(values: list[int], tolerance: int = 18) -> dict[int, int]:

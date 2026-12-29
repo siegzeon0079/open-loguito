@@ -45,6 +45,21 @@ def test_detect_lma_udf_xml() -> None:
     assert res.metadata["root_tag"] == "LOGO"
 
 
+def test_detect_lma_xml_metadata_redacts_secret_attributes() -> None:
+    xml = (
+        b'<?xml version="1.0" encoding="UTF-8"?>'
+        b'<LOGO version="8.3" password="hunter2" token="tok123" accessKey="key456"/>'
+    )
+    res = detect_bytes(xml, path="secret_meta.lma")
+    assert res.format_id == "lma"
+    attrib = res.metadata["attrib"]
+    assert attrib["password"] == "<set>"
+    assert attrib["token"] == "<set>"
+    assert attrib["accessKey"] == "<set>"
+    assert "hunter2" not in str(res.to_dict())
+    assert "tok123" not in str(res.to_dict())
+
+
 def test_detect_lnp_and_mnp_zip_network_project() -> None:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as zf:

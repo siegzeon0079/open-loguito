@@ -16,6 +16,24 @@ from open_zba.limits import (
     LimitExceededError,
 )
 
+
+def _xml_safe_char(code: int) -> str:
+    """Return a string character, filtering surrogates and XML 1.0 non-characters."""
+    if not isinstance(code, int) or code < 0 or code > 0x10FFFF:
+        return ""
+    if 0xD800 <= code <= 0xDFFF or code in (0xFFFE, 0xFFFF):
+        return ""
+    return chr(code)
+
+
+def _xml_safe_text(text: str) -> str:
+    return "".join(
+        ch
+        for ch in text
+        if not (0xD800 <= ord(ch) <= 0xDFFF or ord(ch) in (0xFFFE, 0xFFFF))
+    )
+
+
 # Java Object Serialization Stream Protocol constants (v5)
 STREAM_MAGIC = 0xACED
 STREAM_VERSION = 0x0005
@@ -163,7 +181,7 @@ class JavaSerReader:
                 f"JavaSer string length ({length}) exceeds maximum ({self._max_string_bytes})"
             )
         raw = self._read_bytes(length)
-        return raw.decode("utf-8", errors="replace")
+        return _xml_safe_text(raw.decode("utf-8", errors="replace"))
 
     def _new_handle(self, value: Any) -> Any:
         self._object_count += 1
@@ -354,7 +372,7 @@ class JavaSerReader:
         elif comp == "C":
             raw = self._read_bytes(length * 2)
             if length:
-                items.extend(chr(v) for v in struct.unpack(f">{length}H", raw))
+                items.extend(_xml_safe_char(v) for v in struct.unpack(f">{length}H", raw))
         elif comp == "F":
             raw = self._read_bytes(length * 4)
             if length:
@@ -490,7 +508,7 @@ class JavaSerReader:
         if tc == "Z":
             return self._read_u8() != 0
         if tc == "C":
-            return chr(self._read_u16())
+            return _xml_safe_char(self._read_u16())
         if tc == "F":
             return struct.unpack(">f", self._read_bytes(4))[0]
         if tc == "D":

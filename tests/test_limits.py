@@ -102,3 +102,14 @@ def test_javaser_rejects_excessive_depth() -> None:
     reader = JavaSerReader(b"\x70", max_depth=0)
     with pytest.raises(LimitExceededError, match="recursion depth"):
         reader.read_object()
+
+
+def test_javaser_char_filters_surrogates_and_xml_nonchars() -> None:
+    from open_zba.javaser import _xml_safe_char, _xml_safe_text
+
+    assert _xml_safe_char(65) == "A"
+    assert _xml_safe_char(0xD800) == ""
+    assert _xml_safe_char(0xDFFF) == ""
+    assert _xml_safe_char(0xFFFE) == ""
+    assert _xml_safe_char(0xFFFF) == ""
+    assert _xml_safe_text("A\uffff\ud800B") == "AB"

@@ -437,10 +437,23 @@ def _decode_block_params(fblock: JSerObject) -> tuple[dict[str, Any], JSerObject
             if tp:
                 out["time"] = tp
     elif sname == "StairsSwitchParameter":
-        for src_key, dst_key in (("fTimer", "time"), ("fWarnAt", "warn_at"), ("fWarnTime", "warn_time")):
+        for src_key, dst_key in (
+            ("fTimer", "time"),
+            ("fTimerToWarning", "warn_at"),
+            ("fWarnAt", "warn_at"),
+            ("fWarningTimer", "warn_time"),
+            ("fWarnTime", "warn_time"),
+        ):
+            if dst_key in out:
+                continue
             t_obj = param.fields.get(src_key)
             if isinstance(t_obj, JSerObject):
-                tp = format_timer_preset(t_obj.fields.get("fParamTime"))
+                inner = t_obj.fields.get("fParamTime")
+                tp = format_timer_preset(inner if inner is not None else t_obj)
+                if tp:
+                    out[dst_key] = tp
+            elif t_obj is not None:
+                tp = format_timer_preset(t_obj)
                 if tp:
                     out[dst_key] = tp
     elif sname == "RampControlParameter":
@@ -1138,6 +1151,13 @@ def parse_lsc_bytes(data: bytes, *, path: str = "") -> ProjectDossier:
                 if isinstance(t_inner, JSerObject) and id(t_inner) not in seen_param_ids:
                     seen_param_ids.add(id(t_inner))
                     _record_param(t_inner, bid, diagram)
+                if _short_class(raw_param.class_name) == "StairsSwitchParameter":
+                    # Warning sub-timers are exposed in block.params; do not emit
+                    # them again as orphaned top-level TimerParam entries.
+                    for warn_key in ("fTimerToWarning", "fWarningTimer", "fWarnAt", "fWarnTime"):
+                        warn_timer = raw_param.fields.get(warn_key)
+                        if isinstance(warn_timer, JSerObject):
+                            seen_param_ids.add(id(warn_timer))
             block_id_by_obj[id(fblock)] = bid
             block_id_by_obj[id(obj)] = bid
             block_objs.append((bid, fblock))

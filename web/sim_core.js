@@ -36,6 +36,7 @@
     "AND", "AND_EDGE", "NAND", "NAND_EDGE", "OR", "NOR", "XOR", "NOT",
     "RS", "SR", "PULSE", "TOGGLE", "WIPE", "WIPING", "R_TRIG", "F_TRIG",
     "TON", "TOF", "TON/TOF", "TON_TOF", "TONR", "TP", "APULSE", "ASYNC_PULSE", "SPULSE", "PULSEGEN",
+    "OFF_DELAY_PREWARN",
     "CTU", "CTD", "CTUD",
     "AMPLIFIER", "AAMP", "ACMP", "ATHR", "AMUX", "AMATH",
     "MSG",
@@ -51,6 +52,7 @@
     TONR: { TRG: "IN", TRIG: "IN", TRIGGER: "IN", EN: "IN", T: "PT", TIME: "PT", RESET: "R" },
     "TON/TOF": { TRG: "IN", TRIG: "IN", TRIGGER: "IN", EN: "IN", T: "PT", TIME: "PT", RESET: "R" },
     WIPE: { TRG: "IN", TRIG: "IN", TRIGGER: "IN", EN: "IN", T: "PT", TIME: "PT", RESET: "R" },
+    OFF_DELAY_PREWARN: { TRG: "IN", TRIG: "IN", TRIGGER: "IN", EN: "IN", T: "PT", TIME: "PT", RESET: "R" },
     APULSE: { TRG: "IN", TRIG: "IN", TRIGGER: "IN", EN: "IN", RESET: "R" },
     SPULSE: { TRG: "IN", TRIG: "IN", TRIGGER: "IN", EN: "IN", RESET: "R" },
     PULSEGEN: { TRG: "IN", TRIG: "IN", TRIGGER: "IN", EN: "IN", RESET: "R" },
@@ -77,6 +79,7 @@
     TONR: ["IN", "PT", "R"],
     "TON/TOF": ["IN", "PT", "R"],
     WIPE: ["IN", "PT", "R"],
+    OFF_DELAY_PREWARN: ["IN", "PT", "R"],
     APULSE: ["IN", "R"],
     SPULSE: ["IN", "R"],
     PULSEGEN: ["IN", "R"],
@@ -377,7 +380,7 @@
       const op = block.opcode;
       let state;
       if (op === "TON" || op === "TOF" || op === "TON/TOF" || op === "TONR" || op === "TP" || op === "WIPE" ||
-          op === "APULSE" || op === "SPULSE" || op === "PULSEGEN") {
+          op === "APULSE" || op === "SPULSE" || op === "PULSEGEN" || op === "OFF_DELAY_PREWARN") {
         state = { etMs: 0, q: false, prevIn: false, phase: "idle", active: false };
       } else if (op === "CTU" || op === "CTD" || op === "CTUD") {
         const start = Math.round(getNumberParam(block, ["start", "start_value", "startValue", "initial"], 0));
@@ -888,6 +891,7 @@
       if (op === "RS" || op === "SR") return this._evalLatch(block, state, op === "SR");
       if (op === "PULSE") return this._evalPulseRelay(block, state);
       if (op === "WIPE") return this._evalTimer(block, state, dtMs, "WIPE");
+      if (op === "OFF_DELAY_PREWARN") return this._evalOffDelayPrewarn(block, state, dtMs);
       if (op === "R_TRIG" || op === "F_TRIG") return this._evalTrigger(block, state, op === "F_TRIG");
       if (op === "TON" || op === "TOF" || op === "TON/TOF" || op === "TONR" || op === "TP" ||
           op === "APULSE" || op === "SPULSE" || op === "PULSEGEN") {
@@ -985,6 +989,56 @@
       state.prevIn = input;
       state.q = out;
       return out;
+    }
+
+    _evalOffDelayPrewarn(block, state, dtMs) {
+      const pins = this._buildPins(block, this._resolveEdges(block));
+      const input = asBool(this._pinValue(pins, ["IN", "TRG", "TRIG", "EN"], false));
+      const reset = asBool(this._pinValue(pins, ["R", "RESET"], false));
+      const total = getTimeParam(block, ["time", "delay", "duration", "pt", "T"], 0);
+      const warnLead = getTimeParam(block, ["warn_at", "warnAt", "prewarn", "prewarn_at", "prewarning", "warning_at"], 0);
+      const warnLength = getTimeParam(block, ["warn_time", "warnTime", "prewarn_time", "prewarnTime", "prewarning_time", "warning_time", "blink_time"], 0);
+      const hasPrewarn = warnLead > 0 && warnLead < total && warnLength > 0;
+      let q = Boolean(state.q);
+      let active = Boolean(state.active) || q;
+      let et = asNumber(state.etMs, 0);
+      let warning = false;
+      if (reset) {
+        active = false;
+        q = false;
+        et = 0;
+      } else if (input) {
+        active = true;
+        q = true;
+        et = 0;
+      } else if (active) {
+        et += dtMs;
+        if (et >= total) {
+          active = false;
+          q = false;
+          et = 0;
+        } else if (hasPrewarn && et >= total - warnLead) {
+          const warnEt = et - (total - warnLead);
+          if (warnEt < warnLength) {
+            q = false;
+            warning = true;
+          } else {
+            q = true;
+          }
+        } else {
+          q = true;
+        }
+      } else {
+        active = false;
+        q = false;
+        et = 0;
+      }
+      state.prevIn = input;
+      state.active = active;
+      state.etMs = et;
+      state.q = q;
+      state.warning = warning;
+      return q;
     }
 
     _evalTimer(block, state, dtMs, kind) {

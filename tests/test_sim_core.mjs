@@ -8,6 +8,7 @@ import {
   PlcSimEngine,
   loadIR,
   parseDurationMs,
+  evaluateMathFormula,
 } from "../web/sim_core.js";
 import {
   adaptLogoProgram,
@@ -862,7 +863,7 @@ test("cursor keys (C*) and TDE function keys (F*) discover as digital inputs and
 
 test("CTUD equal on===off threshold, on<off window mode, LMA numeric pins, and bare block-ref AMATH", () => {
   // Equal on===off (e.g. on: 2, off: 2) must stay true across scans while count >= 2
-  // LMA numeric pins on CTUD: 0 -> R, 1 -> CU, 2 -> CD
+  // LMA numeric pins on CTUD: 0 -> R, 1 -> CU, 2 -> DIR
   const engine = makeEngine([
     { id: "CT_EQ", opcode: "CTUD", params: { on: 2, off: 2, start: 0 } },
     { id: "CT_WIN", opcode: "CTUD", params: { on: 0, off: 2, start: 0 } },
@@ -1017,6 +1018,10 @@ test("sim_core.js source stays vendor-agnostic and DOM-free", () => {
   }
   assert.ok(coreSource.includes("loadIR"));
   assert.ok(coreSource.includes("postScanHook"));
+  assert.ok(coreSource.includes("MOVE"));
+  assert.ok(coreSource.includes("SET_COIL"));
+  assert.ok(coreSource.includes("RESET_COIL"));
+  assert.ok(!coreSource.includes("9999"));
   assert.ok(!/\bdocument\./.test(coreSource));
 });
 
@@ -1055,4 +1060,629 @@ test("sim_adapter_logo.js and sim_panel.js expose reusable layered APIs", () => 
   ]) {
     assert.ok(!panelSource.includes(forbidden), `sim_panel.js must not contain ${forbidden}`);
   }
+});
+
+function rawEngine(nodes, edges, io, extra = {}) {
+  return loadIR({
+    nodes,
+    edges,
+    io: Object.assign({
+      digitalInputs: [],
+      digitalOutputs: [],
+      analogInputs: [],
+      analogOutputs: [],
+      markers: [],
+      unsupported: [],
+    }, io),
+    ...extra,
+  });
+}
+
+test("coils use last-write-wins and SET/RESET coils are retentive", () => {
+  const engine = rawEngine(
+    [
+      { id: "FIRST_COIL", kind: "ladder", op: "COIL", params: { address: "Q1" } },
+      { id: "LAST_COIL", kind: "ladder", op: "COIL", params: { address: "Q1" } },
+      { id: "SET_LATCH", kind: "ladder", op: "SET_COIL", params: { address: "M1" } },
+      { id: "RESET_LATCH", kind: "ladder", op: "RESET_COIL", params: { address: "M1" } },
+      { id: "ESTOP_RESET", kind: "ladder", op: "RESET_COIL", params: { address: "Q1" } },
+    ],
+    [
+      { id: "e1", from: "I1", to: "FIRST_COIL", pin: "", inverted: false },
+      { id: "e2", from: "I2", to: "LAST_COIL", pin: "", inverted: false },
+      { id: "e3", from: "I1", to: "SET_LATCH", pin: "", inverted: false },
+      { id: "e4", from: "I2", to: "RESET_LATCH", pin: "", inverted: false },
+      { id: "e5", from: "I3", to: "ESTOP_RESET", pin: "", inverted: false },
+    ],
+    { digitalInputs: ["I1", "I2", "I3"], digitalOutputs: ["Q1"], markers: ["M1"] },
+  );
+  assert.deepEqual(engine.unsupportedBlocks, []);
+
+  engine.setInput("I1", true);
+  let snap = engine.step(50);
+  assert.equal(snap.digital.Q1, false); // later writer is false: no OR accumulation
+  assert.equal(snap.digital.M1, true);
+
+  engine.setInput("I1", false);
+  engine.setInput("I2", true);
+  snap = engine.step(50);
+  assert.equal(snap.digital.Q1, true); // later writer is true: last write wins
+  assert.equal(snap.digital.M1, false);
+
+  // Both standard writers active: the later writer still wins.
+  engine.setInput("I1", true);
+  snap = engine.step(50);
+  assert.equal(snap.digital.Q1, true);
+  assert.equal(snap.digital.M1, false);
+
+  // A later active RESET coil overrides both standard writers (E-stop).
+  engine.setInput("I3", true);
+  snap = engine.step(50);
+  assert.equal(snap.digital.Q1, false);
+
+  // SET/RESET coils hold their state when the rung is de-energized.
+  engine.setInput("I1", false);
+  engine.setInput("I2", false);
+  engine.setInput("I3", false);
+  snap = engine.step(50);
+  assert.equal(snap.digital.M1, false);
+  engine.setInput("I1", true);
+  snap = engine.step(50);
+  assert.equal(snap.digital.M1, true);
+  engine.setInput("I1", false);
+  snap = engine.step(50);
+  assert.equal(snap.digital.M1, true);
+  engine.setInput("I2", true);
+  snap = engine.step(50);
+  assert.equal(snap.digital.M1, false);
+});
+
+test("scan order preserves one-scan marker edge pulses and feedback latches", () => {
+  const engine = rawEngine(
+    [
+      { id: "PWR", kind: "power", op: "POWER_RAIL", params: {} },
+      { id: "START", kind: "ladder", op: "CONTACT", params: { address: "I1" } },
+      { id: "EDGE_M", kind: "ladder", op: "CONTACT", params: { address: "M1" } },
+      { id: "AND1", kind: "logic", op: "AND", params: {} },
+      { id: "Q_COIL", kind: "ladder", op: "COIL", params: { address: "Q1" } },
+      { id: "M_COIL", kind: "ladder", op: "COIL", params: { address: "M1" } },
+    ],
+    [
+      { id: "e1", from: "PWR", to: "START", pin: "", inverted: false },
+      { id: "e2", from: "PWR", to: "EDGE_M", pin: "", inverted: false },
+      { id: "e3", from: "START", to: "AND1", pin: "0", inverted: false },
+      { id: "e4", from: "EDGE_M", to: "AND1", pin: "1", inverted: true },
+      { id: "e5", from: "AND1", to: "Q_COIL", pin: "", inverted: false },
+      { id: "e6", from: "START", to: "M_COIL", pin: "", inverted: false },
+    ],
+    { digitalInputs: ["I1"], digitalOutputs: ["Q1"], markers: ["M1"] },
+  );
+  assert.ok(engine.scanOrder.indexOf("Q_COIL") < engine.scanOrder.indexOf("M_COIL"));
+
+  engine.setInput("I1", true);
+  let snap = engine.step(50);
+  assert.equal(snap.digital.Q1, true); // first scan: M1 was still false
+  assert.equal(snap.digital.M1, true);
+  snap = engine.step(50);
+  assert.equal(snap.digital.Q1, false); // marker edge pulse lasts exactly one scan
+  assert.equal(snap.digital.M1, true);
+
+  const feedback = rawEngine(
+    [
+      { id: "OR1", kind: "logic", op: "OR", params: {} },
+      { id: "Q1", kind: "output", op: "Q", params: {} },
+    ],
+    [
+      { id: "e1", from: "I1", to: "OR1", pin: "0", inverted: false },
+      { id: "e2", from: "Q1", to: "OR1", pin: "1", inverted: false },
+      { id: "e3", from: "OR1", to: "Q1", pin: "", inverted: false },
+    ],
+    { digitalInputs: ["I1"], digitalOutputs: ["Q1"] },
+  );
+  assert.ok(feedback.scanOrder.indexOf("OR1") < feedback.scanOrder.indexOf("Q1"));
+  feedback.setInput("I1", true);
+  snap = feedback.step(50);
+  assert.equal(snap.digital.Q1, true);
+  feedback.setInput("I1", false);
+  snap = feedback.step(50);
+  assert.equal(snap.digital.Q1, true);
+});
+
+test("multi-output FB sourcePin resolves ET, TT, CV and QD", () => {
+  const engine = rawEngine(
+    [
+      { id: "T1", kind: "timer", op: "TON", params: { time: "100ms" } },
+      { id: "C1", kind: "counter", op: "CTU", params: { on: 1, off: 0 } },
+      { id: "SUM", kind: "analog", op: "AMATH", params: { formula: "v1+v2+v3" } },
+    ],
+    [
+      { id: "e1", from: "I1", to: "T1", pin: "IN", inverted: false },
+      { id: "e2", from: "I1", to: "C1", pin: "CU", inverted: false },
+      { id: "e3", from: "T1", to: "SUM", pin: "IN1", sourcePin: "ET", inverted: false },
+      { id: "e4", from: "C1", to: "SUM", pin: "IN2", sourcePin: "CV", inverted: false },
+      { id: "e5", from: "C1", to: "SUM", pin: "IN3", sourcePin: "QD", inverted: false },
+    ],
+    { digitalInputs: ["I1"] },
+  );
+  engine.setInput("I1", true);
+  const snap = engine.step(50);
+  assert.equal(snap.blockStates.T1.etMs, 50);
+  assert.equal(snap.blockStates.C1.count, 1);
+  assert.equal(snap.blockOutputs.SUM, 51); // 50 + 1 + false(0)
+  assert.equal(engine._resolveSource("T1", "TT"), true);
+  assert.equal(engine._resolveSource("T1", "Q"), false);
+  assert.equal(engine._resolveSource("C1", "QD"), false);
+});
+
+test("symbolic, 0-based and dot/colon tags work through the IR registry", () => {
+  const engine = rawEngine(
+    [
+      { id: "Start_PB", kind: "input", op: "I", params: {} },
+      { id: "I0", kind: "input", op: "I", params: {} },
+      { id: "I0.0", kind: "input", op: "I", params: {} },
+      { id: "Local:1:I.Data.0", kind: "input", op: "I", params: {} },
+      { id: "AND1", kind: "logic", op: "AND", params: {} },
+      { id: "Run_Lamp", kind: "output", op: "Q", params: {} },
+      { id: "DB1.DBX0.0", kind: "output", op: "Q", params: {} },
+      { id: "Analog_Sensor", kind: "input", op: "AI", params: {} },
+      { id: "AQ1", kind: "output", op: "AQ", params: {} },
+    ],
+    [
+      { id: "e1", from: "Start_PB", to: "AND1", pin: "0", inverted: false },
+      { id: "e2", from: "I0.0", to: "AND1", pin: "1", inverted: false },
+      { id: "e3", from: "AND1", to: "Run_Lamp", pin: "", inverted: false },
+      { id: "e4", from: "Analog_Sensor", to: "AQ1", pin: "", inverted: false },
+    ],
+    {
+      digitalInputs: ["Start_PB", "I0", "I0.0", "Local:1:I.Data.0"],
+      digitalOutputs: ["Run_Lamp", "DB1.DBX0.0"],
+      analogInputs: ["Analog_Sensor"],
+      analogOutputs: ["AQ1"],
+      analogMeta: { Analog_Sensor: { min: -100, max: 200, step: 0.5 } },
+    },
+  );
+  for (const addr of ["Start_PB", "I0", "I0.0", "Local:1:I.Data.0"]) {
+    assert.ok(engine.digitalInputs.includes(addr), `missing declared input ${addr}`);
+  }
+  assert.ok(engine.digitalOutputs.includes("DB1.DBX0.0"));
+  assert.deepEqual(engine.getSnapshot().io.analogMeta.Analog_Sensor, { min: -100, max: 200, step: 0.5 });
+
+  engine.setInput("start_pb", true);
+  engine.setInput("I0.0", true);
+  engine.setInput("I0", true);
+  engine.setInput("Local:1:I.Data.0", true);
+  let snap = engine.step(50);
+  assert.equal(snap.digital.Run_Lamp, true);
+  assert.equal(snap.digital["Local:1:I.Data.0"], true);
+  assert.equal(snap.blocks.Start_PB.output, true);
+
+  engine.setInput("Analog_Sensor", 25);
+  snap = engine.step(50);
+  assert.equal(snap.analog.Analog_Sensor, 25);
+  assert.equal(snap.analog.AQ1, 25);
+});
+
+test("CTUD supports IEC dual clocks and keeps LOGO single-clock DIR mode", () => {
+  const dual = rawEngine(
+    [{ id: "C1", kind: "counter", op: "CTUD", params: { on: 2, off: 1, start: 0, min: 0, max: 10 } }],
+    [
+      { id: "e1", from: "I1", to: "C1", pin: "CU", inverted: false },
+      { id: "e2", from: "I2", to: "C1", pin: "CD", inverted: false },
+      { id: "e3", from: "I3", to: "C1", pin: "R", inverted: false },
+    ],
+    { digitalInputs: ["I1", "I2", "I3"] },
+  );
+  const pulseDual = (up, down) => {
+    dual.setInput("I1", Boolean(up));
+    dual.setInput("I2", Boolean(down));
+    const snap = dual.step(50);
+    dual.setInput("I1", false);
+    dual.setInput("I2", false);
+    return dual.step(50);
+  };
+  pulseDual(true, false);
+  let snap = pulseDual(true, false);
+  assert.equal(snap.blockStates.C1.count, 2);
+  assert.equal(snap.blockOutputs.C1, true);
+  snap = pulseDual(false, true);
+  assert.equal(snap.blockStates.C1.count, 1);
+  assert.equal(snap.blockOutputs.C1, false);
+  snap = pulseDual(true, true); // simultaneous edges cancel
+  assert.equal(snap.blockStates.C1.count, 1);
+  dual.setInput("I3", true);
+  snap = dual.step(50);
+  assert.equal(snap.blockStates.C1.count, 0);
+
+  // LOGO numeric pin "2" maps to DIR, not CD, and stays single-clock.
+  const logo = makeEngine(
+    [{ id: "C1", opcode: "CTUD", params: { on: 2, off: 1, start: 2, min: 0, max: 10 } }],
+    [
+      wire("I1", "C1", "1"),
+      wire("I2", "C1", "2"),
+    ],
+  );
+  logo.setInput("I2", true);
+  logo.setInput("I1", true);
+  snap = logo.step(50);
+  assert.equal(snap.blockStates.C1.count, 1);
+  assert.equal(snap.blockStates.C1.dir, "down");
+});
+
+test("pulse generators restart after reset release and reduce large dt analytically", () => {
+  const engine = makeEngine(
+    [{ id: "AP", opcode: "APULSE", params: { h_time: "100ms", l_time: "100ms" } }],
+    [wire("I1", "AP", "Trg"), wire("I2", "AP", "R")],
+  );
+  engine.setInput("I1", true);
+  assert.equal(engine.step(50).blockOutputs.AP, true);
+  engine.setInput("I2", true);
+  assert.equal(engine.step(50).blockOutputs.AP, false);
+  engine.setInput("I2", false);
+  let snap = engine.step(50); // EN remains high: restart after reset release
+  assert.equal(snap.blockOutputs.AP, true);
+  assert.equal(snap.blockStates.AP.etMs, 0);
+  snap = engine.step(1000);
+  assert.equal(snap.blockStates.AP.etMs, 0); // 1000 ms modulo 200 ms period
+  assert.equal(snap.blockOutputs.AP, true);
+  snap = engine.step(350);
+  assert.ok(snap.blockStates.AP.etMs >= 0 && snap.blockStates.AP.etMs < 200);
+});
+
+test("TP/WIPE expire before retrigger and handle large dt cleanly", () => {
+  const engine = makeEngine(
+    [{ id: "TP1", opcode: "TP", params: { time: "100ms" } }],
+    [wire("I1", "TP1", "Trg")],
+  );
+  engine.setInput("I1", true);
+  let snap = engine.step(50);
+  assert.equal(snap.blockOutputs.TP1, true);
+  assert.equal(snap.blockStates.TP1.etMs, 0);
+  engine.setInput("I1", false);
+  snap = engine.step(50);
+  assert.equal(snap.blockStates.TP1.etMs, 50);
+  engine.setInput("I1", true); // rising edge on the expiry scan
+  snap = engine.step(50);
+  assert.equal(snap.blockOutputs.TP1, true);
+  assert.equal(snap.blockStates.TP1.etMs, 0);
+  snap = engine.step(1000);
+  assert.equal(snap.blockOutputs.TP1, false);
+  assert.equal(snap.blockStates.TP1.etMs, 0);
+});
+
+test("AMATH substitutes wired slots, scientific notation and configurable div-zero", () => {
+  assert.equal(evaluateMathFormula("1e-7", {}), 1e-7);
+  assert.equal(evaluateMathFormula("2*1E-3", {}), 0.002);
+  const engine = makeEngine(
+    [
+      { id: "AI1", opcode: "AI" },
+      { id: "ADD", opcode: "AMATH", params: { v1: 0, v2: 100, formula: "0+100" } },
+      { id: "SCI", opcode: "AMATH", params: { formula: "v1*1e-7" } },
+    ],
+    [wire("AI1", "ADD", ""), wire("AI1", "SCI", "")],
+  );
+  engine.setInput("AI1", 23);
+  let snap = engine.step(50);
+  assert.equal(snap.blockOutputs.ADD, 123); // wired v1 replaces constant 0
+  assert.equal(snap.blockOutputs.SCI, 23e-7);
+
+  const rawDiv = rawEngine(
+    [
+      { id: "AI1", kind: "input", op: "AI", params: {} },
+      { id: "DIV", kind: "analog", op: "AMATH", params: { formula: "/" } },
+    ],
+    [
+      { id: "e1", from: "AI1", to: "DIV", pin: "IN1", inverted: false },
+      { id: "e2", from: "AI2", to: "DIV", pin: "IN2", inverted: false },
+    ],
+    { analogInputs: ["AI1", "AI2"] },
+  );
+  rawDiv.setInput("AI1", 10);
+  rawDiv.setInput("AI2", 0);
+  snap = rawDiv.step(50);
+  assert.equal(snap.blockOutputs.DIV, 0); // vendor-agnostic default
+});
+
+test("AMUX always exposes four slots without wraparound", () => {
+  const engine = rawEngine(
+    [
+      { id: "MUX3", kind: "analog", op: "AMUX", params: { select: 3, v1: 10, v2: 20 } },
+      { id: "MUX4", kind: "analog", op: "AMUX", params: { select: 3 } },
+    ],
+    [
+      { id: "e1", from: "AI1", to: "MUX4", pin: "AX", inverted: false },
+      { id: "e2", from: "AI2", to: "MUX4", pin: "AY", inverted: false },
+      { id: "e3", from: "AI3", to: "MUX4", pin: "AZ", inverted: false },
+      { id: "e4", from: "AI4", to: "MUX4", pin: "AW", inverted: false },
+    ],
+    { analogInputs: ["AI1", "AI2", "AI3", "AI4"] },
+  );
+  engine.setInput("AI1", 1);
+  engine.setInput("AI2", 2);
+  engine.setInput("AI3", 3);
+  engine.setInput("AI4", 4);
+  const snap = engine.step(50);
+  assert.equal(snap.blockOutputs.MUX3, 0); // no wraparound to v1
+  assert.equal(snap.blockOutputs.MUX4, 4);
+});
+
+test("MOVE is retentive when EN is false", () => {
+  const engine = rawEngine(
+    [
+      { id: "MV", kind: "move", op: "MOVE", params: {} },
+      { id: "AQ1", kind: "output", op: "AQ", params: {} },
+    ],
+    [
+      { id: "e1", from: "I1", to: "MV", pin: "EN", inverted: false },
+      { id: "e2", from: "AI1", to: "MV", pin: "IN", inverted: false },
+      { id: "e3", from: "MV", to: "AQ1", pin: "", inverted: false },
+    ],
+    { digitalInputs: ["I1"], analogInputs: ["AI1"], analogOutputs: ["AQ1"] },
+  );
+  engine.setInput("I1", true);
+  engine.setInput("AI1", 42);
+  let snap = engine.step(50);
+  assert.equal(snap.blockOutputs.MV, 42);
+  assert.equal(snap.analog.AQ1, 42);
+
+  engine.setInput("I1", false);
+  engine.setInput("AI1", 99);
+  snap = engine.step(50);
+  assert.equal(snap.blockOutputs.MV, 42);
+  assert.equal(snap.analog.AQ1, 42);
+
+  engine.setInput("I1", true);
+  snap = engine.step(50);
+  assert.equal(snap.blockOutputs.MV, 99);
+  assert.equal(snap.analog.AQ1, 99);
+});
+
+test("postScanHook is cached per load, reset, step and setInput", () => {
+  let calls = 0;
+  const engine = rawEngine(
+    [
+      { id: "I1", kind: "input", op: "I", params: {} },
+      { id: "Q1", kind: "output", op: "Q", params: {} },
+    ],
+    [{ id: "e1", from: "I1", to: "Q1", pin: "", inverted: false }],
+    { digitalInputs: ["I1"], digitalOutputs: ["Q1"] },
+    {
+      postScanHook(snapshot) {
+        calls++;
+        return { hookCount: calls, hookScan: snapshot.scanCount };
+      },
+    },
+  );
+  assert.equal(calls, 1); // loadIR
+  engine.getSnapshot();
+  engine.getSnapshot();
+  assert.equal(calls, 1);
+  assert.equal(engine.getSnapshot().hookCount, 1);
+
+  engine.step(50);
+  assert.equal(calls, 2);
+  assert.equal(engine.getSnapshot().hookCount, 2);
+  assert.equal(engine.getSnapshot().hookScan, 1);
+
+  engine.setInput("I1", true);
+  assert.equal(calls, 3);
+  engine.reset();
+  assert.equal(calls, 4);
+  assert.equal(engine.getSnapshot().hookScan, 0);
+});
+
+
+class FakeClassList {
+  constructor() { this._set = new Set(); }
+  add(...names) { for (const name of names) this._set.add(name); }
+  remove(...names) { for (const name of names) this._set.delete(name); }
+  toggle(name, force) {
+    const next = force === undefined ? !this._set.has(name) : Boolean(force);
+    if (next) this._set.add(name); else this._set.delete(name);
+    return next;
+  }
+  contains(name) { return this._set.has(name); }
+}
+
+class FakeElement {
+  constructor(tag) {
+    this.tagName = String(tag).toUpperCase();
+    this.children = [];
+    this.attributes = {};
+    this.classList = new FakeClassList();
+    this.listeners = {};
+    this.style = { setProperty() {} };
+    this.textContent = "";
+    this.value = "";
+    this.hidden = false;
+    this.disabled = false;
+    this._innerHTML = "";
+  }
+  get innerHTML() { return this._innerHTML; }
+  set innerHTML(value) {
+    this._innerHTML = String(value);
+    if (this._innerHTML === "") this.children = [];
+  }
+  setAttribute(name, value) { this.attributes[name] = String(value); }
+  getAttribute(name) {
+    return Object.prototype.hasOwnProperty.call(this.attributes, name) ? this.attributes[name] : null;
+  }
+  hasAttribute(name) { return Object.prototype.hasOwnProperty.call(this.attributes, name); }
+  appendChild(child) { this.children.push(child); return child; }
+  addEventListener(type, handler) {
+    if (!this.listeners[type]) this.listeners[type] = [];
+    this.listeners[type].push(handler);
+  }
+  click() { for (const handler of this.listeners.click || []) handler(); }
+  _matches(selector) {
+    const tagMatch = /^([a-z]+)(\[.*)$/i.exec(selector);
+    if (tagMatch && this.tagName !== tagMatch[1].toUpperCase()) return false;
+    const attrPart = tagMatch ? tagMatch[2] : selector;
+    const attrWithVal = /^\[([A-Za-z0-9_-]+)="([^"]*)"\]$/.exec(attrPart);
+    if (attrWithVal) return this.getAttribute(attrWithVal[1]) === attrWithVal[2];
+    const attrOnly = /^\[([A-Za-z0-9_-]+)\]$/.exec(attrPart);
+    if (attrOnly) return this.hasAttribute(attrOnly[1]);
+    return false;
+  }
+  querySelectorAll(selector) {
+    const out = [];
+    const walk = (el) => {
+      for (const child of el.children) {
+        if (child._matches(selector)) out.push(child);
+        out.push(...child.querySelectorAll(selector));
+      }
+    };
+    walk(this);
+    return out;
+  }
+  querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
+  closest(selector) {
+    let cur = this;
+    while (cur) {
+      if (cur._matches(selector)) return cur;
+      cur = cur.parent || null;
+    }
+    return null;
+  }
+}
+
+class FakeDocument {
+  constructor() {
+    this.body = new FakeElement("body");
+    this.documentElement = new FakeElement("html");
+    this.activeElement = null;
+  }
+  createElement(tag) { return new FakeElement(tag); }
+  getElementById(id) {
+    const walk = (el) => {
+      for (const child of el.children) {
+        if (child.getAttribute("id") === id) return child;
+        const found = walk(child);
+        if (found) return found;
+      }
+      return null;
+    };
+    return walk(this.body);
+  }
+}
+
+function buildSimShellDocument() {
+  const doc = new FakeDocument();
+  const ids = [
+    "btn-sim-toggle", "sim-panel", "sim-state-badge", "btn-sim-run",
+    "btn-sim-step", "btn-sim-reset", "lbl-sim-scans", "lbl-sim-time",
+    "sim-scan-count", "sim-time-ms", "sim-body",
+  ];
+  const elements = {};
+  for (const id of ids) {
+    const el = doc.createElement("div");
+    el.setAttribute("id", id);
+    elements[id] = el;
+    doc.body.appendChild(el);
+  }
+  for (const child of doc.body.children) child.parent = doc.body;
+  return { doc, elements };
+}
+
+test("SimPanel honors scanIntervalMs, analogMeta and marker i18n defaults", () => {
+  assert.equal(DEFAULT_I18N.en.simMarkers, "Markers / Flags");
+  assert.equal(DEFAULT_I18N.es.simMarkers, "Marcas / Banderas");
+  const shell = buildSimShellDocument();
+  const engine = loadIR({
+    nodes: [
+      { id: "I1", kind: "input", op: "I", params: {} },
+      { id: "M1", kind: "io", op: "M", params: {} },
+      { id: "AI_TAG", kind: "input", op: "AI", params: {} },
+    ],
+    edges: [],
+    io: {
+      digitalInputs: ["I1"],
+      digitalOutputs: [],
+      analogInputs: ["AI_TAG"],
+      analogOutputs: [],
+      markers: ["M1"],
+      analogMeta: { AI_TAG: { min: -10, max: 20, step: 0.5 } },
+    },
+  });
+  const panel = new SimPanel({
+    document: shell.doc,
+    scanIntervalMs: 25,
+    createEngine: () => engine,
+  });
+  assert.equal(panel.scanIntervalMs, 25);
+  panel.activate();
+  const simBody = shell.elements["sim-body"];
+  const slider = simBody.querySelector('[data-sim-ai="AI_TAG"]');
+  assert.ok(slider);
+  assert.equal(slider.min, "-10");
+  assert.equal(slider.max, "20");
+  assert.equal(slider.step, "0.5");
+  const markerHeader = simBody.querySelector('[data-sim-i18n="simMarkers"]');
+  assert.ok(markerHeader);
+  assert.equal(markerHeader.textContent, "Markers / Flags");
+
+  engine.setInput("AI_TAG", 7.5);
+  panel.refresh();
+  assert.equal(panel._analogReadouts.get("AI_TAG").textContent, "7.5");
+  shell.elements["btn-sim-step"].click();
+  assert.equal(engine.getSnapshot().simTimeMs, 25);
+  panel.deactivate();
+
+  const defaultPanel = new SimPanel({ document: shell.doc });
+  assert.equal(defaultPanel.scanIntervalMs, 50);
+  const appSource = fs.readFileSync(path.resolve(__dirname, "../web/app.js"), "utf8");
+  assert.ok(appSource.includes('"Markers / Backlight"'));
+  assert.ok(appSource.includes('"Marcas / Luz LCD"'));
+});
+
+test("scan order adds implicit parameter and prior coil dependencies", () => {
+  const engine = rawEngine(
+    [
+      { id: "MATH", kind: "analog", op: "AMATH", params: { v1: "AMP", formula: "v1+1" } },
+      { id: "AMP", kind: "analog", op: "AMPLIFIER", params: { gain: 2, offset: 0 } },
+    ],
+    [{ id: "e1", from: "AI1", to: "AMP", pin: "AX", inverted: false }],
+    { analogInputs: ["AI1"] },
+  );
+  assert.ok(engine.scanOrder.indexOf("AMP") < engine.scanOrder.indexOf("MATH"));
+  engine.setInput("AI1", 600);
+  const snap = engine.step(50);
+  assert.equal(snap.blockOutputs.AMP, 1200);
+  assert.equal(snap.blockOutputs.MATH, 1201);
+
+  const ladder = rawEngine(
+    [
+      { id: "PWR", kind: "power", op: "POWER_RAIL", params: {} },
+      { id: "WRITE_Q", kind: "ladder", op: "COIL", params: { address: "Q1" } },
+      { id: "READ_Q", kind: "ladder", op: "CONTACT", params: { address: "Q1" } },
+      { id: "Q_OUT", kind: "output", op: "Q", params: { address: "Q2" } },
+    ],
+    [
+      { id: "e1", from: "I1", to: "WRITE_Q", pin: "", inverted: false },
+      { id: "e2", from: "PWR", to: "READ_Q", pin: "", inverted: false },
+      { id: "e3", from: "READ_Q", to: "Q_OUT", pin: "", inverted: false },
+    ],
+    { digitalInputs: ["I1"], digitalOutputs: ["Q1", "Q2"] },
+  );
+  assert.ok(ladder.scanOrder.indexOf("WRITE_Q") < ladder.scanOrder.indexOf("READ_Q"));
+  ladder.setInput("I1", true);
+  const ladderSnap = ladder.step(50);
+  assert.equal(ladderSnap.digital.Q1, true);
+  assert.equal(ladderSnap.digital.Q2, true); // prior-rung writer visible to later contact
+});
+
+test("clearManualOverride clears stale outputs immediately while paused", () => {
+  const engine = makeEngine(
+    [
+      { id: "B001", opcode: "NI" },
+      { id: "B002", opcode: "AND" },
+    ],
+    [wire("B001", "B002", "")],
+  );
+  engine.setManualOverride("B001", true);
+  engine.step(50);
+  assert.equal(engine.getSnapshot().blockOutputs.B001, true);
+  engine.clearManualOverride("B001");
+  const paused = engine.getSnapshot();
+  assert.equal(paused.blockOutputs.B001, false);
+  assert.equal(paused.manualOverrides.B001, undefined);
 });

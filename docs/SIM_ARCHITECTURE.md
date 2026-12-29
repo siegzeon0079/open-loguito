@@ -83,6 +83,7 @@ This document defines the 3-layer modular simulator architecture designed for by
 - Standard `COIL`, `Q`, and `M` digital assignments use PLC last-write-wins semantics. `SET_COIL` and `RESET_COIL` are retentive and only write their address while their rung is energized.
 - Structured FB outputs are resolved through `edge.sourcePin`: `ET`/`ACC` return elapsed milliseconds, `TT` returns timer-running state, `CV` returns the counter value, and `QD` returns count-down-done; `Q`, `DN`, and `QU` return the block output.
 - `CTUD` supports both cross-vendor modes: distinct IEC `CU` and `CD` clock inputs with independent edge tracking, or a single-clock count input plus `DIR` pin / `dir` parameter for vendor counter behavior.
+- `loadIR()` resolves edges against `exactIdMap` first and falls back to `sourceId` only when unique; duplicate `sourceId` values across multi-diagram projects are marked ambiguous and never hijack edges.
 
 #### Canonical IEC 61131-3 Primitives (`PlcSimEngine`)
 
@@ -134,15 +135,12 @@ Each inspector ships a small vendor adapter that translates its parsed dossier J
 
 ---
 
-## Migration Plan
+## Sibling Rollout Checklist
 
-1. **Current `L10.1` Baseline (`open-loguito`):**
-   - `web/sim_core.js` currently includes both the scan engine and the LOGO! program loader (`loadLogoProgram`), while `web/app.js` houses the Simulate UI controller alongside shell/diagram bindings.
-2. **Pure Refactor `L10.1c` (`open-loguito`):**
-   - Split `web/sim_core.js` and the Simulate UI cleanly into:
-     - `web/sim_core.js` (pure vendor-agnostic `PlcSimEngine` + `SimProgramIR`)
-     - `web/sim_adapter_logo.js` (thin LOGO! translator + LCD `postScanHook`)
-     - `web/sim_panel.js` (reusable ISA-101 Simulate UI controller)
-   - Keep **zero behavior change**, preserving all Node unit tests, Pytest suites, smoke tests, and headless Chromium visual checks.
-3. **Sibling Rollout:**
-   - Copy `web/sim_core.js` and `web/sim_panel.js` byte-for-byte into `open-smc2`, `open-ab`, `open-zap`, and `open-awl`, pairing each with its own `web/sim_adapter_<vendor>.js`.
+`open-loguito v0.10.0` is the frozen gold master for the 3-layer simulator architecture. When rolling out interactive simulation to a sibling offline PLC inspector (`open-smc2`, `open-ab`, `open-zap`, `open-awl`):
+
+1. **Copy shared core & UI:** Copy `web/sim_core.js` and `web/sim_panel.js` byte-for-byte into the sibling repository.
+2. **Implement vendor adapter:** Create a thin `web/sim_adapter_<vendor>.js` translating the sibling's parsed dossier JSON into canonical `SimProgramIR` (plus an optional `postScanHook` for custom HMI/3D views).
+3. **Load scripts in order:** In `web/index.html`, load `sim_core.js` → `sim_adapter_<vendor>.js` → `sim_panel.js` → `app.js` (with `?v=<version>` cache-busters).
+4. **Wire `SimPanel` in `web/app.js`:** Call `SimPanel.createSimPanel({ document, window, lang, i18n, analogUnsupportedOps, createEngine, onHighlightDiagram, onCustomView })`, scoping multi-diagram projects to the active diagram.
+5. **Verify purity & gates:** Confirm zero vendor or DOM strings in `web/sim_core.js`, zero vendor strings in `web/sim_panel.js`, and pass `node --test`, `ruff`, `pytest`, `smoke_test.py`, and `visual_verify.py`.

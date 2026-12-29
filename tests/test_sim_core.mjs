@@ -1,0 +1,566 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import {
+  PlcSimEngine,
+  loadLogoProgram,
+  parseDurationMs,
+  OPCODE_ALIASES,
+} from "../web/sim_core.js";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const demoDir = path.resolve(__dirname, "../web/demos");
+
+function makeEngine(blocks, connections = [], extra = {}) {
+  return new PlcSimEngine({ blocks, connections, ...extra });
+}
+
+function wire(source_block, target_block, target_pin = "", extra = {}) {
+  return { source_block, target_block, target_pin, source_pin: "", negate: false, ...extra };
+}
+
+function stepN(engine, count, dt = 50) {
+  let snap = engine.getSnapshot();
+  for (let i = 0; i < count; i++) snap = engine.step(dt);
+  return snap;
+}
+
+test("exports are available and duration parsing is deterministic", () => {
+  assert.equal(typeof PlcSimEngine, "function");
+  assert.equal(typeof loadLogoProgram, "function");
+  assert.equal(OPCODE_ALIASES.PULSE_RELAY, "PULSE");
+  assert.equal(parseDurationMs("5s"), 5000);
+  assert.equal(parseDurationMs("500ms"), 500);
+  assert.equal(parseDurationMs("T#1.5s"), 1500);
+  assert.equal(parseDurationMs("01:30"), 90000);
+  assert.equal(parseDurationMs("250"), 250);
+});
+
+test("step guards invalid dt and reset restores deterministic runtime state", () => {
+  const engine = makeEngine(
+    [{ id: "T1", opcode: "TON", params: { time: "100ms" } }],
+    [wire("I1", "T1", "Trg")],
+  );
+  engine.setInput("I1", true);
+  const snap = engine.step();
+  assert.equal(snap.scanCount, 1);
+  assert.equal(snap.simTimeMs, 50);
+  assert.equal(snap.blockStates.T1.etMs, 50);
+  for (const bad of [0, -1, NaN, Infinity, "50"]) {
+    assert.throws(() => engine.step(bad));
+  }
+  assert.equal(engine.getSnapshot().scanCount, 1);
+  engine.step(50);
+  assert.equal(engine.getSnapshot().blockOutputs.T1, true);
+  engine.reset();
+  const reset = engine.getSnapshot();
+  assert.equal(reset.scanCount, 0);
+  assert.equal(reset.simTimeMs, 0);
+  assert.equal(reset.blockOutputs.T1, false);
+  assert.equal(reset.blockStates.T1.etMs, 0);
+  assert.equal(reset.digital.I1, false);
+});
+
+test("logic gates support inverted pins and unconnected input defaults", () => {
+  const engine = makeEngine([
+    { id: "AND1", opcode: "AND" },
+    { id: "NAND1", opcode: "NAND" },
+    { id: "OR1", opcode: "OR" },
+    { id: "NOR1", opcode: "NOR" },
+    { id: "XOR1", opcode: "XOR" },
+    { id: "NOT1", opcode: "NOT" },
+  ], [
+    wire("I1", "AND1", "0"),
+    wire("I2", "AND1", "1"),
+    wire("I1", "NAND1", "0"),
+    wire("I2", "NAND1", "1"),
+    wire("I1", "OR1", "0"),
+    wire("I1", "NOR1", "0"),
+    wire("I1", "XOR1", "0"),
+    wire("I2", "XOR1", "1"),
+    wire("I1", "NOT1", "0"),
+  ]);
+  engine.setInput("I1", true);
+  engine.setInput("I2", false);
+  let snap = engine.step();
+  assert.equal(snap.blockOutputs.AND1, false);
+  assert.equal(snap.blockOutputs.NAND1, true);
+  assert.equal(snap.blockOutputs.OR1, true);
+  assert.equal(snap.blockOutputs.NOR1, false);
+  assert.equal(snap.blockOutputs.XOR1, true);
+  assert.equal(snap.blockOutputs.NOT1, false);
+
+  engine.setInput("I2", true);
+  snap = engine.step();
+  assert.equal(snap.blockOutputs.AND1, true);
+  assert.equal(snap.blockOutputs.NAND1, false);
+  assert.equal(snap.blockOutputs.XOR1, false);
+  assert.equal(snap.blockOutputs.NOT1, false);
+
+  // AND/NAND missing pins behave as neutral true when at least one pin is wired.
+  const defaults = makeEngine([
+    { id: "A", opcode: "AND" },
+    { id: "N", opcode: "NAND" },
+    { id: "O", opcode: "OR" },
+    { id: "X", opcode: "XOR" },
+    { id: "NAND_NEG", opcode: "NAND" },
+  ], [
+    wire("I1", "A", "0"),
+    wire("I1", "N", "0"),
+    wire("I1", "O", "0"),
+    wire("I1", "X", "0"),
+    wire("I1", "NAND_NEG", "0", { negate: true }),
+  ]);
+  defaults.setInput("I1", true);
+  snap = defaults.step();
+  assert.equal(snap.blockOutputs.A, true);
+  assert.equal(snap.blockOutputs.N, false);
+  assert.equal(snap.blockOutputs.O, true);
+  assert.equal(snap.blockOutputs.X, true);
+  assert.equal(snap.blockOutputs.NAND_NEG, true);
+});
+
+test("edge gates, triggers, latches, pulse relay and cyclic feedback", () => {
+  const engine = makeEngine([
+    { id: "AE", opcode: "AND_EDGE" },
+    { id: "NE", opcode: "NAND_EDGE" },
+    { id: "RT", opcode: "R_TRIG" },
+    { id: "FT", opcode: "F_TRIG" },
+    { id: "RS", opcode: "RS" },
+    { id: "SR", opcode: "SR" },
+    { id: "PR", opcode: "PulseRelay" },
+  ], [
+    wire("I1", "AE", "0"),
+    wire("I1", "NE", "0"),
+    wire("I1", "RT", "0"),
+    wire("I1", "FT", "0"),
+    wire("I1", "RS", "S"),
+    wire("I2", "RS", "R"),
+    wire("I1", "SR", "S"),
+    wire("I2", "SR", "R"),
+    wire("I1", "PR", "Trg"),
+    wire("I2", "PR", "R"),
+  ]);
+  engine.setInput("I1", true);
+  let snap = engine.step();
+  assert.equal(snap.blockOutputs.AE, true);
+  assert.equal(snap.blockOutputs.NE, false);
+  assert.equal(snap.blockOutputs.RT, true);
+  assert.equal(snap.blockOutputs.FT, false);
+  assert.equal(snap.blockOutputs.RS, true);
+  assert.equal(snap.blockOutputs.SR, true);
+  assert.equal(snap.blockOutputs.PR, true);
+
+  snap = engine.step();
+  assert.equal(snap.blockOutputs.AE, false);
+  assert.equal(snap.blockOutputs.RT, false);
+
+  engine.setInput("I2", true);
+  snap = engine.step();
+  assert.equal(snap.blockOutputs.RS, false);
+  assert.equal(snap.blockOutputs.SR, true); // set-dominant
+  assert.equal(snap.blockOutputs.PR, false);
+
+  // Falling input produces a one-scan F_TRIG pulse.
+  engine.setInput("I1", false);
+  snap = engine.step();
+  assert.equal(snap.blockOutputs.FT, true);
+
+  // RS reset-dominant and SR set-dominant when both inputs are active.
+  engine.setInput("I1", true);
+  snap = engine.step();
+  assert.equal(snap.blockOutputs.RS, false);
+  assert.equal(snap.blockOutputs.SR, true);
+
+  // Self-holding feedback through an OR block: I1 starts, I2 holds Q1.
+  const feedback = makeEngine([
+    { id: "OR1", opcode: "OR" },
+    { id: "Q1", opcode: "Q" },
+  ], [
+    wire("I1", "OR1", "0"),
+    wire("Q1", "OR1", "1"),
+    wire("OR1", "Q1", ""),
+  ]);
+  feedback.setInput("I1", true);
+  snap = feedback.step();
+  assert.equal(snap.blockOutputs.Q1, true);
+  assert.equal(snap.digital.Q1, true);
+  feedback.setInput("I1", false);
+  snap = feedback.step();
+  assert.equal(snap.blockOutputs.Q1, true);
+  assert.equal(snap.digital.Q1, true);
+});
+
+test("timers TON, TOF, TON/TOF, TONR, TP and WIPE step deterministically", () => {
+  const engine = makeEngine([
+    { id: "TON1", opcode: "TON", params: { time: "100ms" } },
+    { id: "TOF1", opcode: "TOF", params: { time: "100ms" } },
+    { id: "COMB", opcode: "TON_TOF", params: { on: "100ms", off: "100ms" } },
+    { id: "TONR1", opcode: "TONR", params: { time: "100ms" } },
+    { id: "TP1", opcode: "TP", params: { time: "100ms" } },
+    { id: "WIPE1", opcode: "WipingRelay", params: { time: "100ms" } },
+  ], [
+    wire("I1", "TON1", "Trg"),
+    wire("I1", "TOF1", "Trg"),
+    wire("I1", "COMB", "Trg"),
+    wire("I1", "TONR1", "Trg"),
+    wire("I1", "TP1", "Trg"),
+    wire("I1", "WIPE1", "Trg"),
+    wire("I2", "TONR1", "R"),
+  ]);
+  engine.setInput("I1", true);
+  let snap = engine.step();
+  assert.equal(snap.blockOutputs.TON1, false);
+  assert.equal(snap.blockOutputs.TOF1, true);
+  assert.equal(snap.blockOutputs.COMB, false);
+  assert.equal(snap.blockOutputs.TONR1, false);
+  assert.equal(snap.blockOutputs.TP1, true);
+  assert.equal(snap.blockOutputs.WIPE1, true);
+  assert.equal(snap.blockStates.TON1.etMs, 50);
+  assert.equal(snap.blockStates.TP1.etMs, 0);
+
+  snap = engine.step();
+  assert.equal(snap.blockOutputs.TON1, true);
+  assert.equal(snap.blockOutputs.COMB, true);
+  assert.equal(snap.blockOutputs.TONR1, true);
+  assert.equal(snap.blockOutputs.TP1, true);
+  assert.equal(snap.blockOutputs.WIPE1, true);
+  assert.equal(snap.blockStates.TP1.etMs, 50);
+
+  snap = engine.step();
+  assert.equal(snap.blockOutputs.TP1, false);
+  assert.equal(snap.blockOutputs.WIPE1, false);
+
+  // Retentive timer holds elapsed time when input falls.
+  engine.setInput("I1", false);
+  snap = engine.step();
+  assert.equal(snap.blockOutputs.TON1, false);
+  assert.equal(snap.blockStates.TON1.etMs, 0);
+  assert.equal(snap.blockOutputs.TOF1, true);
+  assert.equal(snap.blockOutputs.COMB, true);
+  assert.equal(snap.blockOutputs.TONR1, true);
+  assert.equal(snap.blockStates.TONR1.etMs, 100);
+
+  snap = engine.step();
+  assert.equal(snap.blockOutputs.TOF1, false);
+  // Off delay on combined timer also expires.
+  snap = engine.step();
+  assert.equal(snap.blockOutputs.COMB, false);
+
+  engine.setInput("I2", true);
+  snap = engine.step();
+  assert.equal(snap.blockOutputs.TONR1, false);
+  assert.equal(snap.blockStates.TONR1.etMs, 0);
+});
+
+test("asynchronous and symmetrical pulse generators toggle on deterministic scans", () => {
+  const engine = makeEngine([
+    { id: "AP", opcode: "APULSE", params: { h_time: "100ms", l_time: "100ms" } },
+    { id: "SP", opcode: "SPULSE", params: { time: "100ms" } },
+    { id: "PG", opcode: "PulseGenerator", params: { on: "100ms", off: "100ms" } },
+  ], [
+    wire("I1", "AP", "Trg"),
+    wire("I1", "SP", "Trg"),
+    wire("I1", "PG", "Trg"),
+  ]);
+  engine.setInput("I1", true);
+  assert.equal(engine.step().blockOutputs.AP, true);
+  assert.equal(engine.step().blockOutputs.AP, true);
+  const low = engine.step();
+  assert.equal(low.blockOutputs.AP, false);
+  assert.equal(low.blockOutputs.SP, false);
+  assert.equal(low.blockOutputs.PG, false);
+  assert.equal(engine.step().blockOutputs.AP, false);
+  const high = engine.step();
+  assert.equal(high.blockOutputs.AP, true);
+  assert.equal(high.blockOutputs.SP, true);
+  assert.equal(high.blockOutputs.PG, true);
+
+  engine.setInput("I1", false);
+  const stopped = engine.step();
+  assert.equal(stopped.blockOutputs.AP, false);
+  assert.equal(stopped.blockOutputs.SP, false);
+});
+
+test("up/down counters support thresholds, direction and reset", () => {
+  const engine = makeEngine([
+    { id: "CTU1", opcode: "CTU", params: { on: 3, off: 1, start: 0, min: 0, max: 10 } },
+    { id: "CTUD1", opcode: "UpDownCounter", params: { on: 2, off: 1, start: 0, min: 0, max: 10 } },
+  ], [
+    wire("I1", "CTU1", "Cnt"),
+    wire("I2", "CTU1", "R"),
+    wire("I1", "CTUD1", "Cnt"),
+    wire("I3", "CTUD1", "Dir"),
+    wire("I2", "CTUD1", "R"),
+  ]);
+  const pulse = (engineRef, cycles = 1) => {
+    let snap;
+    for (let i = 0; i < cycles; i++) {
+      engineRef.setInput("I1", true);
+      snap = engineRef.step();
+      engineRef.setInput("I1", false);
+      snap = engineRef.step();
+    }
+    return snap;
+  };
+  let snap = pulse(engine, 2);
+  assert.equal(snap.blockStates.CTU1.count, 2);
+  assert.equal(snap.blockOutputs.CTU1, false);
+  snap = pulse(engine, 1);
+  assert.equal(snap.blockStates.CTU1.count, 3);
+  assert.equal(snap.blockOutputs.CTU1, true);
+  assert.equal(snap.blockStates.CTUD1.count, 3);
+  assert.equal(snap.blockOutputs.CTUD1, true);
+
+  snap = pulse(engine, 2);
+  assert.equal(snap.blockStates.CTU1.count, 5);
+  assert.equal(snap.blockStates.CTUD1.count, 5);
+
+  // Direction true counts down and off threshold clears output at count 1.
+  engine.setInput("I3", true);
+  for (let i = 0; i < 4; i++) snap = pulse(engine, 1);
+  assert.equal(snap.blockStates.CTUD1.count, 1);
+  assert.equal(snap.blockOutputs.CTUD1, false);
+
+  engine.setInput("I2", true);
+  engine.step();
+  snap = engine.getSnapshot();
+  assert.equal(snap.blockStates.CTU1.count, 0);
+  assert.equal(snap.blockStates.CTUD1.count, 0);
+  assert.equal(snap.blockOutputs.CTU1, false);
+  assert.equal(snap.blockOutputs.CTUD1, false);
+  engine.setInput("I2", false);
+  engine.step();
+});
+
+test("analog blocks: comparator, threshold, amplifier, mux and math", () => {
+  const engine = makeEngine([
+    { id: "CMP", opcode: "AnalogComparator" },
+    { id: "THR", opcode: "AnalogThresholdTrigger", params: { on: 500, off: 400 } },
+    { id: "AMP", opcode: "AnalogAmplifier", params: { gain: 2, offset: 10 } },
+    { id: "MUX", opcode: "AnalogMux", params: { v1: 100, v2: 200 } },
+    { id: "ADD", opcode: "MathInstruction", params: { formula: "v1+v2" } },
+    { id: "SUB", opcode: "MathInstruction", params: { formula: "-" } },
+    { id: "MUL", opcode: "MathInstruction", params: { formula: "*" } },
+    { id: "DIV", opcode: "MathInstruction", params: { formula: "/" } },
+  ], [
+    wire("AI1", "CMP", "Ax"),
+    wire("AI2", "CMP", "Ay"),
+    wire("AI1", "THR", "Ax"),
+    wire("AI1", "AMP", "Ax"),
+    wire("AI1", "MUX", ""),
+    wire("AI2", "MUX", ""),
+    wire("I1", "MUX", "S1"),
+    wire("AI1", "ADD", ""),
+    wire("AI2", "ADD", ""),
+    wire("AI1", "SUB", ""),
+    wire("AI2", "SUB", ""),
+    wire("AI1", "MUL", ""),
+    wire("AI2", "MUL", ""),
+    wire("AI1", "DIV", ""),
+    wire("AI2", "DIV", ""),
+  ]);
+  engine.setInput("AI1", 600);
+  engine.setInput("AI2", 500);
+  engine.setInput("I1", false);
+  let snap = engine.step();
+  assert.equal(snap.blockOutputs.CMP, true);
+  assert.equal(snap.blockOutputs.THR, true);
+  assert.equal(snap.blockOutputs.AMP, 1210);
+  assert.equal(snap.blockOutputs.MUX, 600);
+  assert.equal(snap.blockOutputs.ADD, 1100);
+  assert.equal(snap.blockOutputs.SUB, 100);
+  assert.equal(snap.blockOutputs.MUL, 300000);
+  assert.equal(snap.blockOutputs.DIV, 1.2);
+
+  engine.setInput("AI1", 450);
+  engine.setInput("I1", true);
+  snap = engine.step();
+  assert.equal(snap.blockOutputs.CMP, false);
+  assert.equal(snap.blockOutputs.THR, true); // hysteresis: off at <= 400
+  assert.equal(snap.blockOutputs.MUX, 500);
+
+  engine.setInput("AI1", 350);
+  snap = engine.step();
+  assert.equal(snap.blockOutputs.THR, false);
+  assert.equal(snap.blockOutputs.MUX, 500);
+
+  engine.setInput("AI1", 10);
+  engine.setInput("AI2", 0);
+  snap = engine.step();
+  const div = snap.blockOutputs.DIV;
+  assert.ok(Number.isFinite(div));
+  assert.equal(div, 9999);
+});
+
+test("unsupported hardware blocks expose flag, warning and manual-override chaining", () => {
+  const engine = makeEngine([
+    { id: "B001", opcode: "NI" },
+    { id: "B002", opcode: "AND" },
+    { id: "B003", opcode: "NQ" },
+  ], [
+    wire("B001", "B002", ""),
+    wire("B002", "B003", ""),
+  ]);
+  let snap = engine.step();
+  assert.equal(snap.blocks.B001.unsupported, true);
+  assert.equal(snap.blocks.B003.unsupported, true);
+  assert.deepEqual(snap.unsupportedBlocks, ["B001", "B003"]);
+  assert.ok(snap.warnings.length >= 2);
+  assert.equal(snap.blockStates.B001.unsupported, true);
+  assert.equal(snap.blockOutputs.B003, false);
+
+  engine.setManualOverride("B001", true);
+  snap = engine.step();
+  assert.equal(snap.blockOutputs.B001, true);
+  assert.equal(snap.blockOutputs.B002, true);
+  assert.equal(snap.blockOutputs.B003, false);
+  assert.equal(snap.manualOverrides.B001, true);
+  engine.setManualOverride("B003", true);
+  snap = engine.step();
+  assert.equal(snap.blockOutputs.B003, true);
+
+  engine.clearManualOverride("B001");
+  engine.clearManualOverride("B003");
+  snap = engine.step();
+  assert.equal(snap.blockOutputs.B001, false);
+  assert.equal(snap.blockOutputs.B002, false);
+  assert.equal(snap.blockOutputs.B003, false);
+
+  // Hardware-only timers/shift registers/controllers never crash.
+  for (const opcode of ["Weekly Timer", "Annual Timer", "Shift Register", "PI Controller", "PulseRelay"]) {
+    const e = makeEngine([{ id: "X1", opcode }]);
+    const s = e.step();
+    assert.ok(typeof s.blockOutputs.X1 === "boolean");
+  }
+});
+
+test("message text LCD interpolation and M25/M28/M29 backlight flags", () => {
+  const engine = makeEngine([
+    { id: "T1", opcode: "TON", params: { time: "100ms" } },
+    { id: "CT1", opcode: "CTU", params: { on: 1, off: 0 } },
+    { id: "MSG1", opcode: "MSG", params: { lines: ["LINE ONE", "COUNT: [T1]", "VALUE: [CT1]", "RAW: [I1]"], priority: 5 } },
+    { id: "M25", opcode: "M" },
+    { id: "M28", opcode: "M" },
+    { id: "M29", opcode: "M" },
+  ], [
+    wire("I1", "T1", "Trg"),
+    wire("I1", "CT1", "Cnt"),
+  ]);
+  let snap = engine.step();
+  assert.equal(snap.lcd.active, true);
+  assert.equal(snap.lcd.blockId, "MSG1");
+  assert.deepEqual(snap.lcd.lines, ["LINE ONE", "COUNT: 0", "VALUE: 0", "RAW: 0"]);
+  assert.equal(snap.lcd.text, "LINE ONE\nCOUNT: 0\nVALUE: 0\nRAW: 0");
+  assert.equal(snap.lcd.backlightFlags.M25, false);
+  assert.equal(snap.lcd.backlightFlags.M28, false);
+  assert.equal(snap.lcd.backlightFlags.M29, false);
+  assert.equal(snap.lcd.backlight, "default");
+
+  engine.setInput("I1", true);
+  snap = engine.step();
+  snap = engine.step();
+  assert.deepEqual(snap.lcd.lines, ["LINE ONE", "COUNT: 1", "VALUE: 1", "RAW: 1"]);
+
+  engine.setInput("M25", true);
+  snap = engine.step();
+  assert.equal(snap.backlightFlags.M25, true);
+  assert.equal(snap.lcd.backlight, "white");
+  assert.equal(snap.lcd.M25, true);
+
+  engine.setInput("M28", true);
+  snap = engine.step();
+  assert.equal(snap.lcd.backlight, "amber");
+
+  engine.setInput("M29", true);
+  snap = engine.step();
+  assert.equal(snap.lcd.backlight, "red");
+  assert.equal(snap.lcd.backlightFlags.M29, true);
+  assert.equal(snap.lcd.M29, true);
+});
+
+test("loadLogoProgram loads built-in demos cleanly and deterministically", () => {
+  const pump = loadLogoProgram(JSON.parse(fs.readFileSync(path.join(demoDir, "pump_control_fbd.json"), "utf8")));
+  assert.ok(pump instanceof PlcSimEngine);
+  assert.deepEqual(pump.unsupportedBlocks, ["B004"]);
+  assert.ok(pump.scanOrder.indexOf("B001") < pump.scanOrder.indexOf("B006"));
+  assert.equal(pump.getSnapshot().blocks.B004.unsupported, true);
+  pump.setManualOverride("B004", 42);
+  let pumpSnap = pump.step(50);
+  assert.equal(pumpSnap.blockOutputs.B004, 42);
+
+  // The message block becomes active when driven true; dynamic references interpolate.
+  pump.setManualOverride("B003", true);
+  pump.setInput("M25", true);
+  pump.setInput("M28", true);
+  pumpSnap = pump.step(50);
+  assert.equal(pumpSnap.lcd.active, true);
+  assert.equal(pumpSnap.lcd.blockId, "B005");
+  assert.ok(pumpSnap.lcd.text.includes("PUMP STATION 01"));
+  assert.ok(pumpSnap.lcd.text.includes("FLOW: 42 L/m"));
+  assert.equal(pumpSnap.lcd.backlight, "amber");
+  assert.equal(pumpSnap.lcd.backlightFlags.M28, true);
+
+  const beforeReset = pump.getSnapshot();
+  pump.reset();
+  const afterReset = pump.getSnapshot();
+  assert.equal(afterReset.scanCount, 0);
+  assert.deepEqual(afterReset.manualOverrides, {});
+  pump.setManualOverride("B004", 42);
+  pump.setManualOverride("B003", true);
+  pump.setInput("M25", true);
+  pump.setInput("M28", true);
+  pump.step(50);
+  assert.deepEqual(pump.getSnapshot().blockOutputs, beforeReset.blockOutputs);
+  assert.deepEqual(pump.getSnapshot().lcd.lines, beforeReset.lcd.lines);
+
+  const kop = loadLogoProgram(JSON.parse(fs.readFileSync(path.join(demoDir, "motor_starter_kop.json"), "utf8")));
+  assert.deepEqual(kop.inputs, ["I1", "I2", "I3"]);
+  assert.ok(kop.scanOrder.includes("M1"));
+  const kop1 = kop.step(50);
+  const kop2 = kop.step(50);
+  assert.equal(kop2.scanCount, 2);
+  assert.equal(typeof kop1.blockOutputs.I1, "boolean");
+
+  const network = loadLogoProgram(JSON.parse(fs.readFileSync(path.join(demoDir, "plant_network_project.json"), "utf8")));
+  assert.deepEqual(network.unsupportedBlocks.sort(), ["B001", "B003"]);
+  network.setManualOverride("B001", true);
+  const netSnap = network.step(50);
+  assert.equal(netSnap.blockOutputs.B002, true);
+  assert.equal(netSnap.blockOutputs.B003, false);
+  assert.equal(netSnap.blocks.B003.unsupported, true);
+
+  const udf = loadLogoProgram(JSON.parse(fs.readFileSync(path.join(demoDir, "valve_interlock_udf.json"), "utf8")));
+  assert.equal(udf.blocks.length, 0);
+  assert.equal(udf.step(50).scanCount, 1);
+
+  const protectedMeta = loadLogoProgram(JSON.parse(fs.readFileSync(path.join(demoDir, "protected_v84_oa004.json"), "utf8")));
+  assert.equal(protectedMeta.blocks.length, 0);
+  assert.equal(protectedMeta.step(50).warnings.length, 0);
+});
+
+test("analog and digital I/O discovery works from explicit blocks", () => {
+  const engine = makeEngine([
+    { id: "I1", opcode: "I" },
+    { id: "I2", opcode: "I" },
+    { id: "AI1", opcode: "AI" },
+    { id: "Q1", opcode: "Q" },
+    { id: "AQ1", opcode: "AQ" },
+    { id: "AND1", opcode: "AND" },
+  ], [
+    wire("I1", "AND1", ""),
+    wire("AND1", "Q1", ""),
+    wire("AI1", "AQ1", ""),
+  ]);
+  assert.deepEqual(engine.inputs, ["I1", "I2"]);
+  assert.deepEqual(engine.outputs, ["Q1"]);
+  assert.deepEqual(engine.analogs, ["AI1", "AQ1"]);
+  engine.setInput("I1", true);
+  engine.setInput("AI1", 321);
+  const snap = engine.step();
+  assert.equal(snap.digital.Q1, true);
+  assert.equal(snap.analog.AQ1, 321);
+});

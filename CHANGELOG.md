@@ -16,6 +16,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - **Demo SFC Exercise (`L9.3`):** Added chained `B006` (`TON`, `RampDelay`) to `pump_control_fbd` in `scripts/build_demos.py` (keeping the 5-demo shell count) so `scripts/visual_verify.py` actively runs its `.sfc-svg` `getBBox()` overflow and single-language title checks in both EN and ES.
 
 ### Fixed
+- **Theme-Aware HMI Card & LCD Framing (`L10.3`):** Made outer `.hmi-bezel-card` theme-aware across Light and Dark modes while keeping the inner `.hmi-lcd-wrap` physical LCD bezel dark, harmonized Simulate mini-LCD framing, and added automated contrast checks.
 - **Motor Starter KOP Demo Wiring (`L10.2`):** Rebuilt `motor_starter_kop` in `scripts/build_demos.py` (and regenerated its demo assets) with 10 real KOP blocks (`POWER_RAIL`, `CONTACT`, `NC_CONTACT`, `COIL`) and 10 wires across 3 rungs (seal-in motor starter, run lamp, fault lamp), enabling valid LAD reconstruction, connected derived FBD, clean IEC 61131-3 ST, and live Simulate seal-in latching.
 - **Light Mode LCD Pill Contrast (`L10.2`):** Fixed `.hmi-bezel-card` backlight pill contrast in `src/open_zba/render_html.py` (`#eef2f7` text, `#7c8ba1` border).
 

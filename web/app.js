@@ -519,13 +519,32 @@
     // Restore static dossier LCD preview cards if modified
     for (const card of Array.from(doc.querySelectorAll(".hmi-bezel-card"))) {
       const wrap = card.querySelector(".hmi-lcd-wrap");
-      if (!wrap) continue;
-      const origTint = wrap.getAttribute("data-orig-tint");
-      if (origTint) wrap.style.setProperty("--hmi-tint", origTint);
+      if (wrap) {
+        const origTint = wrap.getAttribute("data-orig-tint");
+        if (origTint) wrap.style.setProperty("--hmi-tint", origTint);
+      }
       const bm = card.querySelector("[data-hmi-bm]");
       const tde = card.querySelector("[data-hmi-tde]");
       if (bm && bm.hasAttribute("data-orig-html")) bm.innerHTML = bm.getAttribute("data-orig-html");
       if (tde && tde.hasAttribute("data-orig-html")) tde.innerHTML = tde.getAttribute("data-orig-html");
+
+      const blkPill = card.querySelector('[data-hmi-field="block"]');
+      if (blkPill && blkPill.hasAttribute("data-orig-text")) {
+        blkPill.textContent = blkPill.getAttribute("data-orig-text");
+      }
+      const prioPill = card.querySelector('[data-hmi-field="priority"]');
+      if (prioPill && prioPill.hasAttribute("data-orig-text")) {
+        prioPill.textContent = prioPill.getAttribute("data-orig-text");
+      }
+      const select = card.querySelector(".hmi-screen");
+      if (select && select.hasAttribute("data-orig-value")) {
+        select.value = select.getAttribute("data-orig-value");
+      }
+      for (const btn of Array.from(card.querySelectorAll(".hmi-light-btn"))) {
+        if (btn.hasAttribute("data-orig-active")) {
+          btn.classList.toggle("hmi-active", btn.getAttribute("data-orig-active") === "1");
+        }
+      }
     }
   }
 
@@ -583,17 +602,35 @@
       }
 
       const blkPill = card.querySelector('[data-hmi-field="block"]');
-      if (blkPill && lcd.blockId) blkPill.textContent = "Block ID " + lcd.blockId;
+      if (blkPill) {
+        if (!blkPill.hasAttribute("data-orig-text")) {
+          blkPill.setAttribute("data-orig-text", blkPill.textContent || "");
+        }
+        if (lcd.blockId) blkPill.textContent = "Block ID " + lcd.blockId;
+      }
       const prioPill = card.querySelector('[data-hmi-field="priority"]');
-      if (prioPill) prioPill.textContent = "Priority " + (lcd.priority !== null && lcd.priority !== undefined ? lcd.priority : "-");
+      if (prioPill) {
+        if (!prioPill.hasAttribute("data-orig-text")) {
+          prioPill.setAttribute("data-orig-text", prioPill.textContent || "");
+        }
+        prioPill.textContent = "Priority " + (lcd.priority !== null && lcd.priority !== undefined ? lcd.priority : "-");
+      }
 
       const select = card.querySelector(".hmi-screen");
-      if (select && lcd.blockId && Array.isArray(lcd.messages)) {
-        const idx = lcd.messages.findIndex((m) => m.blockId === lcd.blockId);
-        if (idx >= 0) select.value = String(idx);
+      if (select) {
+        if (!select.hasAttribute("data-orig-value")) {
+          select.setAttribute("data-orig-value", select.value);
+        }
+        if (lcd.blockId && Array.isArray(lcd.messages)) {
+          const idx = lcd.messages.findIndex((m) => m.blockId === lcd.blockId);
+          if (idx >= 0) select.value = String(idx);
+        }
       }
 
       for (const btn of Array.from(card.querySelectorAll(".hmi-light-btn"))) {
+        if (!btn.hasAttribute("data-orig-active")) {
+          btn.setAttribute("data-orig-active", btn.classList.contains("hmi-active") ? "1" : "0");
+        }
         btn.classList.toggle("hmi-active", btn.getAttribute("data-hmi-tint") === tint);
       }
     }
@@ -943,6 +980,7 @@
         await new Promise((resolve, reject) => {
           const s = document.createElement("script");
           s.src = PYODIDE_URL;
+          s.crossOrigin = "anonymous";
           s.onload = resolve;
           s.onerror = () => reject(new Error(t.errPyodideCdn));
           document.head.appendChild(s);

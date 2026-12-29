@@ -53,6 +53,10 @@ def test_render_html_dossier_controls_escaping_and_redaction() -> None:
     )
     doc = render_html_dossier(dossier)
     assert "<!DOCTYPE html>" in doc
+    assert (
+        '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; '
+        "img-src 'self' data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline';\"/>"
+    ) in doc
     assert "SuperSecretRawValue" not in doc
     assert "&lt;set&gt;" in doc or "<set>" in doc
     assert "&lt;none&gt;" in doc or "<none>" in doc
@@ -194,3 +198,34 @@ def test_open_zba_exports_st_helpers() -> None:
     assert open_zba.__version__ == "0.9.1"
     assert callable(open_zba.lower_diagram_to_st)
     assert callable(open_zba.export_project_st)
+
+
+def test_build_hardware_csv_neutralizes_formula_injection() -> None:
+    import csv
+    import io
+
+    dossier = ProjectDossier(
+        path="=cmd!A0.lsc",
+        format_id="lsc",
+        hardware="+SUM(1,2)",
+        network_devices=[
+            NetworkDevice(
+                id="1",
+                name="@SUM(1,1)",
+                type="\t=1+1",
+                ip="\r=evil",
+                subnet="255.255.255.0",
+                gateway="plain",
+            ),
+            NetworkDevice(id="2", name="-", type="LOGO8", ip="-5"),
+        ],
+    )
+    rows = list(csv.reader(io.StringIO(build_hardware_csv(dossier))))
+    flat = [cell for row in rows for cell in row]
+    assert "'=cmd!A0.lsc" in flat
+    assert "'+SUM(1,2)" in flat
+    assert "'@SUM(1,1)" in flat
+    assert "'\t=1+1" in flat
+    assert "'\r=evil" in flat
+    assert "-5" in flat  # numeric negative remains untouched
+    assert "-" in flat  # literal dash remains untouched

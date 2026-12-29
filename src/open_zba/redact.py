@@ -17,15 +17,28 @@ SENSITIVE_FIELDS: frozenset[str] = frozenset(
 )
 
 _SENSITIVE_FIELDS_LOWER: frozenset[str] = frozenset(f.lower() for f in SENSITIVE_FIELDS)
+_SENSITIVE_TOKENS: tuple[str, ...] = (
+    "password",
+    "psw",
+    "passwd",
+    "secret",
+    "token",
+    "accesskey",
+)
 
 
 def is_sensitive_field(field_name: str) -> bool:
-    """Return True if ``field_name`` matches a mandatory redacted credential field."""
-    return field_name.strip().lower() in _SENSITIVE_FIELDS_LOWER
+    """Return True if ``field_name`` matches a redacted credential field or secret token."""
+    name = str(field_name).strip().lower()
+    if name in _SENSITIVE_FIELDS_LOWER:
+        return True
+    return any(token in name for token in _SENSITIVE_TOKENS)
 
 
 def redact_secret(value: Any) -> str:
     """Return ``'<set>'`` if ``value`` is non-empty, otherwise ``'<none>'``."""
+    if isinstance(value, str) and value in (REDACTED_SET, REDACTED_NONE):
+        return value
     if value is None:
         return REDACTED_NONE
     if isinstance(value, (bytes, bytearray)):
@@ -39,9 +52,31 @@ def redact_field(field_name: str, value: Any) -> Any:
     """Redact ``value`` when ``field_name`` is sensitive; otherwise return it unchanged."""
     if is_sensitive_field(field_name):
         return redact_secret(value)
+    return _redact_nested(value)
+
+
+def _redact_nested(value: Any) -> Any:
+    if isinstance(value, dict):
+        out: dict[Any, Any] = {}
+        for key, item in value.items():
+            if is_sensitive_field(str(key)):
+                out[key] = redact_secret(item)
+            else:
+                out[key] = _redact_nested(item)
+        return out
+    if isinstance(value, list):
+        return [_redact_nested(item) for item in value]
+    if isinstance(value, tuple):
+        return tuple(_redact_nested(item) for item in value)
     return value
 
 
 def redact_mapping(data: dict[str, Any]) -> dict[str, Any]:
-    """Return a shallow copy of ``data`` with all sensitive credential fields redacted."""
-    return {key: redact_field(key, value) for key, value in data.items()}
+    """Return a recursive copy of ``data`` with sensitive credential fields redacted."""
+    out: dict[str, Any] = {}
+    for key, value in data.items():
+        if is_sensitive_field(str(key)):
+            out[key] = redact_secret(value)
+        else:
+            out[key] = _redact_nested(value)
+    return out

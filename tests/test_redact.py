@@ -50,3 +50,37 @@ def test_redact_mapping_preserves_non_sensitive() -> None:
     assert out["WiringDiagram.fPassword"] == REDACTED_SET
     assert out["Modular0.uploadPsw"] == REDACTED_NONE
     assert out["DrawingProperties.author"] == "engineer"
+
+
+def test_sensitive_token_matching_and_recursive_redaction() -> None:
+    sensitive = {
+        "password": "p1",
+        "fPassword": "p2",
+        "uploadPsw": "p3",
+        "token": "t1",
+        "secret": "s1",
+        "accessKey": "a1",
+        "nested": {
+            "PassWord": "p4",
+            "items": [{"apiToken": "t2"}, {"safe": "visible"}],
+        },
+    }
+    for key in sensitive:
+        if key != "nested":
+            assert is_sensitive_field(key)
+    raw = {
+        **sensitive,
+        "author": "engineer",
+        "nested": {
+            "PassWord": "p4",
+            "items": [{"apiToken": "t2"}, {"safe": "visible"}],
+        },
+    }
+    out = redact_mapping(raw)
+    for key in ("password", "fPassword", "uploadPsw", "token", "secret", "accessKey"):
+        assert out[key] == REDACTED_SET
+    assert out["author"] == "engineer"
+    assert out["nested"]["PassWord"] == REDACTED_SET
+    assert out["nested"]["items"][0]["apiToken"] == REDACTED_SET
+    assert out["nested"]["items"][1]["safe"] == "visible"
+    assert "p1" not in str(out) and "t2" not in str(out) and "a1" not in str(out)

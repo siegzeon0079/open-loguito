@@ -27,7 +27,7 @@ from open_zba.model import (
     VmMapping,
     rtf_to_plain_text,
 )
-from open_zba.redact import redact_secret
+from open_zba.redact import is_sensitive_field, redact_mapping, redact_secret
 
 MAGIC_CLEARTEXT_LSC = b"\x77\x10"
 MAGIC_ENCRYPTED_LSC = b"\x77\x71"
@@ -143,6 +143,15 @@ _TRUNC_ALIAS: dict[str, str] = {
 
 def _short_class(cname: str) -> str:
     return cname.rsplit(".", 1)[-1]
+
+
+def _xml_safe_char(code: int) -> str:
+    """Decode a code point while filtering surrogates and XML 1.0 non-characters."""
+    if not isinstance(code, int) or code < 0 or code > 0x10FFFF:
+        return ""
+    if 0xD800 <= code <= 0xDFFF or code in (0xFFFE, 0xFFFF):
+        return ""
+    return chr(code)
 
 
 def _opcode_for_block_class(class_name: str) -> str:
@@ -447,15 +456,17 @@ def _decode_block_params(fblock: JSerObject) -> tuple[dict[str, Any], JSerObject
             if dst_key in out:
                 continue
             t_obj = param.fields.get(src_key)
+            tp = ""
             if isinstance(t_obj, JSerObject):
                 inner = t_obj.fields.get("fParamTime")
                 tp = format_timer_preset(inner if inner is not None else t_obj)
-                if tp:
-                    out[dst_key] = tp
             elif t_obj is not None:
                 tp = format_timer_preset(t_obj)
-                if tp:
-                    out[dst_key] = tp
+            if not tp:
+                continue
+            if dst_key in ("warn_at", "warn_time") and tp in ("0.0s", "0.00s", "0s"):
+                continue
+            out[dst_key] = tp
     elif sname == "RampControlParameter":
         for src_key, dst_key in (
             ("fMax", "max"),
@@ -834,7 +845,7 @@ def _decode_message_lines(raw_rtf: Any) -> list[str]:
                 i += 3 if code in (20, 21, 22) and i + 2 < len(contents) else 1
                 continue
             if code >= 32:
-                out.append(chr(code) if code <= 0x10FFFF else "")
+                out.append(_xml_safe_char(code))
             elif code in (20, 21):
                 out.append("[B0xx.Param]" if code == 21 else "[B0xx]")
             elif code == 22:
@@ -856,6 +867,34 @@ def _decode_message_lines(raw_rtf: Any) -> list[str]:
             lines.append((number, text))
     lines.sort(key=lambda pair: pair[0])
     return [text for _number, text in lines]
+
+
+def _mark_nested_timers_seen(root: Any, seen_param_ids: set[int]) -> None:
+    """Mark all ``Timer`` descendants reachable from ``root`` as consumed parameters."""
+    stack: list[Any] = []
+    if isinstance(root, JSerObject):
+        stack.extend(root.fields.values())
+    elif isinstance(root, (list, tuple)):
+        stack.extend(root)
+    elif isinstance(root, dict):
+        stack.extend(root.values())
+    visited: set[int] = set()
+    while stack:
+        cur = stack.pop()
+        if isinstance(cur, JSerObject):
+            oid = id(cur)
+            if oid in visited:
+                continue
+            visited.add(oid)
+            if _short_class(cur.class_name) == "Timer":
+                seen_param_ids.add(oid)
+                continue
+            stack.extend(cur.fields.values())
+            stack.extend(cur.annotations)
+        elif isinstance(cur, (list, tuple)):
+            stack.extend(cur)
+        elif isinstance(cur, dict):
+            stack.extend(cur.values())
 
 
 def _record_param(param: Any, block_id: str, diagram: Diagram) -> None:
@@ -1151,13 +1190,11 @@ def parse_lsc_bytes(data: bytes, *, path: str = "") -> ProjectDossier:
                 if isinstance(t_inner, JSerObject) and id(t_inner) not in seen_param_ids:
                     seen_param_ids.add(id(t_inner))
                     _record_param(t_inner, bid, diagram)
-                if _short_class(raw_param.class_name) == "StairsSwitchParameter":
-                    # Warning sub-timers are exposed in block.params; do not emit
-                    # them again as orphaned top-level TimerParam entries.
-                    for warn_key in ("fTimerToWarning", "fWarningTimer", "fWarnAt", "fWarnTime"):
-                        warn_timer = raw_param.fields.get(warn_key)
-                        if isinstance(warn_timer, JSerObject):
-                            seen_param_ids.add(id(warn_timer))
+                # Nested child/UDF/APULSE/WIPE/PI and warning sub-timers are
+                # exposed via block.params or their parent block; never emit them
+                # again as orphaned top-level TimerParam entries with empty block IDs.
+                _mark_nested_timers_seen(raw_param, seen_param_ids)
+            _mark_nested_timers_seen(fblock, seen_param_ids)
             block_id_by_obj[id(fblock)] = bid
             block_id_by_obj[id(obj)] = bid
             block_objs.append((bid, fblock))
@@ -1315,6 +1352,8 @@ def parse_lsc_bytes(data: bytes, *, path: str = "") -> ProjectDossier:
             for k, v in obj.fields.items():
                 if k == "fPassword":
                     props["DrawingProperties.fPassword"] = redact_secret(v)
+                elif is_sensitive_field(str(k)):
+                    props[k] = redact_secret(v)
                 else:
                     props[k] = _as_str(v)
             dossier.settings["DrawingProperties"] = props
@@ -1363,6 +1402,9 @@ def parse_lsc_bytes(data: bytes, *, path: str = "") -> ProjectDossier:
                 if secret_key in obj.fields:
                     cloud_info[secret_key] = redact_secret(obj.fields.get(secret_key))
             dossier.settings["CloudTransferSetting"] = cloud_info
+
+    # Redact any sensitive credential fields recursively before exposing settings.
+    dossier.settings = redact_mapping(dossier.settings)
 
     # Build HardwareProfile from collected NetworkConfiguration + CloudTransferSetting + I/O counts
     net_cfg = dossier.settings.get("NetworkConfiguration")

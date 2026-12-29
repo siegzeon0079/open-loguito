@@ -4,12 +4,34 @@ from __future__ import annotations
 
 import html
 import math
+import re
 from typing import Any
 
 from open_zba.model import EthernetConnection, NetworkDevice, ProjectDossier
 
 _MONO = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
 _SANS = "ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
+
+_CTRL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
+_DANGEROUS_CSV_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+_NUMERIC_CELL_RE = re.compile(r"^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$")
+
+
+def csv_safe_cell(value: Any) -> Any:
+    """Prefix formula-like non-numeric CSV cells with a single quote."""
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return str(value)
+    if isinstance(value, (int, float)):
+        return value
+    text = str(value)
+    if not text or text == "-":
+        return text
+    if text[0] in _DANGEROUS_CSV_PREFIXES and not _NUMERIC_CELL_RE.fullmatch(text):
+        return "'" + text
+    return text
+
 
 # ISA-101 muted palette matching official V9.1 Network View link colors
 _NET_LINK_COLORS = {
@@ -34,7 +56,7 @@ def _classify_link_kind(label: str) -> str:
 def _esc(val: Any) -> str:
     if val is None or isinstance(val, (dict, list, tuple)):
         return ""
-    s = str(val)
+    s = _CTRL_CHARS_RE.sub("", str(val))
     if "JSerObject(" in s:
         return ""
     return html.escape(s, quote=True)
@@ -382,11 +404,11 @@ def format_network_devices_csv_rows(devices: list[NetworkDevice]) -> list[list[s
     for dev in devices:
         rows.append(
             [
-                dev.name or dev.id,
-                dev.type or "LOGO",
+                csv_safe_cell(dev.name or dev.id),
+                csv_safe_cell(dev.type or "LOGO"),
                 "DEVICE",
-                dev.ip or "-",
-                f"Subnet: {dev.subnet or '-'} Gateway: {dev.gateway or '-'}",
+                csv_safe_cell(dev.ip or "-"),
+                csv_safe_cell(f"Subnet: {dev.subnet or '-'} Gateway: {dev.gateway or '-'}"),
             ]
         )
     return rows

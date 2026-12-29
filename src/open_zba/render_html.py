@@ -7,20 +7,23 @@ import csv
 import html
 import io
 import json
+import re
 
 from open_zba.fbd_to_st import lower_diagram_to_st
 from open_zba.lint import lint_dossier
 from open_zba.model import ProjectDossier, rtf_to_plain_text
-from open_zba.render_hardware import render_hardware_panel_html
+from open_zba.render_hardware import csv_safe_cell, render_hardware_panel_html
 from open_zba.render_hmi import render_hmi_panel_html
 from open_zba.render_il import export_project_il, render_diagram_il
 from open_zba.render_svg import render_dossier_views
+
+_CTRL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
 
 
 def _esc(val: object) -> str:
     if val is None or not isinstance(val, (str, int, float, bool)):
         return ""
-    text = str(val)
+    text = _CTRL_CHARS_RE.sub("", str(val))
     if "JSerObject(" in text:
         return ""
     return html.escape(text, quote=True)
@@ -30,36 +33,46 @@ def build_hardware_csv(dossier: ProjectDossier) -> str:
     """Build an ISA-101.01 Section 3g ``hardware.csv`` string for ``dossier``."""
     buf = io.StringIO()
     writer = csv.writer(buf)
+
+    def safe_row(row: list[object]) -> list[object]:
+        return [csv_safe_cell(cell) for cell in row]
+
     writer.writerow(["Name", "Model", "Category", "Address", "Details"])
     if dossier.hardware:
         writer.writerow(
-            [
-                dossier.path.rsplit("/", 1)[-1] or "LOGO",
-                dossier.hardware,
-                "CPU",
-                "-",
-                f"Format: {dossier.format_id.upper()}",
-            ]
+            safe_row(
+                [
+                    dossier.path.rsplit("/", 1)[-1] or "LOGO",
+                    dossier.hardware,
+                    "CPU",
+                    "-",
+                    f"Format: {dossier.format_id.upper()}",
+                ]
+            )
         )
     for dev in dossier.network_devices:
         writer.writerow(
-            [
-                dev.name or dev.id,
-                dev.type or "LOGO",
-                "DEVICE",
-                dev.ip or "-",
-                f"Subnet: {dev.subnet or '-'} Gateway: {dev.gateway or '-'}",
-            ]
+            safe_row(
+                [
+                    dev.name or dev.id,
+                    dev.type or "LOGO",
+                    "DEVICE",
+                    dev.ip or "-",
+                    f"Subnet: {dev.subnet or '-'} Gateway: {dev.gateway or '-'}",
+                ]
+            )
         )
     for ec in dossier.ethernet_connections:
         writer.writerow(
-            [
-                ec.name or "Conn",
-                ec.protocol or "S7",
-                f"ETH_{ec.role.upper() or 'PEER'}",
-                ec.remote_ip or "-",
-                f"Local TSAP: {ec.local_tsap or '-'} Remote TSAP: {ec.remote_tsap or '-'} Transfers: {len(ec.transfers)}",
-            ]
+            safe_row(
+                [
+                    ec.name or "Conn",
+                    ec.protocol or "S7",
+                    f"ETH_{ec.role.upper() or 'PEER'}",
+                    ec.remote_ip or "-",
+                    f"Local TSAP: {ec.local_tsap or '-'} Remote TSAP: {ec.remote_tsap or '-'} Transfers: {len(ec.transfers)}",
+                ]
+            )
         )
     return buf.getvalue()
 
@@ -1173,6 +1186,7 @@ def render_html_dossier(dossier: ProjectDossier) -> str:
         '<!DOCTYPE html><html lang="en" data-theme="light" data-layout="classic"><head>',
         '<meta charset="utf-8"/>',
         '<meta name="viewport" content="width=device-width, initial-scale=1"/>',
+        '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src \'self\' data: blob:; style-src \'unsafe-inline\'; script-src \'unsafe-inline\';"/>',
         f'<title>open-zba — {_esc(title_name)}</title>',
         f'<style>{_CSS}</style></head><body>',
         (

@@ -58,3 +58,39 @@ def test_inspect_bytes_wrapper_zip_skips_pdf() -> None:
     assert dossier.format_id == "wrapper_zip"
     assert len(dossier.udfs) == 1
     assert any(d.code == "OA004" for d in dossier.diagnostics)
+
+def test_open_zba_zip_matches_source_tree_byte_for_byte() -> None:
+    from pathlib import Path
+
+    repo_root = Path(__file__).resolve().parents[1]
+    src_dir = repo_root / "src" / "open_zba"
+    zip_path = repo_root / "web" / "demos" / "open_zba.zip"
+    expected = {f"open_zba/{p.name}": p.read_bytes() for p in sorted(src_dir.glob("*.py"))}
+    with zipfile.ZipFile(zip_path, "r") as zf:
+        actual_names = {name for name in zf.namelist() if name.endswith(".py")}
+        assert actual_names == set(expected)
+        for name, raw in expected.items():
+            assert zf.read(name) == raw, f"{name} in open_zba.zip is stale"
+
+
+def test_inspect_bytes_enforces_shared_cumulative_zip_budget(monkeypatch) -> None:
+    import pytest
+
+    from open_zba import cli
+    from open_zba.limits import LimitExceededError
+
+    def make_zip(members: list[tuple[str, bytes]]) -> bytes:
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            for name, payload in members:
+                zf.writestr(name, payload)
+        return buf.getvalue()
+
+    lma = _SAMPLE_LMA
+    inner1 = make_zip([("a.lma", lma)])
+    inner2 = make_zip([("b.lma", lma)])
+    outer = make_zip([("first.lma", lma), ("group1.zip", inner1), ("group2.zip", inner2)])
+    total_cumulative = len(lma) + len(inner1) + len(lma) + len(inner2) + len(lma)
+    monkeypatch.setattr(cli, "MAX_ZIP_TOTAL_BYTES", total_cumulative - 1)
+    with pytest.raises(LimitExceededError, match="cumulative"):
+        inspect_bytes(outer, path="bundle.zip")

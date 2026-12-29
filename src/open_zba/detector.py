@@ -11,6 +11,7 @@ from pathlib import Path
 
 from open_zba.diagnostics import Diagnostic, make_oa004
 from open_zba.limits import check_zip_limits, read_zip_member_bounded
+from open_zba.redact import redact_mapping
 from open_zba.xml_io import local_name, parse_xml_bytes_safe
 
 MAGIC_CLEARTEXT_LSC = b"\x77\x10"
@@ -122,7 +123,7 @@ def _detect_zip_network_project(data: bytes, path_str: str, ext: str) -> Detecti
             metadata={"lscVersion": lsc_version, "member_count": len(names)},
         )
 
-    logo_exts = (".lsc", ".lld", ".lma", ".lnp", ".mnp")
+    logo_exts = (".lsc", ".lld", ".lma", ".lnp", ".mnp", ".zip")
     if any(name.lower().endswith(logo_exts) for name in names):
         return DetectionResult(
             path=path_str,
@@ -181,7 +182,7 @@ def detect_bytes(data: bytes, *, path: str = "") -> DetectionResult:
             return DetectionResult(
                 path=path,
                 format_id="lma",
-                metadata={"root_tag": root.tag, "attrib": dict(root.attrib)},
+                metadata={"root_tag": root.tag, "attrib": redact_mapping(dict(root.attrib))},
             )
 
     return DetectionResult(path=path, format_id="unknown")

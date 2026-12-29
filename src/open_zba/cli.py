@@ -10,10 +10,18 @@ import zipfile
 from pathlib import Path
 
 from open_zba import __version__
+from open_zba import limits as _limits
 from open_zba.detector import detect_bytes
 from open_zba.diagnostics import Diagnostic
 from open_zba.fbd_to_st import export_project_st
-from open_zba.limits import MAX_ZIP_DEPTH, check_zip_limits, read_zip_member_bounded
+from open_zba.limits import (
+    MAX_DECOMPRESSED_BYTES,
+    MAX_ZIP_DEPTH,
+    MAX_ZIP_TOTAL_BYTES,
+    LimitExceededError,
+    check_zip_limits,
+    read_zip_member_bounded,
+)
 from open_zba.model import ProjectDossier, VersionInfo
 from open_zba.parser_lma import parse_lma_bytes
 from open_zba.parser_lsc import parse_lsc_bytes
@@ -82,12 +90,23 @@ def _build_parser() -> argparse.ArgumentParser:
 _LOGO_EXTS = (".lsc", ".lld", ".lma", ".lnp", ".mnp")
 
 
-def inspect_bytes(data: bytes, *, path: str = "", _depth: int = 0) -> ProjectDossier:
+def _zip_total_cap() -> int:
+    return min(MAX_ZIP_TOTAL_BYTES, _limits.MAX_ZIP_TOTAL_BYTES)
+
+
+def inspect_bytes(
+    data: bytes,
+    *,
+    path: str = "",
+    _depth: int = 0,
+    _zip_budget: list[int] | None = None,
+) -> ProjectDossier:
     """Detect and parse LOGO!Soft Comfort bytes into a ``ProjectDossier``.
 
     Handles cleartext ``.lsc``/``.lld``, encrypted ``0x77 0x71`` (``OA004``),
     ``.lma`` UDF XML, ``.lnp``/``.mnp`` network ZIPs, and mixed ``wrapper_zip``
-    bundles (skipping non-LOGO! companion files within ``MAX_ZIP_DEPTH``).
+    bundles (skipping non-LOGO! companion files within ``MAX_ZIP_DEPTH`` and a
+    shared cumulative decompressed-byte budget).
     """
     det = detect_bytes(data, path=path)
     if det.format_id in ("lsc", "lld"):
@@ -111,20 +130,47 @@ def inspect_bytes(data: bytes, *, path: str = "", _depth: int = 0) -> ProjectDos
                     )
                 ],
             )
+        if _zip_budget is None:
+            _zip_budget = [_zip_total_cap()]
+        cap = _zip_total_cap()
         merged = ProjectDossier(path=path, format_id="wrapper_zip", settings={})
         with zipfile.ZipFile(io.BytesIO(data), "r") as zf:
-            check_zip_limits(zf)
+            check_zip_limits(zf, max_total_bytes=cap)
             for info in zf.infolist():
                 if info.is_dir():
                     continue
                 low = info.filename.lower()
                 if not low.endswith((*_LOGO_EXTS, ".zip")):
                     continue
-                member_bytes = read_zip_member_bounded(zf, info)
+                remaining = _zip_budget[0]
+                if remaining <= 0:
+                    raise LimitExceededError(
+                        f"ZIP archive exceeds maximum cumulative decompressed size ({cap} bytes)"
+                    )
+                member_limit = min(MAX_DECOMPRESSED_BYTES, remaining)
+                try:
+                    member_bytes = read_zip_member_bounded(zf, info, max_bytes=member_limit)
+                except LimitExceededError:
+                    if remaining < MAX_DECOMPRESSED_BYTES:
+                        raise LimitExceededError(
+                            f"ZIP archive exceeds maximum cumulative decompressed size ({cap} bytes)"
+                        ) from None
+                    raise
+                _zip_budget[0] -= len(member_bytes)
                 if low.endswith(".zip"):
-                    sub = inspect_bytes(member_bytes, path=f"{path}!/{info.filename}", _depth=_depth + 1)
+                    sub = inspect_bytes(
+                        member_bytes,
+                        path=f"{path}!/{info.filename}",
+                        _depth=_depth + 1,
+                        _zip_budget=_zip_budget,
+                    )
                 else:
-                    sub = inspect_bytes(member_bytes, path=info.filename, _depth=_depth + 1)
+                    sub = inspect_bytes(
+                        member_bytes,
+                        path=info.filename,
+                        _depth=_depth + 1,
+                        _zip_budget=_zip_budget,
+                    )
                 merged.diagrams.extend(sub.diagrams)
                 merged.udfs.extend(sub.udfs)
                 merged.network_devices.extend(sub.network_devices)

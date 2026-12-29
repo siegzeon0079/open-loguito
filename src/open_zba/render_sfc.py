@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import html
+import re
 from dataclasses import dataclass, field
 
 from open_zba.model import BlockNode, Diagram
+
+_CTRL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
 
 
 @dataclass(slots=True)
@@ -196,7 +199,7 @@ def extract_sfc_model(diagram: Diagram, lang: str = "en") -> SfcModel | None:
 
 
 def _esc(value: object) -> str:
-    return html.escape(str(value), quote=True)
+    return html.escape(_CTRL_CHARS_RE.sub("", str(value)), quote=True)
 
 
 def render_diagram_sfc_svg(diagram: Diagram, lang: str = "en") -> str | None:

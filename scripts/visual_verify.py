@@ -46,6 +46,26 @@ _CHECK_SCRIPT = """
   const mode = __MODE_JSON__;
   const demoId = __DEMO_ID_JSON__;
 
+  const rgbParts = (value) => {
+    const nums = String(value || "").match(/[0-9.]+/g);
+    if (!nums || nums.length < 3) return null;
+    return { r: Number(nums[0]), g: Number(nums[1]), b: Number(nums[2]) };
+  };
+  const relLuminance = (c) => {
+    const channel = (v) => {
+      const s = v / 255;
+      return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * channel(c.r) + 0.7152 * channel(c.g) + 0.0722 * channel(c.b);
+  };
+  const contrastRatio = (fg, bg) => {
+    const l1 = relLuminance(fg);
+    const l2 = relLuminance(bg);
+    const hi = Math.max(l1, l2);
+    const lo = Math.min(l1, l2);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+
   const demoSel = document.getElementById("demo-select");
   if (demoSel && demoSel.value !== demoId) {
     demoSel.value = demoId;
@@ -235,6 +255,47 @@ _CHECK_SCRIPT = """
       }
       if (diagBtn) diagBtn.click();
     }
+    if (demoId === "pump_control_fbd") {
+      const bezel = idoc.querySelector(".hmi-bezel-card");
+      if (!bezel) {
+        errors.push("pump_control_fbd: missing .hmi-bezel-card HMI preview");
+      } else {
+        const pills = Array.from(bezel.querySelectorAll(".hmi-pill"));
+        const lightBtns = Array.from(bezel.querySelectorAll(".hmi-light-btn"));
+        if (pills.length === 0) {
+          errors.push("pump_control_fbd: no .hmi-pill elements in HMI bezel");
+        }
+        if (lightBtns.length === 0) {
+          errors.push("pump_control_fbd: no .hmi-light-btn backlight pills in HMI bezel");
+        }
+        for (const pill of pills) {
+          const st = getComputedStyle(pill);
+          const fg = rgbParts(st.color);
+          const bg = rgbParts(st.backgroundColor);
+          const bc = rgbParts(st.borderTopColor);
+          const label = (pill.textContent || "").trim().slice(0, 28);
+          if (!fg || !bg) {
+            errors.push(`pump_control_fbd: cannot parse HMI pill colors for '${label}'`);
+            continue;
+          }
+          const ratio = contrastRatio(fg, bg);
+          if (ratio < 4.5) {
+            errors.push(
+              `pump_control_fbd: HMI pill '${label}' contrast ${ratio.toFixed(2)} < 4.5 ` +
+              `(${st.color} on ${st.backgroundColor}) in ${mode.name}`
+            );
+          }
+          if (pill.classList.contains("hmi-light-btn")) {
+            if (parseFloat(st.borderTopWidth) < 1 || !bc || contrastRatio(bc, bg) < 3) {
+              errors.push(
+                `pump_control_fbd: HMI backlight pill '${label}' border not visibly distinct ` +
+                `(${st.borderTopColor} on ${st.backgroundColor}) in ${mode.name}`
+              );
+            }
+          }
+        }
+      }
+    }
     if (demoId === "pump_control_fbd" && mode.name === "Light") {
       const altBtn = idoc.querySelector('[data-toggle-view="alt"]');
       const nativeBtn = idoc.querySelector('[data-toggle-view="native"]');
@@ -337,6 +398,26 @@ _SIM_CHECK_SCRIPT = """
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const errors = [];
 
+  const rgbParts = (value) => {
+    const nums = String(value || "").match(/[0-9.]+/g);
+    if (!nums || nums.length < 3) return null;
+    return { r: Number(nums[0]), g: Number(nums[1]), b: Number(nums[2]) };
+  };
+  const relLuminance = (c) => {
+    const channel = (v) => {
+      const s = v / 255;
+      return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * channel(c.r) + 0.7152 * channel(c.g) + 0.0722 * channel(c.b);
+  };
+  const contrastRatio = (fg, bg) => {
+    const l1 = relLuminance(fg);
+    const l2 = relLuminance(bg);
+    const hi = Math.max(l1, l2);
+    const lo = Math.min(l1, l2);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+
   async function selectDemo(demoId) {
     const demoSel = document.getElementById("demo-select");
     demoSel.value = demoId;
@@ -391,51 +472,111 @@ _SIM_CHECK_SCRIPT = """
     return { ok: false, errors: ["Simulate controls missing from index.html"] };
   }
 
-  // 1. motor_starter_kop: toggle Simulate ON, toggle I1, step/run, verify Q1 & diagram highlight
+  // 1. motor_starter_kop: verify real LAD rungs (no fallback), derived FBD wires, valid ST, seal-in latch
   let idoc = await selectDemo("motor_starter_kop");
+  if ((idoc.body.textContent || "").toLowerCase().includes("could not be reconstructed")) {
+    errors.push("motor_starter_kop: LAD fallback error message should not appear on wired KOP demo");
+  }
+  const kopLad = idoc.querySelector(".lad-svg");
+  if (!kopLad) {
+    errors.push("motor_starter_kop: expected real .lad-svg ladder rungs");
+  } else {
+    const ladText = kopLad.textContent || "";
+    if (!ladText.includes("Network 1:") || !ladText.includes("Network 3:")) {
+      errors.push("motor_starter_kop: expected reconstructed IEC LAD networks 1-3");
+    }
+  }
+  const kopFbd = idoc.querySelector(".svg-view-alt svg.fbd-svg");
+  if (!kopFbd) {
+    errors.push("motor_starter_kop: expected derived .fbd-svg view");
+  } else if (!kopFbd.querySelector('path[stroke*="svg-wire"], line[stroke*="svg-wire"]')) {
+    errors.push("motor_starter_kop: derived FBD has no visible wires");
+  }
+  const kopSt = idoc.querySelector(".svg-view-st pre.code-well code");
+  if (!kopSt) {
+    errors.push("motor_starter_kop: expected ST code view");
+  } else {
+    const stText = kopSt.textContent || "";
+    if (!stText.includes("PROGRAM MotorStarterLadder") ||
+        !stText.includes("Q1 := ((I1 OR Q1) AND NOT (I2)) AND NOT (I3);") ||
+        !stText.includes("Q2 := Q1;") || !stText.includes("Q3 := I3;")) {
+      errors.push("motor_starter_kop: ST view missing valid boolean equations");
+    }
+    if (stText.includes("I1 : Q1") || /\\bI1\\s*\\(\\s*\\)\\s*;/.test(stText)) {
+      errors.push("motor_starter_kop: ST view contains invalid KOP lowering output");
+    }
+  }
   btnSim.click();
   await wait(60);
   if (simPanel.hidden) errors.push("motor_starter_kop: sim-panel did not open");
   checkOverflow("motor_starter_kop sim open");
 
   const i1Btn = document.querySelector('[data-sim-input="I1"]');
+  const i2Btn = document.querySelector('[data-sim-input="I2"]');
+  const i3Btn = document.querySelector('[data-sim-input="I3"]');
   const q1Pill = document.querySelector('[data-sim-output="Q1"]');
-  if (!i1Btn || !q1Pill) {
-    errors.push("motor_starter_kop: missing auto-generated I1 input or Q1 output");
+  const q2Pill = document.querySelector('[data-sim-output="Q2"]');
+  const q3Pill = document.querySelector('[data-sim-output="Q3"]');
+  if (!i1Btn || !i2Btn || !i3Btn || !q1Pill || !q2Pill || !q3Pill) {
+    errors.push("motor_starter_kop: missing auto-generated I1/I2/I3 inputs or Q1/Q2/Q3 outputs");
   } else {
-    if (!q1Pill.textContent.includes("Q1: 0")) {
-      errors.push(`motor_starter_kop: expected initial Q1: 0, got '${q1Pill.textContent}'`);
+    if (!q1Pill.textContent.includes("Q1: 0") || !q2Pill.textContent.includes("Q2: 0") || !q3Pill.textContent.includes("Q3: 0")) {
+      errors.push(`motor_starter_kop: expected initial Q1/Q2/Q3 = 0, got '${q1Pill.textContent}'/'${q2Pill.textContent}'/'${q3Pill.textContent}'`);
     }
+    // Start (I1 ON) -> Step: Q1 & Q2 turn ON
     i1Btn.click();
     btnStep.click();
     await wait(40);
     if (scanEl.textContent !== "1" || timeEl.textContent !== "50 ms") {
       errors.push(`motor_starter_kop: step expected 1 / 50 ms, got ${scanEl.textContent} / ${timeEl.textContent}`);
     }
-    if (!q1Pill.classList.contains("on") || !q1Pill.textContent.includes("Q1: 1")) {
-      errors.push(`motor_starter_kop: expected Q1: 1 on after I1+Step, got '${q1Pill.textContent}'`);
+    if (!q1Pill.classList.contains("on") || !q2Pill.classList.contains("on") || q3Pill.classList.contains("on")) {
+      errors.push(`motor_starter_kop: expected Q1=1, Q2=1, Q3=0 after I1+Step`);
+    }
+    // Release Start (I1 OFF) -> Step: Q1 & Q2 stay latched ON
+    i1Btn.click();
+    btnStep.click();
+    await wait(30);
+    if (!q1Pill.classList.contains("on") || !q2Pill.classList.contains("on")) {
+      errors.push("motor_starter_kop: seal-in latch failed after releasing I1");
     }
     const altBtn = idoc.querySelector('[data-toggle-view="alt"]');
     if (altBtn) altBtn.click();
-    const i1Blk = idoc.querySelector('[data-sim-block="I1"]');
-    if (!i1Blk || !i1Blk.classList.contains("sim-blk-on")) {
-      errors.push("motor_starter_kop: expected I1 FBD block highlighted (.sim-blk-on)");
+    const q1Blk = idoc.querySelector('[data-sim-block="Q1"]');
+    if (!q1Blk || !q1Blk.classList.contains("sim-blk-on")) {
+      errors.push("motor_starter_kop: expected Q1 FBD block highlighted (.sim-blk-on) while latched");
     }
+    // Stop (I2 ON) -> Step: Q1 & Q2 drop OFF
+    i2Btn.click();
+    btnStep.click();
+    await wait(30);
+    if (q1Pill.classList.contains("on") || q2Pill.classList.contains("on")) {
+      errors.push("motor_starter_kop: Stop (I2) failed to drop Q1/Q2");
+    }
+    // Release Stop, trip Overload (I3 ON) -> Step: Q3 FaultLamp turns ON
+    i2Btn.click();
+    i3Btn.click();
+    btnStep.click();
+    await wait(30);
+    if (!q3Pill.classList.contains("on") || q1Pill.classList.contains("on")) {
+      errors.push("motor_starter_kop: Overload (I3) failed to turn Q3 FaultLamp ON");
+    }
+    i3Btn.click();
 
     // Run continuous 50 ms scans, then pause
     btnRun.click();
     await wait(180);
     btnRun.click();
     const scansAfterRun = Number(scanEl.textContent);
-    if (!(scansAfterRun >= 3)) {
-      errors.push(`motor_starter_kop: expected >=3 scans after Run, got ${scansAfterRun}`);
+    if (!(scansAfterRun >= 6)) {
+      errors.push(`motor_starter_kop: expected >=6 scans after Run, got ${scansAfterRun}`);
     }
 
-    // Reset clears scanCount, I1, Q1, and SVG highlight
+    // Reset clears scanCount, I1-I3, Q1-Q3, and SVG highlight
     btnReset.click();
     await wait(30);
-    if (scanEl.textContent !== "0" || q1Pill.classList.contains("on") || i1Blk.classList.contains("sim-blk-on")) {
-      errors.push("motor_starter_kop: Reset failed to clear scanCount/Q1/highlight");
+    if (scanEl.textContent !== "0" || q1Pill.classList.contains("on") || q2Pill.classList.contains("on") || q3Pill.classList.contains("on") || q1Blk.classList.contains("sim-blk-on")) {
+      errors.push("motor_starter_kop: Reset failed to clear scanCount/Q1-Q3/highlight");
     }
 
     // Leave running and switch demos to verify zero leaked timers
@@ -506,6 +647,17 @@ _SIM_CHECK_SCRIPT = """
     if (!innerWrap || innerWrap.style.getPropertyValue("--hmi-tint").trim() !== "#fde68a") {
       errors.push(`pump_control_fbd: inner dossier LCD tint expected #fde68a, got '${innerWrap?.style.getPropertyValue("--hmi-tint")}'`);
     }
+    const activeAmber = idoc.querySelector(".hmi-bezel-card .hmi-light-btn.hmi-active");
+    if (!activeAmber || !(activeAmber.textContent || "").includes("M28")) {
+      errors.push("pump_control_fbd: active M28 backlight pill highlight missing in Simulate mode");
+    } else {
+      const ast = getComputedStyle(activeAmber);
+      const afg = rgbParts(ast.color);
+      const abg = rgbParts(ast.backgroundColor);
+      if (!afg || !abg || contrastRatio(afg, abg) < 4.5) {
+        errors.push(`pump_control_fbd: active M28 backlight pill contrast too low (${ast.color} on ${ast.backgroundColor})`);
+      }
+    }
 
     // Switch M28 OFF and M25 ON -> WHITE (#f1f5f9)
     m28Btn.click();
@@ -514,6 +666,10 @@ _SIM_CHECK_SCRIPT = """
     await wait(30);
     if (simBl.textContent !== "WHITE" || innerWrap.style.getPropertyValue("--hmi-tint").trim() !== "#f1f5f9") {
       errors.push("pump_control_fbd: M25 white backlight transition failed");
+    }
+    const activeWhite = idoc.querySelector(".hmi-bezel-card .hmi-light-btn.hmi-active");
+    if (!activeWhite || !(activeWhite.textContent || "").includes("M25")) {
+      errors.push("pump_control_fbd: active M25 backlight pill highlight missing in Simulate mode");
     }
 
     // Check Dark + ES + Compact overflow while Simulate panel is active

@@ -9,6 +9,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Documentation
 - **Doc & Screenshot Parity (`L9.9`):** Added `1280×800` ISA-101 Web UI demo screenshots (`docs/assets/isa101_web_ui.png`, `isa101_lcd_preview.png`, `isa101_hardware_dark.png`) and synced bilingual README embeds and `docs/architecture.md` links.
 
+### Changed
+- **Modular 3-Layer Simulator Split (`L10.1c`):** Split the browser simulator into vendor-agnostic `web/sim_core.js` (`PlcSimEngine` + canonical `SimProgramIR` / `loadIR`), LOGO!-specific `web/sim_adapter_logo.js` (`adaptLogoProgram` / `loadLogoProgram` + LCD Message Text/backlight `postScanHook`), and reusable `web/sim_panel.js` (`SimPanel` / `createSimPanel` callbacks) loaded in order by `web/index.html`; updated `scripts/smoke_test.py` and Node tests with raw `loadIR` and source-purity checks while preserving all existing UI and simulation behavior.
+
 ### Added
 - **Interactive Client-Side Simulator (`L10.1`):** Added zero-dependency `web/sim_core.js` (`LogoSimulator`) and wired an opt-in bilingual ISA-101.01 Simulate bar into the Web UI (`web/index.html`, `web/styles.css`, `web/app.js`) with `Run`/`Pause`/`Step`/`Reset`, auto-generated `I*`/`C*`/`F*` toggles, `AI*` sliders, `Q*`/`AQ*` indicators, Manual Overrides for unsupported blocks, live FBD/LAD SVG power-flow highlighting, and live LCD Message Text + `M25`/`M28`/`M29` backlight synchronization, verified with `node --test`, `pytest`, `smoke_test.py`, and headless Chromium.
 - **Modular Simulator Architecture Doc (`docs/SIM_ARCHITECTURE.md`):** Documented the 3-layer split (`web/sim_core.js` canonical `SimProgramIR` + `PlcSimEngine`, thin per-inspector `web/sim_adapter_<vendor>.js`, and reusable `web/sim_panel.js` UI controller) and the `L10.1c` refactor plan for sibling reuse.

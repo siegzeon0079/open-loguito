@@ -6,16 +6,27 @@ import { fileURLToPath } from "node:url";
 
 import {
   PlcSimEngine,
-  loadLogoProgram,
+  loadIR,
   parseDurationMs,
-  OPCODE_ALIASES,
 } from "../web/sim_core.js";
+import {
+  adaptLogoProgram,
+  loadLogoProgram,
+  OPCODE_ALIASES,
+} from "../web/sim_adapter_logo.js";
+import {
+  SimPanel,
+  createSimPanel,
+  DEFAULT_I18N,
+} from "../web/sim_panel.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const demoDir = path.resolve(__dirname, "../web/demos");
 
 function makeEngine(blocks, connections = [], extra = {}) {
-  return new PlcSimEngine({ blocks, connections, ...extra });
+  const engine = new PlcSimEngine();
+  engine.loadIR(adaptLogoProgram({ blocks, connections, ...extra }));
+  return engine;
 }
 
 function wire(source_block, target_block, target_pin = "", extra = {}) {
@@ -743,4 +754,146 @@ test("CTUD equal on===off threshold, on<off window mode, LMA numeric pins, and b
   snap = engine.step(50);
   assert.equal(snap.blockStates.CT_EQ.count, 0);
   assert.equal(snap.blockOutputs.CT_EQ, false);
+});
+
+test("raw loadIR executes canonical SimProgramIR without a vendor adapter", () => {
+  const ir = {
+    nodes: [
+      { id: "I1", kind: "input", op: "I", params: {} },
+      { id: "AND1", kind: "logic", op: "AND", params: {} },
+      { id: "T1", kind: "timer", op: "TON", params: { time: "100ms" } },
+      { id: "TG", kind: "relay", op: "TOGGLE", params: {} },
+      { id: "Q1", kind: "output", op: "Q", params: {} },
+      { id: "UN1", kind: "unsupported", op: "UNSUPPORTED", params: {} },
+    ],
+    edges: [
+      { id: "e1", from: "I1", to: "AND1", pin: "0", inverted: false },
+      { id: "e2", from: "AND1", to: "Q1", pin: "", inverted: false },
+      { id: "e3", from: "I1", to: "T1", pin: "Trg", inverted: false },
+      { id: "e4", from: "I1", to: "TG", pin: "IN", inverted: false },
+    ],
+    io: {
+      digitalInputs: ["I1"],
+      digitalOutputs: ["Q1"],
+      analogInputs: [],
+      analogOutputs: [],
+      markers: [],
+      unsupported: ["UN1"],
+    },
+    postScanHook(snapshot) {
+      return { vendorView: { scan: snapshot.scanCount, q1: snapshot.digital.Q1 } };
+    },
+  };
+  const engine = loadIR(ir);
+  assert.ok(engine instanceof PlcSimEngine);
+  engine.setInput("I1", true);
+  let snap = engine.step(50);
+  assert.equal(snap.digital.Q1, true);
+  assert.equal(snap.blockStates.T1.etMs, 50);
+  assert.equal(snap.blockOutputs.TG, true);
+  assert.ok(snap.unsupportedBlocks.includes("UN1"));
+  assert.deepEqual(snap.vendorView, { scan: 1, q1: true });
+  assert.equal(snap.lcd, undefined);
+  engine.setInput("I1", false);
+  engine.step(50);
+  engine.setInput("I1", true);
+  snap = engine.step(50);
+  assert.equal(snap.blockOutputs.TG, false);
+  assert.equal(snap.vendorView.scan, 3);
+});
+
+test("raw loadIR covers canonical IEC primitives, KOP bindings and visualCut edges", () => {
+  const ir = {
+    nodes: [
+      { id: "PWR", kind: "power", op: "POWER_RAIL", params: {} },
+      { id: "I1", kind: "input", op: "I", params: {} },
+      { id: "NC1", kind: "ladder", op: "NC_CONTACT", params: { address: "I2" } },
+      { id: "C1", kind: "ladder", op: "CONTACT", params: { address: "I1" } },
+      { id: "Q1", kind: "ladder", op: "COIL", params: { address: "Q1" } },
+      { id: "T1", kind: "timer", op: "TON_TOF", params: { on: "100ms", off: "100ms" } },
+      { id: "W1", kind: "timer", op: "WIPING", params: { time: "100ms" } },
+      { id: "AP", kind: "timer", op: "ASYNC_PULSE", params: { h_time: "50ms", l_time: "50ms" } },
+      { id: "AI1", kind: "input", op: "AI", params: {} },
+      { id: "AMP", kind: "analog", op: "AAMP", params: { gain: 2, offset: 1 } },
+      { id: "AQ1", kind: "analog", op: "AQ", params: {} },
+    ],
+    edges: [
+      { id: "e1", from: "PWR", to: "C1", pin: "", inverted: false, visualCut: true },
+      { id: "e2", from: "PWR", to: "NC1", pin: "", inverted: false },
+      { id: "e3", from: "C1", to: "Q1", pin: "", inverted: false },
+      { id: "e4", from: "NC1", to: "Q1", pin: "", inverted: false },
+      { id: "e5", from: "I1", to: "T1", pin: "IN", inverted: false },
+      { id: "e6", from: "I1", to: "W1", pin: "IN", inverted: false },
+      { id: "e7", from: "I1", to: "AP", pin: "IN", inverted: false },
+      { id: "e8", from: "AI1", to: "AMP", pin: "AX", inverted: false },
+      { id: "e9", from: "AMP", to: "AQ1", pin: "", inverted: false },
+    ],
+    io: {
+      digitalInputs: ["I1", "I2"],
+      digitalOutputs: ["Q1"],
+      analogInputs: ["AI1"],
+      analogOutputs: ["AQ1"],
+      markers: [],
+      unsupported: [],
+    },
+  };
+  const engine = loadIR(ir);
+  assert.equal(typeof engine.loadProgram, "undefined");
+  assert.deepEqual(engine.unsupportedBlocks, []);
+  assert.equal(engine.step(50).wireStates[0].is_cut, true);
+
+  engine.setInput("I1", true);
+  engine.setInput("AI1", 5);
+  let snap = engine.step(50);
+  assert.equal(snap.digital.Q1, true);
+  assert.equal(snap.blockOutputs.T1, false);
+  assert.equal(snap.blockOutputs.W1, true);
+  assert.equal(snap.blockOutputs.AP, true);
+  assert.equal(snap.analog.AQ1, 11);
+  snap = engine.step(50);
+  assert.equal(snap.blockOutputs.T1, true);
+  assert.equal(snap.blockOutputs.AP, false);
+});
+
+test("sim_core.js source stays vendor-agnostic and DOM-free", () => {
+  const coreSource = fs.readFileSync(path.resolve(__dirname, "../web/sim_core.js"), "utf8");
+  for (const forbidden of [
+    "loadLogoProgram", "M25", "M28", "M29", "CKEY", "TD_KEY", "MessageText",
+    "loadProgram", ".lsc", ".lld", ".lma", "LOGO!",
+  ]) {
+    assert.ok(!coreSource.includes(forbidden), `sim_core.js must not contain ${forbidden}`);
+  }
+  assert.ok(coreSource.includes("loadIR"));
+  assert.ok(coreSource.includes("postScanHook"));
+  assert.ok(!/\bdocument\./.test(coreSource));
+});
+
+test("sim_adapter_logo.js and sim_panel.js expose reusable layered APIs", () => {
+  const adapterSource = fs.readFileSync(path.resolve(__dirname, "../web/sim_adapter_logo.js"), "utf8");
+  assert.ok(adapterSource.includes("adaptLogoProgram"));
+  assert.ok(adapterSource.includes("loadLogoProgram"));
+  assert.ok(adapterSource.includes("postScanHook"));
+  const ir = adaptLogoProgram({
+    diagrams: [{
+      blocks: [
+        { id: "B001", opcode: "CKEY", name: "C1" },
+        { id: "B002", opcode: "MSG", params: { lines: ["COUNT: [B003]"] } },
+        { id: "B003", opcode: "CTU", params: { on: 2, off: 2 } },
+      ],
+      connections: [{ source_block: "B001", target_block: "B003", target_pin: "1", is_cut: true }],
+    }],
+  });
+  assert.ok(Array.isArray(ir.nodes));
+  assert.ok(Array.isArray(ir.edges));
+  assert.equal(typeof ir.postScanHook, "function");
+  assert.equal(ir.nodes[0].op, "I");
+  assert.equal(ir.nodes[0].params.address, "C1");
+  assert.equal(ir.edges[0].visualCut, true);
+
+  assert.equal(typeof SimPanel, "function");
+  assert.equal(typeof createSimPanel, "function");
+  assert.equal(DEFAULT_I18N.en.simToggle, "Simulate");
+  assert.equal(DEFAULT_I18N.es.simToggle, "Simular");
+  assert.equal(DEFAULT_I18N.en.simPaused, "PAUSED");
+  assert.match(DEFAULT_I18N.es.simRunning, /EN MARCHA/);
 });

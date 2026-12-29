@@ -11,6 +11,7 @@
     module.exports = api;
     module.exports.adaptLogoProgram = api.adaptLogoProgram;
     module.exports.loadLogoProgram = api.loadLogoProgram;
+    module.exports.rtfToLines = api.rtfToLines;
     module.exports.OPCODE_ALIASES = api.OPCODE_ALIASES;
     module.exports.normalizeOpcode = api.normalizeOpcode;
     module.exports.PlcSimEngine = coreApi.PlcSimEngine;
@@ -34,7 +35,9 @@
   const getNumberParam = core.getNumberParam;
   const coreSupportedOpcodes = core.SUPPORTED_OPCODES || new Set();
 
-  const LOGO_DIGITAL_RANGES = { I: 24, Q: 20, M: 64, C: 4, F: 4 };
+  // IN/OUT cover .lma / .lsc UDF pin blocks (IN1.., OUT1..) so standalone UDF
+  // diagrams simulate with their own digital input/output namespace.
+  const LOGO_DIGITAL_RANGES = { I: 24, Q: 20, M: 64, C: 4, F: 4, IN: 16, OUT: 16 };
   const LOGO_ANALOG_RANGES = { AI: 8, AQ: 8, AM: 64 };
   const BACKLIGHT_IDS = ["M8", "M25", "M26", "M27", "M28", "M29", "M30", "M31"];
 
@@ -118,8 +121,7 @@
     "TRUE": "HI",
     "FALSE": "LO",
     "UDF_IN": "I",
-    "UDF_OUT": "Q",
-    "X": "Q"
+    "UDF_OUT": "Q"
   };
 
   function normalizeOpcode(raw) {
@@ -145,23 +147,38 @@
     return String(value);
   }
 
+  // Private-use placeholders keep escaped \, { and } safe while RTF control
+  // words and group braces are stripped, then restore them as literal text.
+  const RTF_ESC_BS = "\uE000";
+  const RTF_ESC_LBRACE = "\uE001";
+  const RTF_ESC_RBRACE = "\uE002";
+
   function rtfToLines(raw) {
     if (typeof raw !== "string" || !raw) return [];
     let text = raw;
     if (text.replace(/^\s+/, "").startsWith("{\\rtf")) {
       text = text
+        .replace(/\\\\/g, RTF_ESC_BS)
+        .replace(/\\\{/g, RTF_ESC_LBRACE)
+        .replace(/\\\}/g, RTF_ESC_RBRACE)
         .replace(/\{\\\*(?:[^{}]|\{[^{}]*\})*\}/g, "")
         .replace(/\{\\(?:fonttbl|colortbl|stylesheet|info)(?:[^{}]|\{[^{}]*\})*\}/g, "")
-        .replace(/\\par\b|\\line\b/g, "\n")
-        .replace(/\\tab\b/g, "\t")
+        .replace(/\\par\b ?|\\line\b ?/g, "\n")
+        .replace(/\\tab\b ?/g, "\t")
         .replace(/\\'([0-9a-fA-F]{2})/g, (_m, hex) => {
           try { return String.fromCharCode(parseInt(hex, 16)); } catch (_e) { return ""; }
         })
         .replace(/\\[a-zA-Z]+-?\d* ?/g, "")
-        .replace(/\\[{}\\]/g, (m) => m.slice(1))
-        .replace(/[{}]/g, "");
+        .replace(/[{}]/g, "")
+        .replace(new RegExp(RTF_ESC_BS, "g"), "\\")
+        .replace(new RegExp(RTF_ESC_LBRACE, "g"), "{")
+        .replace(new RegExp(RTF_ESC_RBRACE, "g"), "}");
     }
-    return text.replace(/\r/g, "").split("\n").map((s) => s.trim()).filter((s) => s !== "");
+    // Keep blank lines and leading alignment spaces; only trailing whitespace
+    // per line and a trailing empty line artifact are removed.
+    const lines = text.replace(/\r/g, "").split("\n").map((s) => s.replace(/\s+$/, ""));
+    while (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
+    return lines;
   }
 
   function isValidLogoAddress(parsed) {
@@ -246,6 +263,7 @@
     if (coreSupportedOpcodes.has(opcode)) return true;
     const parsed = parseAddress(opcode);
     return Boolean(parsed && (parsed.prefix === "I" || parsed.prefix === "Q" || parsed.prefix === "M" ||
+      parsed.prefix === "IN" || parsed.prefix === "OUT" ||
       parsed.prefix === "AI" || parsed.prefix === "AQ" || parsed.prefix === "AM") &&
       parsed.number >= 1 && parsed.number <= (LOGO_DIGITAL_RANGES[parsed.prefix] || LOGO_ANALOG_RANGES[parsed.prefix] || 0));
   }
@@ -281,10 +299,10 @@
     const add = (addr) => {
       const parsed = typeof addr === "string" ? parseAddress(addr) : addr;
       if (!isValidLogoAddress(parsed)) return;
-      if (parsed.prefix === "I" || parsed.prefix === "C" || parsed.prefix === "F") {
+      if (parsed.prefix === "I" || parsed.prefix === "C" || parsed.prefix === "F" || parsed.prefix === "IN") {
         digitalInputs.add(parsed.text);
         inputs.add(parsed.text);
-      } else if (parsed.prefix === "Q") {
+      } else if (parsed.prefix === "Q" || parsed.prefix === "OUT") {
         digitalOutputs.add(parsed.text);
         outputs.add(parsed.text);
       } else if (parsed.prefix === "AI") {
@@ -336,47 +354,73 @@
       markers: Array.from(markers).sort(sortAddr),
       unsupported,
       ranges: {
-        digital: { C: 4, F: 4 },
-        digitalInputPrefixes: ["C", "F"]
+        digital: { C: LOGO_DIGITAL_RANGES.C, F: LOGO_DIGITAL_RANGES.F, IN: LOGO_DIGITAL_RANGES.IN, OUT: LOGO_DIGITAL_RANGES.OUT },
+        digitalInputPrefixes: ["C", "F", "IN"],
+        digitalOutputPrefixes: ["OUT"]
       }
     };
   }
 
+  // LOGO! .lma / .lsc numeric connector indexes -> canonical pin names, per opcode.
+  const LMA_NUMERIC_PIN_TABLES = {
+    CTUD: ["R", "CU", "DIR"],
+    CTU: ["R", "CU"],
+    TOF: ["IN", "R"],
+    TONR: ["IN", "R"],
+    WIPE: ["IN", "R"],
+    OFF_DELAY_PREWARN: ["IN", "R"],
+    RS: ["S", "R"],
+    SR: ["S", "R"],
+    PULSE: ["IN", "R"],
+    AMUX: ["EN", "S1", "S2"]
+  };
+
   function mapLmaPin(targetNode, rawPin) {
     const raw = normKey(rawPin);
-    if (/^\d+$/.test(raw) && targetNode && targetNode.op === "CTUD") {
-      const pins = ["R", "CU", "DIR"];
-      const idx = Number(raw);
-      if (idx < pins.length) return pins[idx];
-    }
-    if (/^\d+$/.test(raw) && targetNode && targetNode.op === "CTU") {
-      const pins = ["R", "CU"];
-      const idx = Number(raw);
-      if (idx < pins.length) return pins[idx];
+    if (/^\d+$/.test(raw) && targetNode) {
+      const pins = LMA_NUMERIC_PIN_TABLES[targetNode.op];
+      if (pins) {
+        const idx = Number(raw);
+        if (idx < pins.length) return pins[idx];
+      }
     }
     return String(rawPin);
   }
 
-  function canonicalizeParamRefs(nodes) {
-    const idByLower = new Map();
-    for (const node of nodes) {
-      idByLower.set(node.id.toLowerCase(), node.id);
-      if (node.sourceId) idByLower.set(String(node.sourceId).toLowerCase(), node.id);
-    }
-    const walk = (value) => {
-      if (Array.isArray(value)) return value.map(walk);
-      if (value && typeof value === "object") {
-        const out = {};
-        for (const key of Object.keys(value)) out[key] = walk(value[key]);
-        return out;
-      }
-      if (typeof value === "string") {
-        const trimmed = value.trim();
-        if (trimmed && idByLower.has(trimmed.toLowerCase())) return idByLower.get(trimmed.toLowerCase());
+  // Reference-capable parameter keys only. Message text, comments and other
+  // literal strings must never be rewritten into block ids.
+  const REF_PARAM_KEYS = ["on", "off", "v1", "v2", "v3", "v4", "sp", "kc"];
+
+  // Resolve parameter block references against a single diagram's own id map,
+  // so a renamed duplicate (B001_2) in another diagram never hijacks refs.
+  function canonicalizeParamRefs(nodes, idMap) {
+    if (!Array.isArray(nodes) || !idMap || idMap.size === 0) return;
+    const resolveRef = (value) => {
+      if (typeof value !== "string") return value;
+      const trimmed = value.trim();
+      if (!trimmed) return value;
+      const exact = idMap.get(trimmed.toLowerCase());
+      if (exact) return exact;
+      const bracket = /^\[([A-Za-z][A-Za-z0-9_]*)\]$/.exec(trimmed);
+      if (bracket) {
+        const inner = idMap.get(bracket[1].toLowerCase());
+        if (inner) return "[" + inner + "]";
       }
       return value;
     };
-    for (const node of nodes) node.params = walk(node.params || {});
+    for (const node of nodes) {
+      const params = node.params && typeof node.params === "object" ? node.params : null;
+      if (!params) continue;
+      for (const key of REF_PARAM_KEYS) {
+        if (!Object.prototype.hasOwnProperty.call(params, key)) continue;
+        const value = params[key];
+        if (typeof value === "string") {
+          params[key] = resolveRef(value);
+        } else if (Array.isArray(value)) {
+          params[key] = value.map(resolveRef);
+        }
+      }
+    }
   }
 
   function messageRawLines(block) {
@@ -399,19 +443,67 @@
     return state.blocks.find((b) => b.key === key || String(b.id).toLowerCase() === key) || null;
   }
 
+  const COUNTER_OPS = { CTU: true, CTD: true, CTUD: true };
+  const BAR_WIDTH = 8;
+
+  function clamp01(value) {
+    return value < 0 ? 0 : value > 1 ? 1 : value;
+  }
+
+  function formatSeconds(ms) {
+    const value = Number(ms);
+    if (!Number.isFinite(value)) return "0s";
+    return formatValue(value / 1000) + "s";
+  }
+
+  function barFraction(state, block) {
+    const st = (state.blockStates && state.blockStates[block.id]) || {};
+    if (st.count !== undefined && st.count !== null) {
+      const limit = getNumberParam(block, ["on", "max", "limit"], 0);
+      if (Number.isFinite(limit) && limit > 0) return clamp01(Number(st.count) / limit);
+      return Number(st.count) > 0 ? 1 : 0;
+    }
+    const out = state.blockOutputs ? state.blockOutputs[block.id] : undefined;
+    if (typeof out === "number" && Number.isFinite(out)) {
+      const min = getNumberParam(block, ["min"], NaN);
+      const max = getNumberParam(block, ["max"], NaN);
+      if (Number.isFinite(min) && Number.isFinite(max) && max > min) return clamp01((out - min) / (max - min));
+      return clamp01(out / 1000);
+    }
+    return out ? 1 : 0;
+  }
+
+  function renderBar(fraction) {
+    const filled = Math.round(clamp01(fraction) * BAR_WIDTH);
+    return "#".repeat(filled) + "-".repeat(BAR_WIDTH - filled);
+  }
+
   function interpolateLine(state, line) {
-    return String(line).replace(/\[([A-Za-z][A-Za-z0-9_]*)(?:\.([A-Za-z0-9_]+))?\]/g, (match, token, field) => {
+    let text = String(line);
+    // Compact bargraph references render when the block exists, otherwise the
+    // literal [BAR:Bxxx] text is preserved.
+    text = text.replace(/\[BAR:([A-Za-z][A-Za-z0-9_]*)\]/g, (match, token) => {
+      const block = findBlock(state, token);
+      if (!block) return match;
+      return renderBar(barFraction(state, block));
+    });
+    return text.replace(/\[([A-Za-z][A-Za-z0-9_]*)(?:\.([A-Za-z0-9_]+))?\]/g, (match, token, field) => {
       const block = findBlock(state, token);
       if (block) {
+        const st = (state.blockStates && state.blockStates[block.id]) || {};
         if (field) {
           const fieldUpper = normKey(field);
-          const st = (state.blockStates && state.blockStates[block.id]) || {};
           if (fieldUpper === "CNT" || fieldUpper === "COUNT") {
             if (st.count !== undefined) return formatValue(st.count);
           }
-          if (fieldUpper === "ET" || fieldUpper === "ETMS" || fieldUpper === "TH" || fieldUpper === "TA") {
+          if (fieldUpper === "ETMS") {
             if (st.etMs !== undefined) return formatValue(st.etMs);
           }
+          if (fieldUpper === "ET" || fieldUpper === "TA" || fieldUpper === "TH") {
+            if (st.etMs !== undefined) return formatSeconds(st.etMs);
+          }
+        } else if (COUNTER_OPS[block.opcode] && st.count !== undefined) {
+          return formatValue(st.count);
         }
         return formatValue(state.blockOutputs ? state.blockOutputs[block.id] : undefined);
       }
@@ -545,10 +637,17 @@
     }
     const usedIds = new Set();
     const rawEdges = [];
+    // Embedded UDF definition sub-diagrams are skipped when the project also
+    // carries real program diagrams; their internals are not part of the scan.
+    const hasProgramDiagram = diagrams.some(
+      (d) => d && typeof d === "object" && String(d.kind || "").toLowerCase() !== "udf"
+    );
     for (const diagram of diagrams) {
       if (!diagram || typeof diagram !== "object") continue;
+      if (hasProgramDiagram && String(diagram.kind || "").toLowerCase() === "udf") continue;
       const rawBlocks = Array.isArray(diagram.blocks) ? diagram.blocks : [];
       const idMap = new Map();
+      const diagramNodes = [];
       let blockIndex = 0;
       for (const raw of rawBlocks) {
         if (!raw || typeof raw !== "object") continue;
@@ -586,12 +685,16 @@
         if (opcode === "CKEY" || opcode === "TD_KEY" || opcode === "KEY" ||
             /^[CF]\d+$/.test(opcode) || /^[CF]\d+$/.test(rawOpcode)) {
           const parsed = keyAddress({ id: rawId, name }, params, opcode);
-          if (parsed && !Object.prototype.hasOwnProperty.call(params, "address")) {
-            params.address = parsed.text;
+          if (parsed) {
+            if (!Object.prototype.hasOwnProperty.call(params, "address")) {
+              params.address = parsed.text;
+            }
+            opcode = "I";
           }
-          opcode = "I";
+          // Without a resolvable key address the block stays unsupported so it
+          // remains manual-overridable instead of faking a digital input.
         }
-        result.nodes.push({
+        const node = {
           id,
           sourceId: rawId,
           kind: kindForOpcode(opcode),
@@ -601,9 +704,12 @@
           initialState: raw.initialState && typeof raw.initialState === "object" ? cloneValue(raw.initialState) : null,
           name,
           comment: raw.comment !== undefined && raw.comment !== null ? String(raw.comment) : ""
-        });
+        };
+        result.nodes.push(node);
+        diagramNodes.push(node);
         blockIndex++;
       }
+      canonicalizeParamRefs(diagramNodes, idMap);
       const rawConnections = Array.isArray(diagram.connections) ? diagram.connections : [];
       for (const conn of rawConnections) {
         if (!conn || typeof conn !== "object") continue;
@@ -634,7 +740,6 @@
         });
       }
     }
-    canonicalizeParamRefs(result.nodes);
     const nodeByKey = new Map(result.nodes.map((n) => [n.id.toLowerCase(), n]));
     result.edges = rawEdges.map((edge, index) => {
       const targetNode = nodeByKey.get(String(edge.to).toLowerCase()) || null;
@@ -662,6 +767,7 @@
   return {
     adaptLogoProgram,
     loadLogoProgram,
+    rtfToLines,
     OPCODE_ALIASES,
     normalizeOpcode
   };

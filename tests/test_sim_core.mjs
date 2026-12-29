@@ -1974,3 +1974,151 @@ test("duplicate sourceIds never hijack multi-diagram edges", () => {
   assert.equal(snap.blockOutputs.B001_2, false);
   assert.equal(snap.blockOutputs.Q1_2, false);
 });
+
+test("STAIR OFF_DELAY_PREWARN completes delay, pre-warning blink and off lifecycle", () => {
+  const engine = makeEngine(
+    [
+      { id: "I1", opcode: "I" },
+      { id: "B001", opcode: "STAIR", name: "StairTimer", params: { time: "200ms", warn_at: "100ms", warn_time: "50ms" } },
+      { id: "Q1", opcode: "Q", name: "StairLight" },
+    ],
+    [
+      wire("I1", "B001", "Trg"),
+      wire("B001", "Q1", ""),
+    ],
+  );
+  assert.deepEqual(engine.unsupportedBlocks, []);
+  assert.deepEqual(engine.entryBlocks, []);
+
+  // Pulse I1 high to start the off-delay.
+  engine.setInput("I1", true);
+  let snap = engine.step(50);
+  assert.equal(snap.digital.Q1, true);
+  assert.equal(snap.blockStates.B001.etMs, 0);
+  engine.setInput("I1", false);
+
+  // Main delay: still on for the first 50 ms.
+  snap = engine.step(50);
+  assert.equal(snap.digital.Q1, true);
+  assert.equal(snap.blockStates.B001.etMs, 50);
+  assert.equal(snap.blockStates.B001.warning, false);
+
+  // Pre-warning blink: output drops for warn_time at T - warn_at.
+  snap = engine.step(50);
+  assert.equal(snap.digital.Q1, false);
+  assert.equal(snap.blockStates.B001.warning, true);
+  assert.equal(snap.blockStates.B001.etMs, 100);
+  snap = engine.step(50);
+  assert.equal(snap.digital.Q1, true);
+  assert.equal(snap.blockStates.B001.warning, false);
+  assert.equal(snap.blockStates.B001.etMs, 150);
+
+  // Expiry: off and timer cleared.
+  snap = engine.step(50);
+  assert.equal(snap.digital.Q1, false);
+  assert.equal(snap.blockStates.B001.active, false);
+  assert.equal(snap.blockStates.B001.etMs, 0);
+  assert.deepEqual(engine.unsupportedBlocks, []);
+  assert.deepEqual(engine.entryBlocks, []);
+});
+
+test("scoped EN/DE multi-diagram runs keep SINK and local LCD arrows separate", () => {
+  const enDiagram = {
+    kind: "fbd",
+    name: "English",
+    blocks: [
+      { id: "I1", opcode: "I" },
+      { id: "B001", opcode: "MSG", params: { lines: ["EN:Shutters\u0080\u0081\u0082\u0083"] } },
+      { id: "X1", opcode: "X", name: "Q1" },
+    ],
+    connections: [
+      { source_block: "I1", target_block: "B001", target_pin: "En" },
+      { source_block: "I1", target_block: "X1" },
+    ],
+  };
+  const deDiagram = {
+    kind: "fbd",
+    name: "Deutsch",
+    blocks: [
+      { id: "I1", opcode: "I" },
+      { id: "B001", opcode: "MSG", params: { lines: ["DE:Rolladen\u0083\u0082\u0081\u0080"] } },
+      { id: "X1", opcode: "X", name: "Q1" },
+    ],
+    connections: [
+      { source_block: "I1", target_block: "B001", target_pin: "En" },
+      { source_block: "I1", target_block: "X1" },
+    ],
+  };
+  const project = { name: "Bilingual", hardware: "LOGO!8.3", diagrams: [enDiagram, deDiagram] };
+
+  for (const [diagram, expected] of [
+    [enDiagram, "EN:Shutters\u2191\u2193\u2190\u2192"],
+    [deDiagram, "DE:Rolladen\u2192\u2190\u2193\u2191"],
+  ]) {
+    const engine = loadLogoProgram(Object.assign({}, project, { diagrams: [diagram] }));
+    assert.deepEqual(engine.unsupportedBlocks, []);
+    assert.ok(!engine.entryBlocks.includes("X1"));
+    assert.ok(!engine.unsupportedBlocks.includes("X1"));
+    assert.equal(engine.blocks.length, 3);
+    engine.setInput("I1", true);
+    const snap = engine.step(50);
+    assert.equal(snap.blockOutputs.X1, true);
+    assert.equal(snap.digital.Q1, false);
+    assert.equal(snap.lcd.active, true);
+    assert.equal(snap.lcd.messages.length, 1);
+    assert.equal(snap.lcd.lines[0], expected);
+  }
+});
+
+test("analog AMATH to MSG interpolation and backlight selection stay live across sweeps", () => {
+  const engine = makeEngine(
+    [
+      { id: "I1", opcode: "I" },
+      { id: "AI1", opcode: "AI" },
+      { id: "B001", opcode: "AMATH", params: { formula: "v1*2", min: 0, max: 1000 } },
+      { id: "B002", opcode: "TON", name: "SweepTimer", params: { time: "2s" } },
+      { id: "B003", opcode: "MSG", params: { lines: ["V=[B001]", "T=[B002.Ta]", "B=[BAR:B001]"] } },
+      { id: "M25", opcode: "M" },
+      { id: "M28", opcode: "M" },
+      { id: "M29", opcode: "M" },
+    ],
+    [
+      wire("AI1", "B001", "V1"),
+      wire("I1", "B002", "Trg"),
+    ],
+  );
+  assert.deepEqual(engine.unsupportedBlocks, []);
+  assert.deepEqual(engine.entryBlocks, []);
+
+  engine.setInput("I1", true);
+  const sweep = [
+    [0, "V=0", "T=0.05s", "B=--------"],
+    [125, "V=250", "T=0.1s", "B=##------"],
+    [250, "V=500", "T=0.15s", "B=####----"],
+    [500, "V=1000", "T=0.2s", "B=########"],
+  ];
+  for (const [raw, expectV, expectT, expectBar] of sweep) {
+    engine.setInput("AI1", raw);
+    const snap = engine.step(50);
+    assert.equal(snap.blockOutputs.B001, raw * 2);
+    assert.equal(snap.lcd.active, true);
+    assert.deepEqual(snap.lcd.lines, [expectV, expectT, expectBar]);
+    assert.ok(Object.values(snap.analog).every((value) => Number.isFinite(value)));
+  }
+
+  // Backlight tint precedence: M25 white, M28 amber, M29 red.
+  engine.setInput("M25", true);
+  let snap = engine.step(50);
+  assert.equal(snap.lcd.backlight, "white");
+  assert.equal(snap.lcd.M25, true);
+  engine.setInput("M25", false);
+  engine.setInput("M28", true);
+  snap = engine.step(50);
+  assert.equal(snap.lcd.backlight, "amber");
+  assert.equal(snap.lcd.M28, true);
+  engine.setInput("M28", false);
+  engine.setInput("M29", true);
+  snap = engine.step(50);
+  assert.equal(snap.lcd.backlight, "red");
+  assert.equal(snap.lcd.M29, true);
+});

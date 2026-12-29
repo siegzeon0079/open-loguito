@@ -93,6 +93,7 @@ All tasks use the `L*` roadmap prefix.
 - [x] `L9.2` Backfill `docs/TODO.md` (`v0.7.2`–`v0.8.3`) and add `.sfc-svg` overflow & mixed-language title guard to `scripts/visual_verify.py` (`f881603`)
 - [x] `L9.3` Add clean-room `docs/LOGO_FORMAT.md` and `docs/LOGO_PROGRAMMING_GUIDE.md`, and chain a second `TON` timer (`B006`) in `pump_control_fbd` so `visual_verify.py` actively exercises `.sfc-svg` in EN & ES
 - [x] `L10.1` (`2326620`, `525e162`) Client-side interactive LOGO! Web UI simulator (`web/sim_core.js`, bilingual ISA-101 Simulate panel, live FBD/LAD power-flow highlights, live LCD Message Text + `M25`/`M28`/`M29` backlight sync; `16/16` Node + `116/116` Pytest + `17/17` smoke + `26/26` headless Chromium)
+- [x] `L10.2` (`9e9777c`) Rebuilt built-in `motor_starter_kop` demo with 10 real KOP blocks/wires across 3 rungs (valid LAD/FBD/ST + live seal-in latch) and fixed Light Mode `.hmi-bezel-card` backlight pill contrast (`#eef2f7` text, `#7c8ba1` border)
 - [ ] `L10.1c` Pure modular refactor splitting `web/sim_core.js` and Simulate UI into `web/sim_core.js`, `web/sim_adapter_logo.js`, and `web/sim_panel.js` per `docs/SIM_ARCHITECTURE.md` before sibling rollout
 
 ## Known Limitations / Backlog

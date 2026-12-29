@@ -344,3 +344,51 @@ def test_decode_clock_parameter_cam_schedules() -> None:
     )
     p, _ = _decode_block_params(clk_blk)
     assert p == {"cam1": "Mo-Fr 08:00-08:01"}
+
+
+def test_decode_stairs_switch_parameter_timer_and_warning_fields() -> None:
+    from open_zba.javaser import JSerObject
+    from open_zba.parser_lsc import _decode_block_params
+
+    def timer_preset(ms: int) -> JSerObject:
+        return JSerObject(
+            class_name="DE.siemens.ad.logo.model.Timer",
+            fields={
+                "fParamTime": JSerObject(
+                    class_name="DE.siemens.ad.logo.model.TimeUnit",
+                    fields={"fTime": ms},
+                )
+            },
+        )
+
+    param = JSerObject(
+        class_name="DE.siemens.ad.logo.model.StairsSwitchParameter",
+        fields={
+            "fTimer": timer_preset(20000),
+            "fTimerToWarning": timer_preset(5000),
+            "fWarningTimer": timer_preset(200),
+        },
+    )
+    blk = JSerObject(
+        class_name="DE.siemens.ad.logo.model.block.StairsSwitchBlock",
+        fields={"fInConnectors": [JSerObject(class_name="Conn", fields={"fParameter": param})]},
+    )
+    decoded, raw = _decode_block_params(blk)
+    assert decoded == {"time": "20.0s", "warn_at": "5.0s", "warn_time": "0.20s"}
+    assert raw is param
+
+    # Legacy/compatibility field names must still decode without overriding real keys.
+    legacy_param = JSerObject(
+        class_name="DE.siemens.ad.logo.model.StairsSwitchParameter",
+        fields={
+            "fTimer": timer_preset(1000),
+            "fWarnAt": timer_preset(300),
+            "fWarnTime": timer_preset(100),
+        },
+    )
+    legacy_blk = JSerObject(
+        class_name="DE.siemens.ad.logo.model.block.StairsSwitchBlock",
+        fields={"fInConnectors": [JSerObject(class_name="Conn", fields={"fParameter": legacy_param})]},
+    )
+    legacy_decoded, _ = _decode_block_params(legacy_blk)
+    assert legacy_decoded == {"time": "1.0s", "warn_at": "0.30s", "warn_time": "0.10s"}

@@ -96,6 +96,7 @@ All tasks use the `L*` roadmap prefix.
 - [x] `L10.2` (`9e9777c`) Rebuilt built-in `motor_starter_kop` demo with 10 real KOP blocks/wires across 3 rungs (valid LAD/FBD/ST + live seal-in latch) and fixed Light Mode `.hmi-bezel-card` backlight pill contrast (`#eef2f7` text, `#7c8ba1` border)
 - [x] `L10.3` (`3d9868b`) Made outer `.hmi-bezel-card` theme-aware across Light and Dark modes (keeping only the inner `.hmi-lcd-wrap` physical LCD bezel dark) and harmonized Simulate mini-LCD framing
 - [x] `L10.1c` Pure modular refactor splitting `web/sim_core.js` and Simulate UI into `web/sim_core.js`, `web/sim_adapter_logo.js`, and `web/sim_panel.js` per `docs/SIM_ARCHITECTURE.md` before sibling rollout
+- [x] `L10.4` Generic retriggerable off-delay/pre-warning timer primitive (`OFF_DELAY_PREWARN`) in vendor-agnostic `web/sim_core.js`, LOGO! `STAIR` adapter mapping + real `StairsSwitchParameter` warning timer decoding (`time`, `warn_at`, `warn_time`), and `MSG` SVG badge newline flattening/wrapping fix preserving `[BAR:...]` tokens
 
 ## Known Limitations / Backlog
 - Protected `0x77 0x71` (LOGO! 8.3/8.4/9.0+) archives remain metadata-only (`OA004`) by clean-room policy.

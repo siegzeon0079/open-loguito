@@ -604,3 +604,39 @@ def test_lma_udf_parses_wired_fbd_and_lowers_to_lad() -> None:
     _assert_valid_svg(svg)
     assert "ON=5 OFF=2" in svg
     assert "JSerObject(" not in svg
+
+
+def test_fbd_message_badge_flattens_newlines_and_wraps_within_box() -> None:
+    """Multi-line MSG text with [BAR:...] tokens must stay single-line and inside its block."""
+    diag = Diagram(
+        kind="fbd",
+        name="MsgFit",
+        blocks=[
+            BlockNode(id="B001", opcode="MSG", name="LightOFF", position=Position(x=40, y=60)),
+            BlockNode(id="B002", opcode="MSG", name="LightON", position=Position(x=280, y=60)),
+        ],
+        messages=[
+            MessageText(
+                block_id="B001",
+                message_line_rtf="Stairwayv1.0\n[BAR:B004]\n[BAR:B003]\nLight OFF!",
+            ),
+            MessageText(
+                block_id="B002",
+                message_line_rtf="Stairway    v1.0\n[BAR:B004]\n[BAR:B003]\nLight ON!",
+            ),
+        ],
+    )
+    svg = render_fbd_svg(diag, title="MsgFit")
+    _assert_valid_svg(svg)
+    assert "[BAR:B004]" in svg
+    assert "[BAR:B003]" in svg
+    root = ET.fromstring(svg)
+    sub_texts = [
+        (el.text or "")
+        for el in root.iter()
+        if el.tag.endswith("text") and el.attrib.get("font-size") == "10"
+    ]
+    assert sub_texts
+    for text in sub_texts:
+        assert "\n" not in text
+        assert len(text) <= 27

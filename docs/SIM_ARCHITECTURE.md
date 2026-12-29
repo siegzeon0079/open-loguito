@@ -77,7 +77,7 @@ This document defines the 3-layer modular simulator architecture designed for by
 
 - **Logic & Ladder:** `POWER_RAIL`, `CONTACT`, `NC_CONTACT`, `COIL`, `AND`, `NAND`, `OR`, `NOR`, `XOR`, `NOT`, `R_TRIG`, `F_TRIG`
 - **Latches & Relays:** `RS`, `SR`, `TOGGLE`, `WIPING`
-- **Deterministic `dtMs` Timers:** `TON`, `TOF`, `TON_TOF`, `TONR`, `TP`, `ASYNC_PULSE`
+- **Deterministic `dtMs` Timers:** `TON`, `TOF`, `TON_TOF`, `TONR`, `TP`, `ASYNC_PULSE`, `OFF_DELAY_PREWARN` (retriggerable off-delay with optional pre-warning blink window)
 - **Counters:** `CTU`, `CTD`, `CTUD`
 - **Analog & Math:** `ACMP`, `ATHR`, `AAMP`, `AMUX`, `AMATH`
 - **Fallback:** `UNSUPPORTED` nodes with manual-override support so downstream logic remains testable
@@ -99,7 +99,7 @@ This document defines the 3-layer modular simulator architecture designed for by
 Each inspector ships a small vendor adapter that translates its parsed dossier JSON into `SimProgramIR` and optionally provides a `postScanHook`:
 
 - **`web/sim_adapter_logo.js` (`open-loguito`):**
-  - Translates `.lsc` / `.lld` / `.lma` diagrams into `SimProgramIR`, handling native KOP `POWER_RAIL` / `CONTACT` / `COIL` bindings, `is_cut` visual stubs, `C*` / `F*` cursor and TDE keys, `.lma` numeric `CTUD` pins (`"0"`, `"1"`, `"2"`), and dynamic block-reference analog parameters.
+  - Translates `.lsc` / `.lld` / `.lma` diagrams into `SimProgramIR`, handling native KOP `POWER_RAIL` / `CONTACT` / `COIL` bindings, `is_cut` visual stubs, `C*` / `F*` cursor and TDE keys, `.lma` numeric `CTUD` pins (`"0"`, `"1"`, `"2"`), dynamic block-reference analog parameters, and `STAIR` mapping onto the generic `OFF_DELAY_PREWARN` timer (`time`, `warn_at`, `warn_time`).
   - Provides `postScanHook` for LOGO! Message Text (`[B002.Ta]` / block-reference) interpolation and `M25` / `M28` / `M29` LCD backlight state.
 - **Future Sibling Adapters:**
   - `web/sim_adapter_smc2.js` (`open-smc2`, with optional `postMessage` `sim_frame` hook to `smc2-3d-viewer`)

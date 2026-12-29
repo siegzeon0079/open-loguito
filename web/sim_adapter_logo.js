@@ -90,6 +90,11 @@
     "ANALOG_MATH": "AMATH",
     "ANALOGMATH": "AMATH",
     "ANALOGMATHS": "AMATH",
+    "STAIR": "OFF_DELAY_PREWARN",
+    "STAIRSWITCH": "OFF_DELAY_PREWARN",
+    "STAIRS_SWITCH": "OFF_DELAY_PREWARN",
+    "STAIRWAY": "OFF_DELAY_PREWARN",
+    "STAIRWAY_SWITCH": "OFF_DELAY_PREWARN",
     "MESSAGE_TEXT": "MSG",
     "MESSAGETEXT": "MSG",
     "TEXT": "MSG",
@@ -226,7 +231,8 @@
     if (opcode === "I" || opcode === "Q" || opcode === "M" || opcode === "AI" || opcode === "AQ" || opcode === "AM") return "io";
     if (opcode === "MSG") return "message";
     if (opcode === "TON" || opcode === "TOF" || opcode === "TON/TOF" || opcode === "TONR" ||
-        opcode === "TP" || opcode === "WIPE" || opcode === "APULSE" || opcode === "SPULSE" || opcode === "PULSEGEN") return "timer";
+        opcode === "TP" || opcode === "WIPE" || opcode === "APULSE" || opcode === "SPULSE" ||
+        opcode === "PULSEGEN" || opcode === "OFF_DELAY_PREWARN") return "timer";
     if (opcode === "CTU" || opcode === "CTD" || opcode === "CTUD") return "counter";
     if (opcode === "AMPLIFIER" || opcode === "ACMP" || opcode === "ATHR" || opcode === "AMUX" || opcode === "AMATH") return "analog";
     if (opcode === "AND" || opcode === "NAND" || opcode === "OR" || opcode === "NOR" || opcode === "XOR" ||
@@ -551,6 +557,17 @@
         const params = raw.params && typeof raw.params === "object" ? cloneValue(raw.params) : {};
         mergeMetaParams(params, meta, rawId.toUpperCase());
         let opcode = normalizeOpcode(raw.opcode !== undefined ? raw.opcode : raw.type);
+        if (opcode === "OFF_DELAY_PREWARN") {
+          const setAlias = (canonical, names) => {
+            const value = getParam({ params }, names, undefined);
+            if (value !== undefined && value !== null && (params[canonical] === undefined || params[canonical] === null)) {
+              params[canonical] = value;
+            }
+          };
+          setAlias("time", ["time", "T", "delay", "duration", "pt"]);
+          setAlias("warn_at", ["warn_at", "warnAt", "prewarn", "prewarn_at", "prewarning", "T!"]);
+          setAlias("warn_time", ["warn_time", "warnTime", "prewarn_time", "prewarnTime", "prewarning_time", "blink_time", "T!L"]);
+        }
         const name = raw.name !== undefined && raw.name !== null ? String(raw.name) : "";
         const rawOpcode = normKey(raw.opcode !== undefined ? raw.opcode : raw.type);
         if (opcode === "CKEY" || opcode === "TD_KEY" || opcode === "KEY" ||

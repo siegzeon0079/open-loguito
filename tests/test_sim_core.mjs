@@ -270,6 +270,78 @@ test("timers TON, TOF, TON/TOF, TONR, TP and WIPE step deterministically", () =>
   assert.equal(snap.blockStates.TONR1.etMs, 0);
 });
 
+test("generic retriggerable off-delay timer supports optional pre-warning blink", () => {
+  const ir = {
+    nodes: [
+      { id: "I1", kind: "input", op: "I", params: {} },
+      { id: "I2", kind: "input", op: "I", params: {} },
+      { id: "OD1", kind: "timer", op: "OFF_DELAY_PREWARN", params: { time: "200ms", warn_at: "100ms", warn_time: "50ms" } },
+      { id: "OD2", kind: "timer", op: "OFF_DELAY_PREWARN", params: { time: "200ms" } },
+    ],
+    edges: [
+      { id: "e1", from: "I1", to: "OD1", pin: "Trg", inverted: false },
+      { id: "e2", from: "I1", to: "OD2", pin: "Trg", inverted: false },
+      { id: "e3", from: "I2", to: "OD1", pin: "R", inverted: false },
+    ],
+    io: { digitalInputs: ["I1", "I2"], digitalOutputs: [], analogInputs: [], analogOutputs: [], markers: [], unsupported: [] },
+  };
+  const engine = loadIR(ir);
+  assert.deepEqual(engine.unsupportedBlocks, []);
+  assert.equal(engine.blocks.find((b) => b.id === "OD1").kind, "timer");
+
+  // Held-high input keeps output on and resets elapsed time.
+  engine.setInput("I1", true);
+  assert.equal(engine.step(50).blockOutputs.OD1, true);
+  assert.equal(engine.step(50).blockOutputs.OD1, true);
+  assert.equal(engine.step(50).blockStates.OD1.etMs, 0);
+  assert.equal(engine.step(50).blockOutputs.OD2, true);
+
+  // Falling edge starts off-delay; pre-warning blinks low for warn_time at T - warn_at.
+  engine.setInput("I1", false);
+  let snap = engine.step(50);
+  assert.equal(snap.blockOutputs.OD1, true);
+  assert.equal(snap.blockStates.OD1.etMs, 50);
+  assert.equal(snap.blockOutputs.OD2, true);
+  snap = engine.step(50);
+  assert.equal(snap.blockStates.OD1.etMs, 100);
+  assert.equal(snap.blockOutputs.OD1, false);
+  assert.equal(snap.blockStates.OD1.warning, true);
+  assert.equal(snap.blockOutputs.OD2, true);
+  snap = engine.step(50);
+  assert.equal(snap.blockStates.OD1.etMs, 150);
+  assert.equal(snap.blockOutputs.OD1, true);
+  assert.equal(snap.blockStates.OD1.warning, false);
+  assert.equal(snap.blockOutputs.OD2, true);
+  snap = engine.step(50);
+  assert.equal(snap.blockStates.OD1.etMs, 0);
+  assert.equal(snap.blockOutputs.OD1, false);
+  assert.equal(snap.blockOutputs.OD2, false);
+
+  // Retrigger during countdown/delay resets elapsed time and suppresses warning.
+  engine.setInput("I1", true);
+  assert.equal(engine.step(50).blockOutputs.OD1, true);
+  engine.setInput("I1", false);
+  assert.equal(engine.step(50).blockOutputs.OD1, true);
+  assert.equal(engine.step(50).blockOutputs.OD1, false); // pre-warning
+  engine.setInput("I1", true);
+  snap = engine.step(50);
+  assert.equal(snap.blockOutputs.OD1, true);
+  assert.equal(snap.blockStates.OD1.etMs, 0);
+  assert.equal(snap.blockStates.OD1.warning, false);
+  engine.setInput("I1", false);
+  snap = engine.step(50);
+  assert.equal(snap.blockOutputs.OD1, true);
+  assert.equal(snap.blockStates.OD1.etMs, 50);
+
+  // Reset pin clears an active off-delay immediately.
+  engine.setInput("I2", true);
+  snap = engine.step(50);
+  assert.equal(snap.blockOutputs.OD1, false);
+  assert.equal(snap.blockStates.OD1.etMs, 0);
+  engine.setInput("I2", false);
+  assert.equal(engine.step(50).blockOutputs.OD1, false);
+});
+
 test("asynchronous and symmetrical pulse generators toggle on deterministic scans", () => {
   const engine = makeEngine([
     { id: "AP", opcode: "APULSE", params: { h_time: "100ms", l_time: "100ms" } },
@@ -494,6 +566,86 @@ test("message text LCD interpolation and M25/M28/M29 backlight flags", () => {
   assert.equal(snap.lcd.backlight, "red");
   assert.equal(snap.lcd.backlightFlags.M29, true);
   assert.equal(snap.lcd.M29, true);
+});
+
+test("STAIR maps to generic off-delay/pre-warning timer and switches LCD previews", () => {
+  const engine = makeEngine([
+    { id: "I1", opcode: "I" },
+    { id: "B001", opcode: "STAIR", name: "SC Timer", params: { time: "200ms", warn_at: "100ms", warn_time: "50ms" } },
+    { id: "Q1", opcode: "Q", name: "Light" },
+    { id: "B002", opcode: "MSG", name: "LightON" },
+    { id: "B003", opcode: "MSG", name: "LightOFF" },
+  ], [
+    wire("I1", "B001", "Trg"),
+    wire("B001", "Q1", ""),
+    wire("B001", "B002", "En"),
+    wire("B001", "B003", "En", { negate: true }),
+  ], {
+    messages: [
+      { block_id: "B002", plain_text: "LightON\n[BAR:B004]" },
+      { block_id: "B003", plain_text: "LightOFF\n[BAR:B004]" },
+    ],
+  });
+  assert.equal(OPCODE_ALIASES.STAIR, "OFF_DELAY_PREWARN");
+  const stair = engine.blocks.find((b) => b.id === "B001");
+  assert.equal(stair.opcode, "OFF_DELAY_PREWARN");
+  assert.equal(stair.kind, "timer");
+  assert.deepEqual(engine.unsupportedBlocks, []);
+  let snap = engine.step(50);
+  assert.equal(snap.blocks.B001.unsupported, false);
+
+  engine.setInput("I1", true);
+  snap = engine.step(50);
+  assert.equal(snap.digital.Q1, true);
+  assert.equal(snap.lcd.active, true);
+  assert.equal(snap.lcd.blockId, "B002");
+  assert.equal(snap.lcd.lines[0], "LightON");
+  assert.equal(snap.lcd.lines[1], "[BAR:B004]");
+
+  engine.setInput("I1", false);
+  snap = engine.step(50);
+  assert.equal(snap.digital.Q1, true);
+  assert.equal(snap.lcd.blockId, "B002");
+  snap = engine.step(50);
+  assert.equal(snap.digital.Q1, false); // pre-warning blink window
+  assert.equal(snap.lcd.blockId, "B003");
+  assert.equal(snap.lcd.lines[0], "LightOFF");
+  assert.equal(snap.lcd.lines[1], "[BAR:B004]");
+  snap = engine.step(50);
+  assert.equal(snap.digital.Q1, true);
+  assert.equal(snap.lcd.blockId, "B002");
+  snap = engine.step(50);
+  assert.equal(snap.digital.Q1, false); // timeout expiry
+  assert.equal(snap.lcd.blockId, "B003");
+
+  // Retrigger restarts the full delay and clears any warning phase.
+  engine.setInput("I1", true);
+  snap = engine.step(50);
+  assert.equal(snap.digital.Q1, true);
+  engine.setInput("I1", false);
+  snap = engine.step(50);
+  assert.equal(snap.digital.Q1, true);
+  snap = engine.step(50);
+  assert.equal(snap.digital.Q1, false);
+  engine.setInput("I1", true);
+  snap = engine.step(50);
+  assert.equal(snap.digital.Q1, true);
+  assert.equal(snap.lcd.blockId, "B002");
+  assert.equal(snap.blockStates.B001.etMs, 0);
+  engine.setInput("I1", false);
+  snap = engine.step(50);
+  assert.equal(snap.digital.Q1, true);
+  snap = engine.step(50);
+  assert.equal(snap.digital.Q1, false);
+
+  // Generic alias parameters (T / T! / T!L) normalize onto canonical keys.
+  const aliasEngine = makeEngine([
+    { id: "B001", opcode: "STAIR", params: { T: "100ms", "T!": "40ms", "T!L": "20ms" } },
+  ]);
+  const aliasBlock = aliasEngine.blocks.find((b) => b.id === "B001");
+  assert.equal(aliasBlock.params.time, "100ms");
+  assert.equal(aliasBlock.params.warn_at, "40ms");
+  assert.equal(aliasBlock.params.warn_time, "20ms");
 });
 
 test("loadLogoProgram loads built-in demos cleanly and deterministically", () => {
@@ -859,7 +1011,7 @@ test("sim_core.js source stays vendor-agnostic and DOM-free", () => {
   const coreSource = fs.readFileSync(path.resolve(__dirname, "../web/sim_core.js"), "utf8");
   for (const forbidden of [
     "loadLogoProgram", "M25", "M28", "M29", "CKEY", "TD_KEY", "MessageText",
-    "loadProgram", ".lsc", ".lld", ".lma", "LOGO!",
+    "loadProgram", ".lsc", ".lld", ".lma", "LOGO", "STAIR", "Stair", "StairsSwitch", "Siemens",
   ]) {
     assert.ok(!coreSource.includes(forbidden), `sim_core.js must not contain ${forbidden}`);
   }
@@ -898,7 +1050,9 @@ test("sim_adapter_logo.js and sim_panel.js expose reusable layered APIs", () => 
   assert.match(DEFAULT_I18N.es.simRunning, /EN MARCHA/);
 
   const panelSource = fs.readFileSync(path.resolve(__dirname, "../web/sim_panel.js"), "utf8");
-  for (const forbidden of ["LOGO!", "Siemens", ".lsc", ".lld", ".lma", "M25", "M28", "M29", "ARAMP", "AFILT"]) {
+  for (const forbidden of [
+    "LOGO!", "Siemens", ".lsc", ".lld", ".lma", "M25", "M28", "M29", "ARAMP", "AFILT", "STAIR", "StairsSwitch",
+  ]) {
     assert.ok(!panelSource.includes(forbidden), `sim_panel.js must not contain ${forbidden}`);
   }
 });

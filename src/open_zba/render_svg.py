@@ -155,9 +155,15 @@ def _block_badge(diagram: Diagram, blk: BlockNode) -> str:
             return f"SP={_short(s, 10)}" if s else ""
     for m in diagram.messages:
         if m.block_id and m.block_id == blk.id:
-            plain = rtf_to_plain_text(m.message_line_rtf)
+            plain = _clean_sub_label(rtf_to_plain_text(m.message_line_rtf))
             return _short(plain or f"MSG#{_safe_scalar(m.text_id)}", 44)
     return ""
+
+
+def _clean_sub_label(value: object) -> str:
+    """Flatten control characters and newlines so block sub-labels stay single-line."""
+    text = str(value or "").replace("\r", " ").replace("\n", " ").replace("\t", " ")
+    return " ".join(_CTRL_CHARS_RE.sub("", text).split())
 
 
 def _wrap_two_lines(text: str, max_chars: int) -> tuple[str, str]:
@@ -220,7 +226,7 @@ def _draw_block_box(
         tooltip_parts.append(f"Open UDF: {jump_target}")
     tooltip = _esc(" — ".join(tooltip_parts))
     sub_max = max(20, (w - 14) // 6)
-    clean_sub = _CTRL_CHARS_RE.sub("", sub_label).strip() if sub_label else ""
+    clean_sub = _clean_sub_label(sub_label) if sub_label else ""
     wrapped = len(clean_sub) > sub_max
     box_h = max(h, 82 if wrapped else 74)
     g_open = (
@@ -254,7 +260,7 @@ def _draw_block_box(
     if clean_sub:
         if wrapped:
             raw_l1, raw_l2 = _wrap_two_lines(clean_sub, sub_max)
-            line1 = _esc(_short(raw_l1, sub_max + 4))
+            line1 = _esc(_short(raw_l1, sub_max))
             parts.append(
                 f'<text x="{x + w // 2}" y="{y + 54}" text-anchor="middle" '
                 f'font-family="{_esc(_MONO)}" font-size="10" '
@@ -293,7 +299,7 @@ _MULTI_PIN_LABELS: dict[str, tuple[str, ...]] = {
 
 def _block_box_width(blk: BlockNode, badge: str) -> int:
     """Adaptive block box width: 124px compact, up to 180px for long names/comments/messages."""
-    sub = badge or blk.comment
+    sub = _clean_sub_label(badge or blk.comment)
     name = _display_block_title(blk)
     max_len = max(len(name), len(sub))
     if max_len <= 14:
@@ -306,7 +312,7 @@ def _block_box_width(blk: BlockNode, badge: str) -> int:
 def _block_box_height(w: int, base_h: int, sub_label: str) -> int:
     """Compute true rendered block box height matching ``_draw_block_box``."""
     sub_max = max(20, (w - 14) // 6)
-    clean_sub = _CTRL_CHARS_RE.sub("", sub_label).strip() if sub_label else ""
+    clean_sub = _clean_sub_label(sub_label) if sub_label else ""
     wrapped = len(clean_sub) > sub_max
     return max(base_h, 82 if wrapped else 74)
 

@@ -207,6 +207,7 @@
           if (op === "RS" || op === "SR" || op === "PULSE" || op === "TON" || op === "TOF" || op === "TON/TOF" ||
               op === "TONR" || op === "TP" || op === "WIPE" || op === "APULSE" || op === "SPULSE" ||
               op === "PULSEGEN" || op === "OFF_DELAY_PREWARN" || op === "CTU" || op === "CTD" || op === "CTUD" ||
+              op === "HOURS" || op === "FREQ" ||
               op === "Q" || op === "M" || op === "COIL" || op === "SET_COIL" || op === "RESET_COIL") return true;
           const addr = this._addressOfBlock(block);
           return Boolean(addr && this._isAddressOutput(op));

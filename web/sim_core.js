@@ -7,6 +7,7 @@
       require("./sim/core_engine_addresses.js"), require("./sim/core_engine_program.js"),
       require("./sim/core_engine_discovery.js"), require("./sim/core_engine_runtime.js"),
       require("./sim/core_engine_scan.js"), require("./sim/core_engine_timers.js"),
+      require("./sim/core_engine_counters.js"),
       require("./sim/core_engine_analog.js"), require("./sim/core_engine_io.js"),
       require("./sim/core_engine_snapshot.js"), require("./sim/core_math.js")
     );
@@ -28,14 +29,15 @@
   } else {
     const api = factory(root.PlcSimCoreValues, root.PlcSimEngineBase, root.PlcSimCoreEngineAddresses,
       root.PlcSimCoreEngineProgram, root.PlcSimCoreEngineDiscovery, root.PlcSimCoreEngineRuntime,
-      root.PlcSimCoreEngineScan, root.PlcSimCoreEngineTimers, root.PlcSimCoreEngineAnalog,
+      root.PlcSimCoreEngineScan, root.PlcSimCoreEngineTimers, root.PlcSimCoreEngineCounters,
+      root.PlcSimCoreEngineAnalog,
       root.PlcSimCoreEngineIo, root.PlcSimCoreEngineSnapshot, root.PlcSimMath);
     root.PlcSimCore = api;
     root.PlcSimEngine = api.PlcSimEngine;
   }
-})(typeof globalThis !== "undefined" ? globalThis : this, function (values, Engine, addresses, program, discovery, runtime, scan, timers, analog, io, snapshot, math) {
+})(typeof globalThis !== "undefined" ? globalThis : this, function (values, Engine, addresses, program, discovery, runtime, scan, timers, counters, analog, io, snapshot, math) {
   "use strict";
-  for (const mixin of [addresses, program, discovery, runtime, scan, timers, analog, io, snapshot]) {
+  for (const mixin of [addresses, program, discovery, runtime, scan, timers, counters, analog, io, snapshot]) {
     Object.defineProperties(Engine.prototype, Object.getOwnPropertyDescriptors(mixin));
   }
   function loadIR(ir) {

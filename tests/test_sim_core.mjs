@@ -425,6 +425,118 @@ test("up/down counters support thresholds, direction and reset", () => {
   engine.step();
 });
 
+test("CTUD default max counts beyond 9999", () => {
+  const engine = makeEngine(
+    [{ id: "CT", opcode: "CTUD", params: { start: 9998, on: 20000 } }],
+    [wire("I1", "CT", "CU")],
+  );
+  for (let i = 0; i < 2; i++) {
+    engine.setInput("I1", true);
+    engine.step(50);
+    engine.setInput("I1", false);
+    engine.step(50);
+  }
+  assert.equal(engine.getSnapshot().blockStates.CT.count, 10000);
+});
+
+test("HOURS counts operating time, resets remaining time, and clears both on RAL", () => {
+  const numeric = makeEngine([
+    { id: "HN", opcode: "HOURS", params: { maint: { hours: 1, minutes: 30 }, start: 0.5 } },
+  ]);
+  assert.equal(numeric.blockStates.HN.miMs, 5400000);
+  assert.equal(numeric.blockStates.HN.otMs, 1800000);
+  assert.equal(numeric.blockStates.HN.mnMs, 3600000);
+  const minuteOnly = makeEngine([{ id: "HM", opcode: "HOURS", params: { maint: { minutes: 30 } } }]);
+  assert.equal(minuteOnly.blockStates.HM.miMs, 1800000);
+
+  const engine = makeEngine(
+    [
+      { id: "H", opcode: "HoursCounter", params: { maint: "02:00h" } },
+      { id: "LCD", opcode: "MSG", params: { lines: ["[H.OT] [H.MN] [H.MI]"] } },
+    ],
+    [
+      wire("I1", "H", "ENABLE"),
+      wire("I2", "H", "RESET"),
+      wire("I3", "H", "RESET_ALL"),
+      wire("I4", "LCD", "EN"),
+    ],
+  );
+  assert.deepEqual(engine.unsupportedBlocks, []);
+  engine.setInput("I1", true);
+  engine.setInput("I4", true);
+  let snap = engine.step(3600000);
+  assert.equal(snap.blockStates.H.otMs, 3600000);
+  assert.equal(snap.blockStates.H.mnMs, 3600000);
+  assert.equal(snap.blockStates.H.miMs, 7200000);
+  assert.equal(engine._resolveSource("H", "OT"), 3600000);
+  assert.equal(engine._resolveSource("H", "MN"), 3600000);
+  assert.equal(engine._resolveSource("H", "MI"), 7200000);
+  assert.equal(snap.lcd.text, "01:00 01:00 02:00");
+  snap = engine.step(3600000);
+  assert.equal(snap.blockStates.H.otMs, 7200000);
+  assert.equal(snap.blockStates.H.mnMs, 0);
+  assert.equal(snap.blockOutputs.H, true);
+
+  engine.setInput("I2", true);
+  snap = engine.step(50);
+  assert.equal(snap.blockStates.H.otMs, 7200000);
+  assert.equal(snap.blockStates.H.mnMs, 7200000);
+  assert.equal(snap.blockOutputs.H, false);
+
+  engine.setInput("I2", false);
+  engine.setInput("I3", true);
+  snap = engine.step(50);
+  assert.equal(snap.blockStates.H.otMs, 0);
+  assert.equal(snap.blockStates.H.mnMs, 7200000);
+  assert.equal(snap.blockOutputs.H, false);
+});
+
+test("FREQ counts rising edges per gate with hysteresis and window thresholds", () => {
+  const withPulses = (engine, count, gateMs = 100) => {
+    let elapsed = 0;
+    for (let i = 0; i < count; i++) {
+      engine.setInput("I1", true);
+      engine.step(10);
+      elapsed += 10;
+      engine.setInput("I1", false);
+      engine.step(10);
+      elapsed += 10;
+    }
+    return engine.step(gateMs - elapsed);
+  };
+  const hysteresis = makeEngine(
+    [
+      { id: "F", opcode: "ThresholdTriggerBlock", params: { G_T: "100ms", on: 3, off: 1 } },
+      { id: "LCD", opcode: "MSG", params: { lines: ["frequency=[F.Fa]"] } },
+    ],
+    [wire("I1", "F", "TRG"), wire("I2", "LCD", "EN")],
+  );
+  assert.deepEqual(hysteresis.unsupportedBlocks, []);
+  hysteresis.setInput("I2", true);
+  let snap = withPulses(hysteresis, 3);
+  assert.equal(snap.blockStates.F.freq, 3);
+  assert.equal(snap.blockStates.F.windowPulses, 0);
+  assert.equal(snap.blockStates.F.gateMs, 100);
+  assert.equal(snap.blockOutputs.F, true);
+  assert.equal(snap.lcd.text, "frequency=3");
+  snap = withPulses(hysteresis, 2);
+  assert.equal(snap.blockStates.F.freq, 2);
+  assert.equal(snap.blockOutputs.F, true);
+  snap = withPulses(hysteresis, 1);
+  assert.equal(snap.blockStates.F.freq, 1);
+  assert.equal(snap.blockOutputs.F, false);
+  assert.equal(hysteresis._resolveSource("F", "Fa"), 1);
+
+  const window = makeEngine(
+    [{ id: "W", opcode: "THRESHOLD_TRIGGER", params: { gate_time: "100ms", on: 1, off: 3 } }],
+    [wire("I1", "W", "FRE")],
+  );
+  assert.equal(withPulses(window, 2).blockOutputs.W, true);
+  snap = withPulses(window, 3);
+  assert.equal(snap.blockStates.W.freq, 3);
+  assert.equal(snap.blockOutputs.W, false);
+});
+
 test("analog blocks: comparator, threshold, amplifier, mux and math", () => {
   const engine = makeEngine([
     { id: "CMP", opcode: "AnalogComparator" },

@@ -7,7 +7,7 @@
   }
 })(typeof globalThis !== "undefined" ? globalThis : this, function (values) {
   "use strict";
-  const { BASE_DIGITAL_RANGES, BASE_ANALOG_RANGES, normKey, normalizeOpcode, parseDurationMs, asBool, asNumber, cloneValue, normalizeAddress, canonicalDeclaredAddress, parseAddress, getParam, getNumberParam, getTimeParam, ADDRESS_RE, LARGE_SORT_INDEX, PIN_ALIASES, PIN_DEFAULTS, SUPPORTED_OPCODES, DEFAULT_COUNTER_MAX } = values;
+  const { BASE_DIGITAL_RANGES, BASE_ANALOG_RANGES, normKey, normalizeOpcode, parseDurationMs, parseHoursMinutesMs, asBool, asNumber, cloneValue, normalizeAddress, canonicalDeclaredAddress, parseAddress, getParam, getNumberParam, getTimeParam, ADDRESS_RE, LARGE_SORT_INDEX, PIN_ALIASES, PIN_DEFAULTS, SUPPORTED_OPCODES, DEFAULT_COUNTER_MAX } = values;
   return {
       _configureAddressRanges(io) {
         this._digitalRanges = Object.assign({}, BASE_DIGITAL_RANGES);
@@ -171,6 +171,15 @@
         } else if (op === "CTU" || op === "CTD" || op === "CTUD") {
           const start = Math.round(getNumberParam(block, ["start", "start_value", "startValue", "initial"], 0));
           state = { count: start, q: false, prevCnt: false, prevCu: false, prevCd: false, prevInput: false };
+        } else if (op === "HOURS") {
+          const maintenance = getParam(block, ["maint", "maintenance", "mi", "MI"], 0);
+          const operating = getParam(block, ["operating", "ot", "OT"], undefined);
+          const start = getParam(block, ["start", "start_value", "startValue", "initial"], 0);
+          const miMs = parseHoursMinutesMs(maintenance);
+          const otMs = parseHoursMinutesMs(operating === undefined ? start : operating);
+          state = { otMs, mnMs: Math.max(0, miMs - otMs), miMs, q: false };
+        } else if (op === "FREQ") {
+          state = { windowElapsedMs: 0, windowPulses: 0, freq: 0, prevFre: false, q: false };
         } else if (op === "RS" || op === "SR" || op === "PULSE") {
           state = { q: false, prevIn: false };
         } else if (op === "AND_EDGE" || op === "NAND_EDGE" || op === "R_TRIG" || op === "F_TRIG") {

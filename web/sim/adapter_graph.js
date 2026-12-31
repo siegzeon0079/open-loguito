@@ -90,6 +90,8 @@
   const LMA_NUMERIC_PIN_TABLES = {
     CTUD: ["R", "CU", "DIR"],
     CTU: ["R", "CU"],
+    HOURS: ["R", "EN", "RAL"],
+    FREQ: ["FRE"],
     TOF: ["IN", "R"],
     TONR: ["IN", "R"],
     WIPE: ["IN", "R"],

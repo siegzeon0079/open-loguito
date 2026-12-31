@@ -46,6 +46,14 @@
     return formatValue(value / 1000) + "s";
   }
 
+  function formatHoursMinutes(ms) {
+    const value = Number(ms);
+    if (!Number.isFinite(value) || value <= 0) return "00:00";
+    const totalMinutes = Math.floor(value / 60000);
+    return String(Math.floor(totalMinutes / 60)).padStart(2, "0") + ":" +
+      String(totalMinutes % 60).padStart(2, "0");
+  }
+
   function barFraction(state, block) {
     const st = (state.blockStates && state.blockStates[block.id]) || {};
     if (st.count !== undefined && st.count !== null) {
@@ -92,6 +100,10 @@
           if (fieldUpper === "ET" || fieldUpper === "TA" || fieldUpper === "TH") {
             if (st.etMs !== undefined) return formatSeconds(st.etMs);
           }
+          if (fieldUpper === "OT" && st.otMs !== undefined) return formatHoursMinutes(st.otMs);
+          if (fieldUpper === "MN" && st.mnMs !== undefined) return formatHoursMinutes(st.mnMs);
+          if (fieldUpper === "MI" && st.miMs !== undefined) return formatHoursMinutes(st.miMs);
+          if ((fieldUpper === "FREQ" || fieldUpper === "FA") && st.freq !== undefined) return formatValue(st.freq);
         } else if (COUNTER_OPS[block.opcode] && st.count !== undefined) {
           return formatValue(st.count);
         }

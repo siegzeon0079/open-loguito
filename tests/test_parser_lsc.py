@@ -316,6 +316,39 @@ def test_decode_counter_amplifier_pi_and_athr_params() -> None:
     assert p == {"on": 600, "off": 400, "gain": 1.0, "offset": 0}
 
 
+def test_decode_hours_counter_uses_serialized_field_names_and_timer_units() -> None:
+    from open_zba.javaser import JSerObject
+    from open_zba.parser_lsc import _decode_block_params
+
+    def timer(milliseconds: int) -> JSerObject:
+        return JSerObject(
+            class_name="DE.siemens.ad.logo.model.Timer",
+            fields={
+                "fParamTime": JSerObject(
+                    class_name="DE.siemens.ad.logo.model.Hours",
+                    fields={"fTime": milliseconds},
+                )
+            },
+        )
+
+    parameter = JSerObject(
+        class_name="DE.siemens.ad.logo.model.HoursCounterParameter",
+        fields={
+            "fMaintenanceInterval": 0,
+            "fOperatingTime": 12,
+            "fOperatingTimeStart": 0,
+            "fMI_Timer": timer(180000),
+            "fOT_StartTimer": timer(0),
+        },
+    )
+    block = JSerObject(
+        class_name="DE.siemens.ad.logo.model.block.HoursCounterBlock",
+        fields={"fParameter": parameter},
+    )
+    params, _ = _decode_block_params(block)
+    assert params == {"maint": "00:03", "operating": 12, "start": "00:00"}
+
+
 def test_decode_clock_parameter_cam_schedules() -> None:
     from open_zba.javaser import JSerObject
     from open_zba.parser_lsc import _decode_block_params

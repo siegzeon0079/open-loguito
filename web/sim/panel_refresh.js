@@ -71,8 +71,14 @@
             let labelVal = typeof raw === "number" ? String(raw) : (on ? "1" : "0");
             if (st && typeof st.count === "number") {
               labelVal = `${on ? "1" : "0"} (cnt=${st.count})`;
-            } else if (st && typeof st.etMs === "number" && st.etMs > 0) {
-              labelVal = `${on ? "1" : "0"} (${(st.etMs / 1000).toFixed(1)}s)`;
+            } else if (st) {
+              const metrics = Object.entries(st)
+                .filter(([key, value]) => typeof value === "number" && key !== "etMs" && /(?:ms|count|freq|pulses)$/i.test(key))
+                .map(([key, value]) => `${key}=${value}`);
+              if (metrics.length) labelVal = `${on ? "1" : "0"} (${metrics.join(", ")})`;
+              else if (typeof st.etMs === "number" && st.etMs > 0) {
+                labelVal = `${on ? "1" : "0"} (${(st.etMs / 1000).toFixed(1)}s)`;
+              }
             }
             pill.classList.toggle("on", on);
             pill.textContent = `${id}: ${labelVal}`;

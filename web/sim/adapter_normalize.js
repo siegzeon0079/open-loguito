@@ -25,6 +25,16 @@
     "PulseRelay": "PULSE",
     "WipingRelay": "WIPE",
     "UpDownCounter": "CTUD",
+    "HOURS_COUNTER": "HOURS",
+    "HOURSCOUNTER": "HOURS",
+    "HOURS_COUNTER_BLOCK": "HOURS",
+    "HOURSCOUNTERBLOCK": "HOURS",
+    "THRESHOLD_TRIGGER": "FREQ",
+    "THRESHOLDTRIGGER": "FREQ",
+    "THRESHOLD_TRIGGER_BLOCK": "FREQ",
+    "THRESHOLDTRIGGERBLOCK": "FREQ",
+    "TRIGGER_BLOCK": "FREQ",
+    "TRIGGERBLOCK": "FREQ",
     "AnalogComparator": "ACMP",
     "AnalogThresholdTrigger": "ATHR",
     "AnalogAmplifier": "AMPLIFIER",
@@ -236,7 +246,7 @@
     if (opcode === "TON" || opcode === "TOF" || opcode === "TON/TOF" || opcode === "TONR" ||
         opcode === "TP" || opcode === "WIPE" || opcode === "APULSE" || opcode === "SPULSE" ||
         opcode === "PULSEGEN" || opcode === "OFF_DELAY_PREWARN") return "timer";
-    if (opcode === "CTU" || opcode === "CTD" || opcode === "CTUD") return "counter";
+    if (opcode === "CTU" || opcode === "CTD" || opcode === "CTUD" || opcode === "HOURS" || opcode === "FREQ") return "counter";
     if (opcode === "MOVE") return "move";
     if (opcode === "SINK") return "sink";
     if (opcode === "AMPLIFIER" || opcode === "ACMP" || opcode === "ATHR" || opcode === "AMUX" || opcode === "AMATH") return "analog";

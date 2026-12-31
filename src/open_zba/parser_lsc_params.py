@@ -250,10 +250,20 @@ def _decode_block_params(fblock: JSerObject) -> tuple[dict[str, Any], JSerObject
         if bit_v is not None:
             out["bit"] = int(bit_v)
     elif sname == "HoursCounterParameter":
-        for src_key, dst_key in (("fMaintenance", "maint"), ("fOperating", "operating"), ("fStart", "start")):
+        for src_key, dst_key in (
+            ("fMaintenanceInterval", "maint"),
+            ("fOperatingTime", "operating"),
+            ("fOperatingTimeStart", "start"),
+        ):
             vv = _unwrap_int_or_ref(param.fields.get(src_key))
             if vv is not None:
                 out[dst_key] = vv
+        for src_key, dst_key in (("fMI_Timer", "maint"), ("fOT_StartTimer", "start")):
+            timer = param.fields.get(src_key)
+            if isinstance(timer, JSerObject):
+                preset = format_timer_preset(timer.fields.get("fParamTime"))
+                if preset:
+                    out[dst_key] = preset
     elif sname == "AstronomicalClockParameter":
         tz = _as_str(param.fields.get("fTimeZone"))
         if tz:

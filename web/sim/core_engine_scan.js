@@ -58,6 +58,8 @@
           return this._evalTimer(block, state, dtMs, op);
         }
         if (op === "CTU" || op === "CTD" || op === "CTUD") return this._evalCounter(block, state, op);
+        if (op === "HOURS") return this._evalHoursCounter(block, state, dtMs);
+        if (op === "FREQ") return this._evalThresholdTrigger(block, state, dtMs);
         if (op === "AMPLIFIER") return this._evalAmplifier(block);
         if (op === "ACMP") return this._evalComparator(block, state);
         if (op === "ATHR") return this._evalThreshold(block, state);

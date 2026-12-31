@@ -11,7 +11,7 @@
   const BASE_ANALOG_RANGES = { AI: 8, AQ: 8, AM: 64 };
   const ADDRESS_RE = /^([A-Za-z]+)(\d+)$/;
 
-  const DEFAULT_COUNTER_MAX = 10000 - 1;
+  const DEFAULT_COUNTER_MAX = 999999;
   const LARGE_SORT_INDEX = Number.MAX_SAFE_INTEGER;
 
   const CORE_OPCODE_SYNONYMS = {
@@ -27,7 +27,7 @@
     "RS", "SR", "PULSE", "TOGGLE", "WIPE", "WIPING", "R_TRIG", "F_TRIG",
     "TON", "TOF", "TON/TOF", "TON_TOF", "TONR", "TP", "APULSE", "ASYNC_PULSE", "SPULSE", "PULSEGEN",
     "OFF_DELAY_PREWARN",
-    "CTU", "CTD", "CTUD",
+    "CTU", "CTD", "CTUD", "HOURS", "FREQ",
     "AMPLIFIER", "AAMP", "ACMP", "ATHR", "AMUX", "AMATH", "MOVE", "SINK",
     "MSG",
     "I", "Q", "M", "AI", "AQ", "AM",
@@ -50,6 +50,8 @@
     CTUD: { CNT: "CU", CU: "CU", UP: "CU", DIR: "DIR", CD: "CD", DOWN: "CD", RESET: "R", LOAD: "LD", ON: "PV", OFF: "OFF" },
     CTU: { CNT: "CU", CU: "CU", TRG: "CU", IN: "CU", RESET: "R", ON: "PV", OFF: "OFF" },
     CTD: { CNT: "CD", CD: "CD", TRG: "CD", IN: "CD", RESET: "R", ON: "PV", OFF: "OFF" },
+    HOURS: { R: "R", RESET: "R", EN: "EN", ENABLE: "EN", IN: "EN", RAL: "RAL", RESET_ALL: "RAL" },
+    FREQ: { FRE: "FRE", FREQ: "FRE", CNT: "FRE", TRG: "FRE", IN: "FRE" },
     RS: { SET: "S", RESET: "R", R1: "R" },
     SR: { SET: "S", S1: "S", R1: "R" },
     PULSE: { TRG: "IN", TRIG: "IN", TRIGGER: "IN", RESET: "R", SET: "IN", S: "IN" },
@@ -78,6 +80,8 @@
     CTUD: ["CU", "CD", "R", "LD", "PV"],
     CTU: ["CU", "R", "PV"],
     CTD: ["CD", "R", "PV"],
+    HOURS: ["R", "EN", "RAL"],
+    FREQ: ["FRE"],
     RS: ["S", "R"],
     SR: ["S", "R"],
     PULSE: ["IN", "R"],
@@ -143,6 +147,38 @@
     const msMatch = /^MS(\d+(?:\.\d+)?)$/i.exec(text);
     if (msMatch) return Math.max(0, Number(msMatch[1]));
     return zero;
+  }
+
+  function parseHoursMinutesMs(value, fallback) {
+    const zero = fallback === undefined ? 0 : fallback;
+    if (value === null || value === undefined || value === "") return zero;
+    if (typeof value === "number") {
+      const milliseconds = value * 3600000;
+      return Number.isFinite(milliseconds) ? Math.max(0, milliseconds) : zero;
+    }
+    if (value && typeof value === "object") {
+      if (value.hours === undefined && value.minutes === undefined) return zero;
+      const hours = asNumber(value.hours, 0);
+      const minutes = asNumber(value.minutes, 0);
+      const milliseconds = hours * 3600000 + minutes * 60000;
+      return Number.isFinite(milliseconds) ? Math.max(0, milliseconds) : zero;
+    }
+    if (typeof value !== "string") return zero;
+    const text = value.trim().replace(/^T#/i, "").replace(/^TIME#/i, "").trim();
+    const clock = /^(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)(?:h)?$/i.exec(text);
+    if (clock) {
+      const hours = Number(clock[1]);
+      const minutes = Number(clock[2]);
+      const milliseconds = hours * 3600000 + minutes * 60000;
+      return Number.isFinite(milliseconds) ? Math.max(0, milliseconds) : zero;
+    }
+    if (/^[+-]?\d+(?:\.\d+)?$/.test(text)) {
+      const hours = Number(text);
+      const milliseconds = hours * 3600000;
+      return Number.isFinite(milliseconds) ? Math.max(0, milliseconds) : zero;
+    }
+    const milliseconds = parseDurationMs(text, zero);
+    return Number.isFinite(milliseconds) ? Math.max(0, milliseconds) : zero;
   }
 
   function asBool(value) {
@@ -226,7 +262,7 @@
   return {
     BASE_DIGITAL_RANGES, BASE_ANALOG_RANGES, ADDRESS_RE, DEFAULT_COUNTER_MAX, LARGE_SORT_INDEX,
     CORE_OPCODE_SYNONYMS, SUPPORTED_OPCODES, PIN_ALIASES, PIN_DEFAULTS,
-    normKey, normalizeOpcode, parseDurationMs, asBool, asNumber, cloneValue,
+    normKey, normalizeOpcode, parseDurationMs, parseHoursMinutesMs, asBool, asNumber, cloneValue,
     normalizeAddress, canonicalDeclaredAddress, parseAddress, getParam,
     getNumberParam, getTimeParam
   };

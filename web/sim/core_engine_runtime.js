@@ -76,6 +76,11 @@
               if (typeof st.count === "number") return st.count;
             } else if (pin === "QD") {
               if (typeof st.count === "number") return st.count <= 0;
+            } else if (pin === "OT" || pin === "MN" || pin === "MI") {
+              const timeKey = pin.toLowerCase() + "Ms";
+              if (typeof st[timeKey] === "number") return st[timeKey];
+            } else if (pin === "FREQ" || pin === "FA") {
+              if (typeof st.freq === "number") return st.freq;
             }
             // Q, DN, QU and unknown structured pins fall through to the block output.
           }

@@ -154,6 +154,19 @@
         });
       }
     }
+    // Native .lld (KOP) diagrams wire the left power rail as an implicit "B000"
+    // source that the parser never emits as a block; synthesize it so rung
+    // power flows instead of resolving the missing source to false.
+    const knownIds = new Set(result.nodes.map((n) => n.id.toLowerCase()));
+    for (const edge of rawEdges) {
+      const key = String(edge.from).toLowerCase();
+      if (knownIds.has(key) || !/^b0+$/.test(key)) continue;
+      knownIds.add(key);
+      result.nodes.push({
+        id: String(edge.from), sourceId: String(edge.from), kind: kindForOpcode("POWER_RAIL"), op: "POWER_RAIL",
+        params: {}, inputs: [], initialState: null, name: "L+", comment: ""
+      });
+    }
     const nodeByKey = new Map(result.nodes.map((n) => [n.id.toLowerCase(), n]));
     result.edges = rawEdges.map((edge, index) => {
       const targetNode = nodeByKey.get(String(edge.to).toLowerCase()) || null;

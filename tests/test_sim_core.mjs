@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 
 import {
@@ -2121,4 +2122,231 @@ test("analog AMATH to MSG interpolation and backlight selection stay live across
   snap = engine.step(50);
   assert.equal(snap.lcd.backlight, "red");
   assert.equal(snap.lcd.M29, true);
+});
+
+function startStopSealInBlocks() {
+  // Native .lld shape: the left power rail is only an implicit "B000" edge source (no block).
+  const blocks = [
+    { id: "B001", opcode: "CONTACT", name: "I1" },
+    { id: "B002", opcode: "NC_CONTACT", name: "I2" },
+    { id: "B003", opcode: "NC_CONTACT", name: "I3" },
+    { id: "Q1", opcode: "COIL", name: "Q1" },
+    { id: "B001_2", opcode: "CONTACT", name: "Q1" },
+    { id: "T1", opcode: "TON", params: { time: "5.0s" } },
+  ];
+  const connections = [
+    wire("B000", "B001", "1"),
+    wire("B001", "B002", "1"),
+    wire("B001_2", "B002", "1"),
+    wire("B002", "B003", "1"),
+    wire("B003", "Q1", "1"),
+    wire("B000", "B001_2", "1"),
+    wire("B003", "T1", "Trg"),
+  ];
+  return { blocks, connections };
+}
+
+test("native LAD start/stop seal-in: CONTACT + NC_CONTACT + COIL with implicit B000 rail", () => {
+  const { blocks, connections } = startStopSealInBlocks();
+  const engine = makeEngine(blocks, connections);
+  assert.deepEqual(engine.digitalInputs, ["I1", "I2", "I3"]);
+  let snap = engine.step(50);
+  assert.equal(snap.blockOutputs.B000, true);
+  assert.deepEqual(
+    [snap.blockOutputs.B001, snap.blockOutputs.B002, snap.blockOutputs.B003, snap.digital.Q1],
+    [false, false, false, false],
+  );
+
+  engine.setInput("I1", true);
+  snap = engine.step(50);
+  assert.deepEqual(
+    [snap.blockOutputs.B001, snap.blockOutputs.B002, snap.blockOutputs.B003, snap.digital.Q1],
+    [true, true, true, true],
+  );
+
+  engine.setInput("I1", false);
+  snap = stepN(engine, 2);
+  assert.equal(snap.blockOutputs.B001, false);
+  assert.equal(snap.blockOutputs.B001_2, true); // Q1 seal-in contact
+  assert.equal(snap.digital.Q1, true); // latched while I2=0, I3=0
+
+  engine.setInput("I2", true); // Stop opens NC B002
+  snap = engine.step(50);
+  assert.equal(snap.blockOutputs.B002, false);
+  assert.equal(snap.digital.Q1, false);
+  engine.setInput("I2", false);
+  snap = stepN(engine, 2);
+  assert.equal(snap.digital.Q1, false); // seal-in broken, stays off
+
+  engine.setInput("I1", true);
+  engine.step(50);
+  engine.setInput("I1", false);
+  snap = stepN(engine, 2);
+  assert.equal(snap.digital.Q1, true);
+  engine.setInput("I3", true); // Overload opens NC B003
+  snap = engine.step(50);
+  assert.equal(snap.blockOutputs.B003, false);
+  assert.equal(snap.digital.Q1, false);
+});
+
+test("native LAD rung 2 drives TON T1 from the same NC chain", () => {
+  const { blocks, connections } = startStopSealInBlocks();
+  const engine = makeEngine(blocks, connections);
+  assert.equal(engine.step(50).blockOutputs.T1, false);
+  engine.setInput("I1", true);
+  engine.step(50);
+  engine.setInput("I1", false);
+  let snap = stepN(engine, 50);
+  assert.equal(snap.digital.Q1, true);
+  assert.equal(snap.blockOutputs.T1, false);
+  snap = stepN(engine, 60);
+  assert.equal(snap.blockOutputs.T1, true);
+  engine.setInput("I2", true);
+  snap = engine.step(50);
+  assert.equal(snap.blockOutputs.T1, false);
+});
+
+test("paused input toggles stay queued until Step, then update outputs", () => {
+  const { blocks, connections } = startStopSealInBlocks();
+  const engine = makeEngine(blocks, connections);
+  const shell = buildSimShellDocument();
+  const panel = new SimPanel({ document: shell.doc, createEngine: () => engine });
+  panel.activate();
+  const btn = shell.elements["sim-body"].querySelector('[data-sim-input="I1"]');
+  assert.ok(btn);
+  btn.click(); // paused: standard PLC scan semantics -> input latched, logic untouched
+  assert.equal(engine.getSnapshot().digital.I1, true);
+  assert.equal(engine.getSnapshot().digital.Q1, false);
+  shell.elements["btn-sim-step"].click();
+  assert.equal(engine.getSnapshot().digital.Q1, true);
+  assert.equal(engine.getSnapshot().blockOutputs.B002, true);
+  panel.deactivate();
+});
+
+class SvgNode {
+  constructor(tag, attrs = {}, text = "") {
+    this.tagName = tag;
+    this.attrs = { ...attrs };
+    this.children = [];
+    this.parentElement = null;
+    this.ownText = text;
+    this.classList = new FakeClassList();
+    for (const c of String(attrs.class || "").split(/\s+/).filter(Boolean)) this.classList.add(c);
+  }
+  add(child) { child.parentElement = this; this.children.push(child); return this; }
+  get previousElementSibling() {
+    const sibs = this.parentElement ? this.parentElement.children : [];
+    const i = sibs.indexOf(this);
+    return i > 0 ? sibs[i - 1] : null;
+  }
+  get textContent() { return this.ownText + this.children.map((c) => c.textContent).join(""); }
+  getAttribute(n) { return Object.prototype.hasOwnProperty.call(this.attrs, n) ? this.attrs[n] : null; }
+  setAttribute(n, v) { this.attrs[n] = String(v); }
+  hasAttribute(n) { return Object.prototype.hasOwnProperty.call(this.attrs, n); }
+  matches(sel) {
+    if (sel === "text > title") return this.tagName === "title" && this.parentElement && this.parentElement.tagName === "text";
+    const g = /^g\.([\w-]+)$/.exec(sel);
+    if (g) return this.tagName === "g" && this.classList.contains(g[1]);
+    const a = /^\[([\w-]+)\]$/.exec(sel);
+    if (a) return this.hasAttribute(a[1]);
+    const c = /^\.([\w-]+)$/.exec(sel);
+    if (c) return this.classList.contains(c[1]);
+    return false;
+  }
+  querySelectorAll(sel) {
+    const out = [];
+    for (const child of this.children) {
+      if (child.matches(sel)) out.push(child);
+      out.push(...child.querySelectorAll(sel));
+    }
+    return out;
+  }
+}
+
+function ladContactSvg(contacts) {
+  // Mirrors render_svg_lad/_lad_contact: twin vertical bars, optional NC slash, then <text><title>.
+  const svg = new SvgNode("svg", { class: "lad-svg" });
+  contacts.forEach(({ title, label, nc }, i) => {
+    const x = 100 + i * 80;
+    svg.add(new SvgNode("line", { x1: x - 10, y1: 10, x2: x - 10, y2: 36, "stroke-width": 2 }));
+    svg.add(new SvgNode("line", { x1: x + 10, y1: 10, x2: x + 10, y2: 36, "stroke-width": 2 }));
+    if (nc) svg.add(new SvgNode("line", { x1: x - 8, y1: 34, x2: x + 8, y2: 12, "stroke-width": 1.6 }));
+    svg.add(new SvgNode("text", { x }).add(new SvgNode("title", {}, title)).add(new SvgNode("tspan", {}, label)));
+  });
+  return svg;
+}
+
+function loadLadHighlightHarness(doc, program) {
+  const ctx = vm.createContext({
+    currentProgramData: program,
+    selectedSimDiagramIndex: -1,
+    ensureIframeSimBindings: () => doc,
+    getSimulatableDiagramEntries: () => [{ diagram: program.diagrams[0], index: 0, label: "d" }],
+  });
+  const src = ["fbd_bindings.js", "lad_bindings.js", "visuals.js", "iframe_sim.js"]
+    .map((f) => fs.readFileSync(path.resolve(__dirname, "../web/app", f), "utf8"))
+    .join("\n");
+  vm.runInContext(`${src}\n;globalThis.__lad = { bindLadSvg, applySimSnapshotToIframe };`, ctx);
+  return ctx.__lad;
+}
+
+test("LAD highlight does not double-invert NC_CONTACT outputs but still inverts raw negated signals", () => {
+  const diagram = {
+    kind: "kop",
+    name: "d",
+    blocks: [
+      { id: "B001", opcode: "CONTACT", name: "I1" },
+      { id: "B002", opcode: "NC_CONTACT", name: "I2" },
+      { id: "Q1", opcode: "COIL", name: "Q1" },
+      { id: "B010", opcode: "I", name: "I9" }, // FBD-derived LAD: negated contact points at a raw input block
+    ],
+    connections: [wire("B000", "B001", "1"), wire("B001", "B002", "1"), wire("B002", "Q1", "1")],
+  };
+  const program = { diagrams: [diagram] };
+  const svg = ladContactSvg([
+    { title: "B001 (CONTACT) I1", label: "I1", nc: false },
+    { title: "B002 (NC_CONTACT) I2", label: "I2", nc: true },
+    { title: "B010 I9", label: "I9", nc: true },
+  ]);
+  const doc = { body: {}, querySelectorAll: (s) => svg.querySelectorAll(s) };
+  const lad = loadLadHighlightHarness(doc, program);
+  const idMap = new Map(diagram.blocks.map((b) => [b.id.toLowerCase(), b.id]));
+  lad.bindLadSvg(svg, diagram, idMap);
+
+  const contactEls = (id) => svg.querySelectorAll("[data-sim-lad-contact]").filter((e) => e.getAttribute("data-sim-lad-contact") === id);
+  assert.ok(contactEls("B002").length >= 3);
+  assert.ok(contactEls("B002").every((e) => e.getAttribute("data-sim-lad-neg") === "0")); // native NC: never re-inverted
+  assert.ok(contactEls("B010").every((e) => e.getAttribute("data-sim-lad-neg") === "1")); // raw signal: inverted
+  assert.ok(contactEls("B001").every((e) => e.getAttribute("data-sim-lad-neg") === "0"));
+
+  const engine = makeEngine(
+    [...diagram.blocks.filter((b) => b.id !== "B010"), { id: "B010", opcode: "I", name: "I9" }],
+    diagram.connections,
+  );
+  const lit = (id) => contactEls(id).every((e) => e.classList.contains("sim-lad-on"));
+  const dark = (id) => contactEls(id).every((e) => !e.classList.contains("sim-lad-on"));
+
+  // Unpowered NC_CONTACT (I1=0) -> OFF even though its operand I2=0 would close it.
+  let snap = engine.step(50);
+  lad.applySimSnapshotToIframe(snap);
+  assert.equal(snap.blockOutputs.B002, false);
+  assert.ok(dark("B002"), "unpowered NC_CONTACT must stay OFF");
+  assert.ok(lit("B010"), "FBD-derived negated contact still inverts raw I9=0 -> ON");
+
+  // Powered closed NC_CONTACT (I1=1, I2=0) -> ON.
+  engine.setInput("I1", true);
+  snap = engine.step(50);
+  lad.applySimSnapshotToIframe(snap);
+  assert.equal(snap.blockOutputs.B002, true);
+  assert.ok(lit("B002"), "powered closed NC_CONTACT must be ON");
+  assert.ok(lit("B001"));
+
+  // Powered open NC_CONTACT (I1=1, I2=1) -> OFF; raw I9=1 -> OFF through inversion.
+  engine.setInput("I2", true);
+  engine.setInput("I9", true);
+  snap = engine.step(50);
+  lad.applySimSnapshotToIframe(snap);
+  assert.equal(snap.blockOutputs.B002, false);
+  assert.ok(dark("B002"), "powered open NC_CONTACT must be OFF");
+  assert.ok(dark("B010"));
 });

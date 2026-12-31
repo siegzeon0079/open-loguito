@@ -36,9 +36,15 @@
         cur = cur.previousElementSibling;
         steps++;
       }
+      // A native NC_CONTACT block output is already the evaluated power flow
+      // (upstream && !operand); only FBD-derived negated contacts that point at a
+      // raw signal need the highlight to invert the bound output.
+      const blocks = Array.isArray(diagram && diagram.blocks) ? diagram.blocks : [];
+      const bound = blocks.find((b) => b && idMap.get(String(b.id).toLowerCase()) === simId);
+      const nativeNc = Boolean(bound) && String(bound.opcode || "").toUpperCase() === "NC_CONTACT";
       for (const el of symEls) {
         el.setAttribute("data-sim-lad-contact", simId);
-        el.setAttribute("data-sim-lad-neg", isNc ? "1" : "0");
+        el.setAttribute("data-sim-lad-neg", isNc && !nativeNc ? "1" : "0");
       }
     }
 

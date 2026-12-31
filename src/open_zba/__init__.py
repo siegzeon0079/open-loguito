@@ -5,7 +5,7 @@ from __future__ import annotations
 from open_zba.fbd_to_st import export_project_st, lower_diagram_to_st
 from open_zba.render_il import export_project_il, render_diagram_il
 
-__version__ = "0.10.0"
+__version__ = "0.10.1"
 
 __all__ = [
     "__version__",

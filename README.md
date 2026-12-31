@@ -1,10 +1,12 @@
 # open-loguito (`open-zba`)
 
+> **Early Development (0.x):** This project is in early development. Features and interfaces may change between releases.
+
 Pure-Python offline inspector & ISA-101.01 visualizer for Siemens LOGO!Soft Comfort (`.lsc`, `.lld`, `.lma`, `.lnp`, `.mnp`).
 
 English | [Español](README.es.md)
 
-[![Version](https://img.shields.io/badge/version-v0.10.0-2563EB)](https://github.com/siegzeon0079/open-loguito/releases/tag/v0.10.0)
+[![Version](https://img.shields.io/badge/version-v0.10.1-2563EB)](https://github.com/siegzeon0079/open-loguito/releases/tag/v0.10.1)
 [![Python](https://img.shields.io/badge/python-%3E%3D3.11-3776AB)](https://www.python.org/)
 [![Dependencies](https://img.shields.io/badge/dependencies-zero%20(stdlib)-16A34A)](#overview--key-features)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0F172A)](LICENSE)
@@ -35,7 +37,7 @@ English | [Español](README.es.md)
 
 ## Supported & Protected Format Matrix
 
-| Format | Extension | Description | `v0.10.0` Status |
+| Format | Extension | Description | `v0.10.1` Status |
 | :--- | :--- | :--- | :--- |
 | **LOGO! FBD** | `.lsc` | Cleartext `0x77 0x10` (LOGO! 8.2 or earlier target) | Full FBD, Networks, IEC LAD, ST, IL & live simulation |
 | **LOGO! KOP / LAD** | `.lld` | Cleartext `0x77 0x10` native Ladder | Full native KOP, IEC LAD, ST, IL & live simulation |
@@ -102,6 +104,9 @@ node --test tests/test_sim_core.mjs
 ---
 
 ## Disclaimers & Notices
+
+### AS-IS / No Warranty
+This software is provided **AS IS**, without warranties of any kind, express or implied, including fitness for a particular purpose and merchantability.
 
 ### Trademark & Non-Affiliation
 `open-loguito` (`open-zba`) is an independent, clean-room open-source project. Siemens, LOGO!, and LOGO!Soft Comfort are registered trademarks of Siemens AG. This project is not affiliated with, endorsed by, or sponsored by Siemens AG.

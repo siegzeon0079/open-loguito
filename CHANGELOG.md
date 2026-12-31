@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-30
+
+### Added
+- Added translated Early Development (0.x) and AS-IS / no-warranty notices to both READMEs.
+
+### Changed
+- Prepared the 0.10.1 release by updating project/package version metadata, README version indicators, and the generated Pyodide demo bundle.
+- Added CI coverage for Python 3.11–3.13 and Node tests; updated agent guidance for the v0.10.0 simulator and bundle rules; replaced the stale simulator migration plan with a sibling rollout checklist.
+- Synced bilingual README content and v0.10.0 changelog entries.
+
 ## [0.10.0] - 2026-12-29
 
 ### Documentation

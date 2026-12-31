@@ -1,10 +1,12 @@
 # open-loguito (`open-zba`)
 
+> **Desarrollo temprano (0.x):** Este proyecto está en una etapa temprana de desarrollo. Las funciones y las interfaces pueden cambiar entre versiones.
+
 Inspector offline en Python puro y visualizador ISA-101.01 para Siemens LOGO!Soft Comfort (`.lsc`, `.lld`, `.lma`, `.lnp`, `.mnp`).
 
 [English](README.md) | Español
 
-[![Versión](https://img.shields.io/badge/versi%C3%B3n-v0.10.0-2563EB)](https://github.com/siegzeon0079/open-loguito/releases/tag/v0.10.0)
+[![Versión](https://img.shields.io/badge/versi%C3%B3n-v0.10.1-2563EB)](https://github.com/siegzeon0079/open-loguito/releases/tag/v0.10.1)
 [![Python](https://img.shields.io/badge/python-%3E%3D3.11-3776AB)](https://www.python.org/)
 [![Dependencias](https://img.shields.io/badge/dependencias-cero%20(stdlib)-16A34A)](#descripción-y-características-principales)
 [![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-0F172A)](LICENSE)
@@ -35,7 +37,7 @@ Inspector offline en Python puro y visualizador ISA-101.01 para Siemens LOGO!Sof
 
 ## Matriz de Formatos Soportados y Protegidos
 
-| Formato | Extensión | Descripción | Estado `v0.10.0` |
+| Formato | Extensión | Descripción | Estado `v0.10.1` |
 | :--- | :--- | :--- | :--- |
 | **LOGO! FBD** | `.lsc` | Texto claro `0x77 0x10` (destino LOGO! 8.2 o anterior) | FBD, Redes, IEC LAD, ST, IL y simulación en vivo |
 | **LOGO! KOP / LAD** | `.lld` | Texto claro `0x77 0x10` Escalera nativa | KOP nativo, IEC LAD, ST, IL y simulación en vivo |
@@ -102,6 +104,9 @@ node --test tests/test_sim_core.mjs
 ---
 
 ## Avisos y Descargos de Responsabilidad
+
+### TAL CUAL / Sin garantía
+Este software se proporciona **TAL CUAL**, sin garantías de ningún tipo, expresas o implícitas, incluidas las garantías de idoneidad para un propósito particular y comerciabilidad.
 
 ### Marcas Comerciales y No Afiliación
 `open-loguito` (`open-zba`) es un proyecto independiente de código abierto desarrollado en sala limpia (*clean-room*). Siemens, LOGO! y LOGO!Soft Comfort son marcas registradas de Siemens AG. Este proyecto no está afiliado, respaldado ni patrocinado por Siemens AG.

@@ -1,0 +1,7 @@
+from visual_verify_demo_check_part_1 import DEMO_CHECK_PART_1
+from visual_verify_demo_check_part_2 import DEMO_CHECK_PART_2
+from visual_verify_sim_check_part_1 import SIM_CHECK_PART_1
+from visual_verify_sim_check_part_2 import SIM_CHECK_PART_2
+
+_CHECK_SCRIPT = DEMO_CHECK_PART_1 + DEMO_CHECK_PART_2
+_SIM_CHECK_SCRIPT = SIM_CHECK_PART_1 + SIM_CHECK_PART_2

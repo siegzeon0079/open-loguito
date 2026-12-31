@@ -135,6 +135,16 @@ Each inspector ships a small vendor adapter that translates its parsed dossier J
 
 ---
 
+## Modularity Ceiling & Pages Regression Gates
+
+- Every `.py`, `.js`, and `.css` file under `src/`, `web/`, and `scripts/` must stay at or below 400 lines. `web/index.html` must stay at or below 200 lines. Split large files by responsibility while preserving stable facade entrypoints and the browser's ordered classic-script loading model.
+- Keep the three simulator layers distinct: `sim_core` and `sim_panel` remain vendor-agnostic, while LOGO!-specific dossier lowering and LCD/backlight mapping stay in `sim_adapter_logo`.
+- Run both `scripts/visual_verify.py` and `scripts/visual_verify_playwright.py` in headless Chrome/Chromium at 1280x800. The gate must exercise built-in demos, viewer tabs, simulator transport and forces, a local dossier upload and export, plus live theme/layout/language changes.
+- Preserve the Pages shell's offline and CSP contract: no new external scripts, no inline event handlers, no `eval`/`new Function`, and no dossier exfiltration. Check CSP behavior through blob-backed viewer documents and any `srcdoc` frames; embedded dossier chrome must remain hidden and its theme, layout, and language must track the outer shell.
+- The complete browser run must finish with zero console errors, page errors, CSP violations, failed requests, or 4xx/5xx responses. Save visual evidence outside the repository worktree.
+
+---
+
 ## Sibling Rollout Checklist
 
 `open-loguito v0.10.0` is the frozen gold master for the 3-layer simulator architecture. When rolling out interactive simulation to a sibling offline PLC inspector (`open-smc2`, `open-ab`, `open-zap`, `open-awl`):

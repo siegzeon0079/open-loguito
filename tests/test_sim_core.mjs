@@ -1630,9 +1630,9 @@ test("SimPanel honors scanIntervalMs, analogMeta and marker i18n defaults", () =
 
   const defaultPanel = new SimPanel({ document: shell.doc });
   assert.equal(defaultPanel.scanIntervalMs, 50);
-  const appSource = fs.readFileSync(path.resolve(__dirname, "../web/app.js"), "utf8");
-  assert.ok(appSource.includes('"Markers / Backlight"'));
-  assert.ok(appSource.includes('"Marcas / Luz LCD"'));
+  const appSimPanelSource = fs.readFileSync(path.resolve(__dirname, "../web/app/sim_panel.js"), "utf8");
+  assert.ok(appSimPanelSource.includes('"Markers / Backlight"'));
+  assert.ok(appSimPanelSource.includes('"Marcas / Luz LCD"'));
 });
 
 test("scan order adds implicit parameter and prior coil dependencies", () => {

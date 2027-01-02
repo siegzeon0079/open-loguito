@@ -61,7 +61,7 @@
 
   const I18N = {
     en: {
-      privacy: "Local-only · Zero upload",
+      privacy: "100% Local in Your Browser (WebAssembly) — Files Never Leave Your Device",
       demos: "Demos",
       demoPlaceholder: "Instant Demos…",
       exportPlaceholder: "Export…",
@@ -79,7 +79,7 @@
       footer: "open-loguito / open-zba · Clean-room MIT offline inspector · Not affiliated with Siemens AG · Credentials redacted.",
     },
     es: {
-      privacy: "Solo local · Sin envíos",
+      privacy: "100% Local en Navegador (WebAssembly) — Sin subir archivos",
       demos: "Demos",
       demoPlaceholder: "Demos rápidos…",
       exportPlaceholder: "Exportar…",
